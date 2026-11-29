@@ -1,0 +1,79 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using SchoolFlow.Core.Workflows;
+using Microsoft.EntityFrameworkCore;
+using SchoolFlow.Web.Data;
+using SchoolFlow.Web.Services;
+
+namespace SchoolFlow.Web.Pages;
+
+public class ApprovalsModel : PageModel
+{
+    private readonly AppDbContext _db;
+    private readonly SchoolCalendar _calendar;
+    private readonly RunService _runs;
+    public ApprovalsModel(AppDbContext db, SchoolCalendar calendar, RunService runs)
+    {
+        _db = db;
+        _calendar = calendar;
+        _runs = runs;
+    }
+
+    /// <summary>How many approvals are waiting (tasks are not counted: they need someone to fill them in).</summary>
+    public int ApprovalCount => Pending.Count(p => p.Task.Kind != TaskKinds.Task);
+
+    /// <summary>
+    /// Queue #30: approve several at once from the inbox, with one optional note. Each is decided exactly as
+    /// if approved on its own request page (and recorded there). Tasks are never included; anything that
+    /// cannot be approved any more is skipped and the reason given.
+    /// </summary>
+    public async Task<IActionResult> OnPostApproveSelectedAsync(int[]? taskIds, string? comment, CancellationToken ct)
+    {
+        var ids = (taskIds ?? Array.Empty<int>()).Distinct().Take(100).ToList();
+        if (ids.Count == 0)
+        {
+            TempData["Flash"] = "Tick the approvals you want to approve first.";
+            TempData["FlashKind"] = "bad";
+            return RedirectToPage();
+        }
+        var email = User.Email();
+        var titles = await _db.ApprovalTasks.AsNoTracking().Where(t => ids.Contains(t.Id))
+            .Select(t => new { t.Id, t.RunId, t.Title, t.Kind }).ToDictionaryAsync(t => t.Id, ct);
+        var approved = 0;
+        var skipped = new List<string>();
+        foreach (var id in ids)
+        {
+            if (!titles.TryGetValue(id, out var t)) { skipped.Add("one approval no longer exists"); continue; }
+            if (t.Kind == TaskKinds.Task) { skipped.Add($"#{t.RunId} “{t.Title}” is a task to complete on its request page"); continue; }
+            // Never as an administrator's override: only what is the person's own (or theirs to stand in for) to approve.
+            var result = await _runs.DecideAsync(id, email, User.DisplayName(), isAdmin: false, ApprovalAction.Approve, comment, ct);
+            if (result.Ok) approved++;
+            else skipped.Add($"#{t.RunId} “{t.Title}”: {result.Error}");
+        }
+        TempData["Flash"] = (approved > 0 ? $"Approved {approved} request{(approved == 1 ? "" : "s")}." : "Nothing was approved.")
+            + (skipped.Count > 0 ? " Not approved: " + string.Join("; ", skipped) + "." : "");
+        TempData["FlashKind"] = skipped.Count > 0 ? "bad" : "ok";
+        return RedirectToPage();
+    }
+
+    /// <summary>Per request: the stop, who it is waiting on (others too, on "all must approve" steps) and for how long.</summary>
+    public Dictionary<int, CurrentStop> Stops { get; private set; } = new();
+
+    public List<(ApprovalTask Task, WorkflowRun Run)> Pending { get; private set; } = new();
+    public List<ApprovalTask> Decided { get; private set; } = new();
+
+    public async Task OnGetAsync()
+    {
+        var email = User.Email();
+        if (email.Length == 0) return;
+        var needle = ";" + email + ";";
+        var tasks = await _db.ApprovalTasks.AsNoTracking()
+            .Where(t => t.Status == ApprovalStatus.Pending && (t.Assignees.Contains(needle) || t.Extra.Contains(needle)) && !t.ApprovedBy.Contains(needle)).OrderBy(t => t.CreatedAt).ToListAsync();
+        var runIds = tasks.Select(t => t.RunId).ToList();
+        var runs = await _db.Runs.AsNoTracking().Where(r => runIds.Contains(r.Id)).Select(WorkflowRun.ListColumns).ToDictionaryAsync(r => r.Id);
+        Pending = tasks.Where(t => runs.ContainsKey(t.RunId)).Select(t => (t, runs[t.RunId])).ToList();
+        Stops = await Journey.CurrentStopsAsync(_db, _calendar, runs.Values.ToList());
+        Decided = await _db.ApprovalTasks.AsNoTracking().Where(t => t.DecidedBy == email)
+            .OrderByDescending(t => t.DecidedAt).Take(15).ToListAsync();
+    }
+}

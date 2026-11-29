@@ -1,0 +1,45 @@
+@page
+@model SchoolFlow.Web.Pages.Admin.GoLiveModel
+@{
+    ViewData["Title"] = "Go live";
+    var c = Model.Counts;
+}
+<div class="page-head">
+    <div><h1>Go live</h1><p class="sub" data-tip>Ends testing mode. You can clear out the test data first. This is done once and cannot be undone.</p></div>
+</div>
+@if (Model.Status.IsLive)
+{
+    <section class="panel">
+        <p><span class="pill ok">Live</span> Greenlight went live on <strong>@Ui.Local(Model.Status.LiveSinceUtc!.Value).ToString("dddd, MMMM d, yyyy 'at' h:mm tt")</strong>@(Model.Status.By is null ? "" : " (" + Model.Status.By + ")").</p>
+        <p class="muted small">Test data can no longer be cleared from here. Finished requests are deleted automatically by the retention policy; see Admin → Settings.</p>
+    </section>
+}
+else
+{
+    @if (Model.Problem is not null) { <div class="flash bad" role="alert">@Model.Problem</div> }
+    <section class="panel">
+        <h2>Before you start</h2>
+        <ol>
+            <li><strong>Back up the database</strong> (and the uploads folder). Clearing is permanent: the only way back is a backup.</li>
+            <li>Tell your testers. Anything they have in progress will be gone.</li>
+        </ol>
+        <p class="muted small">Always kept: workflows and their versions, departments, teams, rates, locations, categories, the school calendar, shared approval chains,
+            Entra groups, roles, student access and the audit log.</p>
+    </section>
+    <form method="post" class="panel">
+        <h2>What to clear</h2>
+        <label class="check-line"><input type="checkbox" name="clearRequests" value="true" checked />
+            <span><strong>All requests</strong> (@c.Requests, plus @c.TestRequests test request@(c.TestRequests == 1 ? "" : "s")), with their history, approvals and discussion; @c.Drafts draft@(c.Drafts == 1 ? "" : "s"), @c.Files uploaded file@(c.Files == 1 ? "" : "s") and @c.Notifications notification@(c.Notifications == 1 ? "" : "s").</span></label>
+        <label class="check-line"><input type="checkbox" name="clearSignatures" value="true" checked />
+            <span><strong>Signature pictures</strong> (@c.Signatures). People upload their own again.</span></label>
+        <label class="check-line"><input type="checkbox" name="clearChains" value="true" />
+            <span><strong>Personal approval chains</strong> (@c.PersonalChains) that people saved for themselves. Shared templates are kept.</span></label>
+        <label class="check-line"><input type="checkbox" name="clearStandIns" value="true" />
+            <span><strong>Away / stand-in entries</strong> (@c.StandIns).</span></label>
+        <p class="muted small">Untick everything to go live without clearing anything.</p>
+        <label class="lbl" for="gl-confirm">Type <strong>@GoLiveService.ConfirmWord</strong> to confirm</label>
+        <input id="gl-confirm" name="confirm" required autocomplete="off" maxlength="20" />
+        <p><button class="btn danger">Clear and go live</button></p>
+        <p class="muted small">Request numbers carry on from where testing left off (they are not reset to 1).</p>
+    </form>
+}

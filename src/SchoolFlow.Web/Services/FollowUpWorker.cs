@@ -1,0 +1,72 @@
+using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+using SchoolFlow.Core;
+using SchoolFlow.Web.Data;
+
+namespace SchoolFlow.Web.Services;
+
+/// <summary>Hourly: approval reminders and escalation. Every 15 minutes: check Freshservice for tickets that requests are waiting on.</summary>
+public sealed class FollowUpWorker : BackgroundService
+{
+    private readonly IServiceScopeFactory _scopes;
+    private readonly ILogger<FollowUpWorker> _log;
+    private readonly DatabaseHealth _health;
+    private readonly JobHeartbeats _beats;
+
+    public FollowUpWorker(IServiceScopeFactory scopes, ILogger<FollowUpWorker> log, DatabaseHealth health, JobHeartbeats beats)
+    {
+        _scopes = scopes;
+        _log = log;
+        _health = health;
+        _beats = beats;
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        try { await _health.WaitUntilReadyAsync(stoppingToken); }
+        catch (OperationCanceledException) { return; }
+        var pass = 0;
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromMinutes(pass == 0 ? 2 : 15), stoppingToken); // first pass shortly after start-up
+                if (_health.IsDown) continue; // the outage is reported once by DatabaseHealth; try again next time
+                using var scope = _scopes.CreateScope();
+                var runs = scope.ServiceProvider.GetRequiredService<RunService>();
+                try
+                {
+                    var moved = await runs.CheckWaitingTicketsAsync(DateTime.UtcNow, stoppingToken);
+                    if (moved > 0) _log.LogInformation("Ticket check moved {Count} waiting request(s) on", moved);
+                    _beats.Ran(JobHeartbeats.Tickets, moved > 0 ? $"Last run moved {moved} waiting request(s) on." : "");
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _beats.Failed(JobHeartbeats.Tickets, ex);
+                    throw;
+                }
+                if (pass % 4 == 0)
+                {
+                    try
+                    {
+                        var (reminded, escalated) = await runs.FollowUpApprovalsAsync(DateTime.UtcNow, stoppingToken);
+                        if (reminded + escalated > 0) _log.LogInformation("Approval follow-up: {Reminded} reminder(s), {Escalated} escalation(s)", reminded, escalated);
+                        _beats.Ran(JobHeartbeats.FollowUp, reminded + escalated > 0 ? $"Last run: {reminded} reminder(s), {escalated} escalation(s)." : "");
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        _beats.Failed(JobHeartbeats.FollowUp, ex);
+                        throw;
+                    }
+                }
+            }
+            catch (OperationCanceledException) { break; }
+            catch (Exception ex)
+            {
+                _log.LogError(ex, "Follow-up pass failed");
+            }
+            finally { pass++; }
+        }
+    }
+}

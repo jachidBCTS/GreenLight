@@ -1,0 +1,67 @@
+@page
+@model ApprovalsModel
+@{
+    ViewData["Title"] = "Approvals";
+}
+<div class="page-head">
+    <div><h1>Approvals and tasks</h1><p class="sub" data-tip>Requests waiting for your decision, or for you to add something.</p></div>
+</div>
+@if (Model.Pending.Count == 0)
+{
+    <div class="empty"><div class="empty-art"><partial name="_Icons" model='"check"' /></div><p>You're all caught up.</p></div>
+}
+<form method="post" asp-page-handler="ApproveSelected">
+@if (Model.ApprovalCount >= 2)
+{
+    @* Queue #30: approve several at once. Tasks have no tick box: they need filling in on their request. *@
+    <details class="panel bulk-bar">
+        <summary><strong>Approve several at once</strong> <span class="muted small">Tick the requests below, then approve them together.</span></summary>
+        <label class="field">Note for the requesters (optional)
+            <textarea name="comment" rows="2" maxlength="2000" placeholder="Added to each one, as if you approved it on its own page"></textarea></label>
+        <p class="muted small">Only tick requests you have reviewed. Each is recorded on its own request, the same as approving it there.</p>
+        <button type="submit" class="btn primary">Approve the ticked requests</button>
+    </details>
+}
+<div class="stack">
+@foreach (var item in Model.Pending)
+{
+    <section class="panel approve-box">
+        <div class="row-between">
+            <h2>@if (Model.ApprovalCount >= 2 && item.Task.Kind != TaskKinds.Task)
+                {
+                    <input type="checkbox" class="bulk-pick" name="taskIds" value="@item.Task.Id" id="pick-@item.Task.Id" aria-label="Tick to approve: @item.Task.Title, @item.Run.WorkflowName #@item.Run.Id" />
+                }
+                @item.Task.Title @if (item.Task.Position.Length > 0) { <span class="pill info">@item.Task.Position</span> }
+                @if (item.Run.IsTest) { <span class="pill test">Test</span> }</h2>
+            <span class="muted small">
+                @if (item.Task.DueOn is DateTime due) { <span class="pill @(due < DateTime.Now.Date ? "bad" : "warn")">@(due < DateTime.Now.Date ? "Overdue" : "Due " + due.ToString("MMM d"))</span> }
+                @Ui.When(item.Task.CreatedAt)</span>
+        </div>
+        <p class="muted">@item.Run.WorkflowName #@item.Run.Id · from @item.Run.SubmitterName</p>
+        @if (Model.Stops.TryGetValue(item.Run.Id, out var stop)) { <p><partial name="_CurrentStop" model="stop" /></p> }
+        @if (item.Task.Instructions.Length > 0) { <p class="pre">@item.Task.Instructions</p> }
+        <a class="btn" href="/Requests/Detail/@item.Run.Id">@(item.Task.Kind == TaskKinds.Task ? "Open request to complete this task" : "Open request to review and decide") <partial name="_Icons" model='"arrow"' /></a>
+    </section>
+}
+</div>
+</form>
+@if (Model.Decided.Count > 0)
+{
+    <h2 class="section-title">Your recent decisions</h2>
+    <div class="panel table-wrap">
+        <table class="table stack">
+            <thead><tr><th>Approval</th><th>Decision</th><th>Comment</th><th>When</th></tr></thead>
+            <tbody>
+            @foreach (var t in Model.Decided)
+            {
+                <tr>
+                    <td><a href="/Requests/Detail/@t.RunId">@t.Title</a> <span class="muted">#@t.RunId</span></td>
+                    <td data-label="Decision"><span class="pill @(t.Status is ApprovalStatus.Approved or ApprovalStatus.Done ? "ok" : "bad")">@t.Status</span></td>
+                    <td data-label="Comment">@(string.IsNullOrEmpty(t.Comment) ? "—" : t.Comment)</td>
+                    <td class="muted" data-label="When">@(t.DecidedAt is DateTime d ? Ui.When(d) : "")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

@@ -1,0 +1,46 @@
+@page
+@model SchoolFlow.Web.Pages.Admin.ViewAsModel
+@{
+    ViewData["Title"] = "View as";
+}
+<div class="page-head">
+    <div><h1>View as someone else</h1><p class="sub" data-tip>See Greenlight the way a staff member sees it — the forms, requests and approvals they get — to answer “why can’t I see this?”.</p></div>
+</div>
+
+<section class="panel">
+    <h2>Whose view?</h2>
+    <form method="post" class="dept-form">
+        <div><label class="lbl" for="va-email">Their email address</label>
+            <input id="va-email" name="email" type="email" required maxlength="320" value="@Model.Email" data-people autocomplete="off" placeholder="name@bergen.org" /></div>
+        <div class="dept-save"><button class="btn primary">View as them</button></div>
+    </form>
+    @if (Model.Problem is not null) { <div class="flash bad" role="alert">@Model.Problem</div> }
+    <ul class="muted small">
+        <li><strong>Read only.</strong> Nothing can be submitted, approved, saved or changed while you are viewing. A bar at the top says whose view it is and has a <em>Stop</em> button.</li>
+        <li>Student details always show as “Restricted” while viewing, whatever access the person has.</li>
+        <li>Their groups and role are the ones from their last sign-in. It ends on its own after an hour, and starting and stopping are recorded in the audit log.</li>
+    </ul>
+</section>
+
+@if (Model.Recent.Count > 0)
+{
+    <h2 class="section-title">Signed in recently</h2>
+    <div class="panel table-wrap"><table class="table stack">
+        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Last seen</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var p in Model.Recent)
+        {
+            <tr>
+                <td>@(p.Name.Length > 0 ? p.Name : "—")</td>
+                <td data-label="Email">@p.Email</td>
+                <td data-label="Role">@p.Role</td>
+                <td class="muted" data-label="Last seen">@Ui.When(p.LastSeenAt)</td>
+                <td>@if (p.Email != User.Email())
+                    {
+                        <form method="post"><input type="hidden" name="email" value="@p.Email" /><button class="btn small">View as</button></form>
+                    }</td>
+            </tr>
+        }
+        </tbody>
+    </table></div>
+}
