@@ -55,6 +55,8 @@ deploy/                Install/Update scripts, SQL, templates      docs/DEPLOY-I
   Project rules here still win (tests, security, owner's UI taste). Off: set it to false there.
 - **Claude Docs** (owner, Nov 24, 2026): `.claude/settings.json` allows every Claude Docs tool without asking
   (`mcp__Claude_Docs`), so docs can be read and updated freely. Remove that line to ask again.
-- Develop on `claude/school-agentic-workflow-5wdvee`; push as usual — every green CI run makes a
-  complete update package. Don't watch or report CI runs — the owner checks GitHub Actions
+- Develop on `claude/school-agentic-workflow-5wdvee`. PR #1 was merged into `main` on Nov 29, 2026, so
+  `main` holds everything. CI builds only for pull requests and pushes to `main`: a push to the work
+  branch alone makes no update package. Ask the owner whether to open a new PR (or merge) for each batch;
+  every green CI run makes a complete update package. Don't watch or report CI runs — the owner checks GitHub Actions
   themselves (Nov 23, 2026). Build a zip only when asked.
