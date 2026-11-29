@@ -45,6 +45,11 @@ Ask clarifying questions for unclear items in ONE message before starting.
 - #30 Approve several at once (Nov 29): tick boxes on the Approvals inbox + "Approve selected" (with an
   optional shared note). Only plain approvals; anything needing a signature or a task is skipped
   with a reason. Each one recorded on its own request as usual.
+- #31 Clear test data at go-live (Nov 29): guarded Admin button instead of running
+  `deploy/reset-database.sql` by hand. Admin types a confirmation word; ticks what to keep (workflows,
+  departments, teams, rates, locations, chains); deletes test requests, drafts, notifications, uploaded
+  files and signature pictures. Always writes an audit log entry. Only works while the site is in
+  testing mode and switches itself off for good after first use. Remind the owner to back up first.
 
 ## Done
 
