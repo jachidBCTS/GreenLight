@@ -17,6 +17,30 @@ namespace SchoolFlow.Web.Migrations.Sqlite
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "8.0.11");
 
+            modelBuilder.Entity("SchoolFlow.Web.Data.AppSetting", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("Settings");
+                });
+
             modelBuilder.Entity("SchoolFlow.Web.Data.AppUser", b =>
                 {
                     b.Property<string>("Email")
@@ -935,6 +959,9 @@ namespace SchoolFlow.Web.Migrations.Sqlite
                     b.Property<string>("Error")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("IsTest")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime?>("LastPolledAt")
                         .HasColumnType("TEXT");
 
@@ -995,6 +1022,8 @@ namespace SchoolFlow.Web.Migrations.Sqlite
                     b.HasIndex("SubmitterEmail");
 
                     b.HasIndex("WaitingTicketId");
+
+                    b.HasIndex("IsTest", "CreatedAt");
 
                     b.HasIndex("WorkflowId", "TriggerTicketId");
 

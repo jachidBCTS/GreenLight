@@ -107,6 +107,12 @@ builder.Services.AddSingleton<DomainPolicy>();
 builder.Services.AddScoped<AuditService>();
 builder.Services.AddScoped<SchoolCalendar>();
 builder.Services.AddSingleton<StaffLookup>();
+builder.Services.AddSingleton<DatabaseOutageAlert>();
+builder.Services.AddSingleton<DatabaseHealth>();
+builder.Services.AddHostedService<DatabaseStartupWorker>();
+builder.Services.AddSingleton<JobHeartbeats>();
+builder.Services.AddSingleton<ViewAsService>();
+builder.Services.AddScoped<GoLiveService>();
 builder.Services.AddHostedService<FollowUpWorker>();
 
 // ---- GSA per diem rates (travel forms) --------------------------------------------------------
@@ -176,6 +182,25 @@ builder.Services.AddHostedService<EmailOutboxWorker>();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    // Said in plain words in the box the person is typing in (queue #27).
+    options.OnRejected = async (context, ct) =>
+    {
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retry))
+            context.HttpContext.Response.Headers.RetryAfter = ((int)Math.Ceiling(retry.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        context.HttpContext.Response.ContentType = "application/json; charset=utf-8";
+        await context.HttpContext.Response.WriteAsync("{\"error\":\"Too many searches in a short time. Wait a few seconds, then keep typing.\"}", ct);
+    };
+    // Queue #27: search-as-you-type boxes (people, staff, addresses, students, help desk lookups). Each person
+    // gets a burst of 60 searches, refilled at one a second: far more than typing produces (the boxes wait
+    // for a pause), but a script or a stuck page cannot flood Freshservice, the address service or the
+    // student roster. Separate from the overall ceiling below.
+    options.AddPolicy(LookupLimit.Policy, context => RateLimitPartition.GetTokenBucketLimiter(
+        context.User.Identity?.IsAuthenticated == true ? "lookup:" + context.User.Email() : "lookup-ip:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
+        _ => new TokenBucketRateLimiterOptions
+        {
+            TokenLimit = LookupLimit.Burst, TokensPerPeriod = LookupLimit.PerSecond, ReplenishmentPeriod = TimeSpan.FromSeconds(1),
+            QueueLimit = 0, AutoReplenishment = true,
+        }));
     options.AddPolicy("webhook", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 300, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
@@ -218,14 +243,18 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 
 var app = builder.Build();
 
-using (var scope = app.Services.CreateScope())
+// Queue #22: a database that is down at start no longer stops the site (IIS 500.30). It starts, shows the
+// outage page, and DatabaseStartupWorker finishes setting up once the database answers. Any other set-up
+// error (for example a database from an early build) still stops start-up with its message, as before.
+var dbHealth = app.Services.GetRequiredService<DatabaseHealth>();
+try
 {
-    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    DatabaseSetup.Migrate(db, scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("SchoolFlow.Database"));
-    // Once, after the update that shared definitions between runs: move older runs' own copies over.
-    DefinitionStore.MoveLegacy(db, scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("SchoolFlow.Database"));
-    SeedData.EnsureStarterWorkflows(db, sampleDepartments: app.Environment.IsDevelopment());
-    Categories.EnsureFromWorkflows(db);
+    DatabaseSetup.Initialize(app.Services);
+    dbHealth.MarkReady();
+}
+catch (Exception ex) when (DatabaseHealth.LooksLikeDatabase(ex))
+{
+    dbHealth.ReportFailure(ex);
 }
 
 app.UseForwardedHeaders();
@@ -246,6 +275,27 @@ app.Use(async (context, next) =>
     await next();
 });
 app.UseStaticFiles();
+// Queue #22: before sign-in (which reads roles from the database). While the database is down every page
+// is the plain outage page; a database error thrown by a page is checked, and if the database really is
+// unreachable the outage page replaces the error.
+app.Use(async (context, next) =>
+{
+    var health = context.RequestServices.GetRequiredService<DatabaseHealth>();
+    if (await health.IsDownNowAsync(context.RequestAborted))
+    {
+        await DatabaseOutagePage.WriteAsync(context);
+        return;
+    }
+    try
+    {
+        await next();
+    }
+    catch (Exception ex) when (DatabaseHealth.LooksLikeDatabase(ex) && !context.Response.HasStarted && !context.RequestAborted.IsCancellationRequested)
+    {
+        if (!await health.ConfirmFailureAsync(context.RequestAborted)) throw;
+        await DatabaseOutagePage.WriteAsync(context);
+    }
+});
 app.UseRouting();
 app.UseAuthentication();
 // Signed-out API calls get a plain 401 whatever the sign-in scheme, never a redirect to a login page.
@@ -260,6 +310,8 @@ app.Use(async (context, next) =>
     }
     await next();
 });
+// Queue #29: an admin viewing the site as someone else gets that person's identity here, read only.
+app.Use((context, next) => context.RequestServices.GetRequiredService<ViewAsService>().InvokeAsync(context, next));
 // After sign-in is read, so the API limit is per person rather than per (often shared) school address.
 app.UseRateLimiter();
 app.UseAuthorization();
@@ -272,4 +324,12 @@ app.Run();
 
 public partial class Program
 {
+}
+
+/// <summary>The per-person limit on search-as-you-type lookups (queue #27).</summary>
+public static class LookupLimit
+{
+    public const string Policy = "lookup";
+    public const int Burst = 60;
+    public const int PerSecond = 1;
 }

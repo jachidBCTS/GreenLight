@@ -25,6 +25,7 @@
     var wide = ViewData["Wide"] as bool? == true;
     var showBuild = signedIn && (User.IsBuilder() || await Access.OwnsAnyWorkflowAsync(User));
     var a11y = Context.Request.Cookies[SchoolFlow.Web.Pages.Account.DisplayModel.CookieName] == "1";
+    var viewingAs = ViewAsService.Current(Context);
 }
 <!DOCTYPE html>
 <html lang="en" class="@(a11y ? "a11y" : "")">
@@ -87,6 +88,8 @@
                 <a class="@Active("/Admin/Rates")" href="/Admin/Rates"><partial name="_Icons" model='"dollar"' /> Rates</a>
                 <a class="@Active("/Admin/StudentAccess")" href="/Admin/StudentAccess"><partial name="_Icons" model='"alert"' /> Student Access</a>
                 <a class="@Active("/Admin/Audit")" href="/Admin/Audit"><partial name="_Icons" model='"clock"' /> Audit Log</a>
+                <a class="@Active("/Admin/ViewAs")" href="/Admin/ViewAs"><partial name="_Icons" model='"eye"' /> View As</a>
+                <a class="@Active("/Admin/SystemCheck")" href="/Admin/SystemCheck"><partial name="_Icons" model='"check"' /> System Check</a>
                 <a class="@Active("/Admin/Settings")" href="/Admin/Settings"><partial name="_Icons" model='"gear"' /> Settings</a>
                 </details>
             }
@@ -110,6 +113,14 @@
             <button type="button" class="icon-btn" data-toggle-sidebar aria-label="Menu"><svg viewBox="0 0 24 24" class="icon"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
             <strong>Greenligh<button type="button" class="egg-t" aria-label="A little surprise">t</button></strong>
         </header>
+        @if (viewingAs is not null)
+        {
+            @* Queue #29: always visible while an admin is seeing the site as someone else. *@
+            <div class="viewas-bar" role="status"><partial name="_Icons" model='"eye"' />
+                <span><strong>Viewing as @viewingAs.TargetName</strong> (@viewingAs.TargetEmail) · read only, until @Ui.Local(viewingAs.EndsUtc).ToString("h:mm tt")</span>
+                <form method="post" action="/Account/StopViewAs">@Html.AntiForgeryToken()<button type="submit" class="btn small">Stop viewing</button></form>
+            </div>
+        }
         @if (!Freshservice.IsLive)
         {
             <div class="sim-banner"><partial name="_Icons" model='"alert"' />

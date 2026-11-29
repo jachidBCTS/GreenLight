@@ -101,7 +101,7 @@
             {
                 var (label, css) = Ui.Status(r);
                 <li>
-                    <a class="recent-name" href="/Requests/Detail/@r.Id"><strong>@r.WorkflowName</strong> <span class="muted">#@r.Id</span></a>
+                    <a class="recent-name" href="/Requests/Detail/@r.Id"><strong>@r.WorkflowName</strong> <span class="muted">#@r.Id</span>@if (r.IsTest) { <span class="pill test">Test</span> }</a>
                     <div class="recent-meta"><span class="pill @css">@label</span>
                         <span class="muted small">@Ui.When(r.UpdatedAt)@(r.TicketId is long t ? " · ticket #" + t : "")</span></div>
                     @if (Model.Stops.TryGetValue(r.Id, out var stop)) { <partial name="_CurrentStop" model="stop" /> }

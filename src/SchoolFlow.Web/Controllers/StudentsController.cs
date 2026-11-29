@@ -26,6 +26,7 @@ public sealed class StudentsController : ControllerBase
     }
 
     [HttpGet]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting(LookupLimit.Policy)]
     public async Task<IActionResult> Search(string? q, CancellationToken ct)
     {
         if (!await _access.CanViewStudentsAsync(User, ct))

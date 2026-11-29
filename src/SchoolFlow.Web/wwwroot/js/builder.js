@@ -559,7 +559,25 @@
         h('button', { type: 'button', class: 'btn small', disabled: !undoStack.length, title: 'Undo the last change to steps or fields (Ctrl+Z)', onclick: undo }, 'Undo'),
         h('button', { type: 'button', class: 'btn small', onclick: check }, 'Check'),
         h('button', { type: 'button', class: 'btn small', disabled: state.saving, onclick: () => save(false) }, state.saving ? 'Saving…' : 'Save draft'),
+        isFormTrigger() ? h('button', { type: 'button', class: 'btn small', disabled: state.saving, onclick: testDraft,
+          title: 'Fill in the draft form and send a test request: every step comes to you, help desk steps are pretend' }, 'Test') : null,
         h('button', { type: 'button', class: 'btn small primary', disabled: state.saving, onclick: () => save(true) }, 'Publish')));
+  }
+
+  // Queue #28: save the draft, then fill it in as a test request (every approval and task comes to you).
+  async function testDraft() {
+    if (state.dirty) {
+      await save(false);
+      if (state.dirty) return; // the save failed and said why
+    }
+    const errors = state.issues.filter((i) => i.severity === 'error').length;
+    if (errors) {
+      state.showIssues = true;
+      renderIssues();
+      toast('Fix ' + errors + ' problem' + (errors === 1 ? '' : 's') + ' before testing.', 'bad');
+      return;
+    }
+    window.location.href = '/Start/' + encodeURIComponent(workflowId) + '?test=1';
   }
 
   function renderIssues() {

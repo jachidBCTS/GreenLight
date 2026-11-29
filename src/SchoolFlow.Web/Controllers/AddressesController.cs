@@ -15,6 +15,7 @@ public sealed class AddressesController : ControllerBase
     public AddressesController(AddressLookup lookup) => _lookup = lookup;
 
     [HttpGet]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting(LookupLimit.Policy)]
     public async Task<IActionResult> Search(string? q, CancellationToken ct)
     {
         if (!_lookup.IsConfigured) return Ok(new { items = Array.Empty<object>(), connected = false });

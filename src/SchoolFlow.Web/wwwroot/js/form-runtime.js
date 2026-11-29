@@ -569,7 +569,14 @@
         const mine = ++latest;
         if (query.length < 3) { close(); return; }
         let data;
-        try { data = await api('GET', '/api/addresses?q=' + encodeURIComponent(query)); } catch { close(); return; }
+        try { data = await api('GET', '/api/addresses?q=' + encodeURIComponent(query)); } catch (e) {
+          // Queue #27: too many searches gets a word in the list; anything else just closes it (typing still works).
+          if (!/too many/i.test(e.message || '') || mine !== latest) { close(); return; }
+          list.textContent = '';
+          list.appendChild(h('div', { class: 'sf-suggest-empty' }, e.message));
+          list.hidden = false;
+          return;
+        }
         if (mine !== latest || document.activeElement !== box) return;
         const items = data.items || [];
         list.textContent = '';
@@ -757,6 +764,7 @@
         const data = new FormData();
         data.append('workflowId', String(options.workflowId || 0));
         if (options.runId) data.append('runId', String(options.runId));
+        if (options.test) data.append('test', 'true');
         if (options.taskId) data.append('taskId', String(options.taskId));
         data.append('field', field.key);
         data.append('file', file);

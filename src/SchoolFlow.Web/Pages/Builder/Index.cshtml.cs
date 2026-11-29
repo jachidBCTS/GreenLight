@@ -35,7 +35,7 @@ public class IndexModel : PageModel
         // Builders see the workflows they own; admins see them all.
         Workflows = (await _db.Workflows.AsNoTracking().OrderBy(w => w.Name).ToListAsync())
             .Where(w => AccessService.CanManage(User, w)).ToList();
-        RunCounts = await _db.Runs.GroupBy(r => r.WorkflowId).Select(g => new { g.Key, Count = g.Count() })
+        RunCounts = await _db.Runs.Where(r => !r.IsTest).GroupBy(r => r.WorkflowId).Select(g => new { g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Key, x => x.Count);
         return Page();
     }

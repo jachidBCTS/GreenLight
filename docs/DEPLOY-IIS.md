@@ -216,10 +216,17 @@ If the site cannot read the file, `icacls <file> /reset` puts the normal inherit
       team (they book buses for approved trips), then publish it.
     - A workflow that names a team cannot be published while that team is missing or empty.
 
-13. **Student information**, if any form will use a *Student* field: Admin → Student access. Import
-    the roster as a CSV file with the headings Student ID, First Name, Last Name, School, Grade,
-    Academy (other columns are ignored), then add the staff who may look students up. Nobody has
-    this access until they are added, administrators included.
+13. **Student information**, if any form will use a *Student* field: the roster is read live from your
+    SQL Server through a view (`deploy/student-roster-view.sql`, the `Students:*` settings). Then
+    Admin → Student access: add the staff who may look students up. Nobody has this access until they
+    are added, administrators included.
+14. **Every connection for real:** follow [GO-LIVE-CHECKLIST.md](GO-LIVE-CHECKLIST.md), using
+    **Admin → System check** as you go. When it is all green, **Admin → Settings → Go live…** clears the
+    test data (back up first).
+15. **Database-down alerts** (recommended): add `"Alerts": { "DatabaseDownEmail": "you@yourschool.org" }`
+    to `appsettings.Production.json` on the server. With email switched on, that address is told when
+    the site cannot reach its database (at most once an hour) and when it is back. Every page shows a
+    red banner meanwhile, and the Windows Application event log records it (event ID 2201).
 
 ### What is deleted automatically
 

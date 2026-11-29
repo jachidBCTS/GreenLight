@@ -23,6 +23,8 @@ public sealed class EvaluateRequest
     public JsonElement Values { get; set; }
     /// <summary>True for the first call when a form opens, so defaults are applied.</summary>
     public bool Init { get; set; }
+    /// <summary>Testing the workflow's draft (queue #28): its draft form is used; owners and admins only.</summary>
+    public bool Test { get; set; }
     /// <summary>When editing a request that was sent back: the request, whose own version of the form is used.</summary>
     public int? RunId { get; set; }
 }
@@ -45,6 +47,8 @@ public sealed class SubmitRequest
     public JsonElement Values { get; set; }
     /// <summary>The saved draft this submission came from, if any; it is removed once the request is submitted.</summary>
     public int? DraftId { get; set; }
+    /// <summary>A test request from the workflow's draft (queue #28); owners and admins only.</summary>
+    public bool Test { get; set; }
 }
 
 public sealed class SaveDraftRequest
@@ -95,6 +99,17 @@ public sealed class FormsController : ControllerBase
     {
         var workflow = await _db.Workflows.AsNoTracking().FirstOrDefaultAsync(w => w.Id == workflowId, ct);
         return workflow is not null && workflow.IsLive && workflow.TriggerType == TriggerTypes.Form && AccessService.CanSubmit(User, workflow)
+            ? workflow : null;
+    }
+
+    /// <summary>
+    /// A form workflow this person may test (queue #28): its owners and admins, whether or not it is
+    /// published, switched on, open or limited to other groups. Its draft is what gets tested.
+    /// </summary>
+    private async Task<Workflow?> TestableFormAsync(int workflowId, CancellationToken ct)
+    {
+        var workflow = await _db.Workflows.AsNoTracking().FirstOrDefaultAsync(w => w.Id == workflowId, ct);
+        return workflow is not null && Json.ParseDefinition(workflow.DraftJson).Trigger.Type == TriggerTypes.Form && AccessService.CanManage(User, workflow)
             ? workflow : null;
     }
 
@@ -165,9 +180,9 @@ public sealed class FormsController : ControllerBase
         }
         else
         {
-            var workflow = await LiveFormAsync(request.WorkflowId, ct);
+            var workflow = request.Test ? await TestableFormAsync(request.WorkflowId, ct) : await LiveFormAsync(request.WorkflowId, ct);
             if (workflow is null) return NotFound();
-            whole = Json.ParseDefinition(workflow.PublishedJson!);
+            whole = Json.ParseDefinition(request.Test ? workflow.DraftJson : workflow.PublishedJson!);
             form = whole.Form;
         }
         var result = FormEvaluator.Evaluate(form, Json.ToValues(request.Values), await AmbientAsync(ct), applyDefaults: request.Init,
@@ -193,6 +208,15 @@ public sealed class FormsController : ControllerBase
     {
         var email = User.Email();
         if (email.Length == 0) return BadRequest(new { error = "Your account has no email address, so the request cannot be submitted." });
+        if (request.Test)
+        {
+            var testing = await TestableFormAsync(request.WorkflowId, ct);
+            if (testing is null) return NotFound(new { error = "This workflow is not one you can test." });
+            if (DefinitionValidator.Validate(Json.ParseDefinition(testing.DraftJson)).Any(i => i.IsError))
+                return BadRequest(new { error = "The draft has problems the checker lists in the builder. Fix them, then test again." });
+            var (testForm, testRunId) = await _runs.SubmitFormAsync(testing, Json.ToValues(request.Values), email, User.DisplayName(), ct, test: true);
+            return new JsonResult(new { ok = testRunId is not null, runId = testRunId, state = Shape(testForm) }, Json.Options);
+        }
         var workflow = await LiveFormAsync(request.WorkflowId, ct);
         if (workflow is null) return NotFound(new { error = "This form is no longer available." });
         if (Json.ParseDefinition(workflow.PublishedJson!).Form.ClosedMessage(DateTime.Today) is string closed)
@@ -239,7 +263,8 @@ public sealed class FormsController : ControllerBase
     [HttpPost("attachments")]
     [RequestSizeLimit(27_000_000)] // above the largest configurable file size, so our own message is shown rather than a bare 413
     [RequestFormLimits(MultipartBodyLengthLimit = 27_000_000)]
-    public async Task<IActionResult> Upload([FromForm] int workflowId, [FromForm] string? field, [FromForm] int? runId, [FromForm] int? taskId, IFormFile? file, CancellationToken ct)
+    public async Task<IActionResult> Upload([FromForm] int workflowId, [FromForm] string? field, [FromForm] int? runId, [FromForm] int? taskId, IFormFile? file, CancellationToken ct,
+        [FromForm] bool test = false)
     {
         var email = User.Email();
         if (email.Length == 0) return BadRequest(new { error = "Your account has no email address, so files cannot be uploaded." });
@@ -262,9 +287,9 @@ public sealed class FormsController : ControllerBase
         }
         else
         {
-            var workflow = await LiveFormAsync(workflowId, ct);
+            var workflow = test ? await TestableFormAsync(workflowId, ct) : await LiveFormAsync(workflowId, ct);
             if (workflow is null) return NotFound(new { error = "This form is no longer available." });
-            form = Json.ParseDefinition(workflow.PublishedJson!).Form;
+            form = Json.ParseDefinition(test ? workflow.DraftJson : workflow.PublishedJson!).Form;
         }
         // Uploads are only accepted for a form that actually asks for files.
         if (!form.Fields.Any(f => f.Type == FieldTypes.Attachments && string.Equals(f.Key, field, StringComparison.OrdinalIgnoreCase)))
@@ -366,7 +391,7 @@ public sealed class FormsController : ControllerBase
 
         var email = User.Email();
         var runs = _db.Runs.AsNoTracking()
-            .Where(r => r.WorkflowId == workflowId && r.SubmitterEmail != "" && r.Status != RunStatus.Cancelled);
+            .Where(r => r.WorkflowId == workflowId && r.SubmitterEmail != "" && r.Status != RunStatus.Cancelled && !r.IsTest);
         // "own" (and anyone without an email) only ever sees their own requests.
         if (form.AllowCopy != CopyModes.Everyone || email.Length == 0) runs = runs.Where(r => r.SubmitterEmail == email && email != "");
         // Other people's requests are offered only once they have been completed (approved and done),
@@ -426,6 +451,7 @@ public sealed class FormsController : ControllerBase
     }
 
     [HttpGet("lookup")]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting(LookupLimit.Policy)]
     public async Task<IActionResult> Lookup(string source, string? q, CancellationToken ct)
     {
         var allowed = User.IsBuilder()

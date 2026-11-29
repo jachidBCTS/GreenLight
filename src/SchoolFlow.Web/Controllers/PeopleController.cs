@@ -42,6 +42,7 @@ public sealed class PeopleController : ControllerBase
     public sealed record Person(string Email, string Name);
 
     [HttpGet]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting(LookupLimit.Policy)]
     public async Task<IActionResult> Search([FromQuery] string? q, CancellationToken ct)
     {
         q = (q ?? "").Trim().ToLowerInvariant();
@@ -117,6 +118,7 @@ public sealed class PeopleController : ControllerBase
     /// characters, at most 20 people), optionally limited to one district.
     /// </summary>
     [HttpGet("/api/staff")]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting(LookupLimit.Policy)]
     public async Task<IActionResult> Staff([FromQuery] string? q, [FromQuery] string? district, CancellationToken ct)
     {
         if (!_staff.IsConfigured) return Ok(new { connected = false, items = Array.Empty<object>() });

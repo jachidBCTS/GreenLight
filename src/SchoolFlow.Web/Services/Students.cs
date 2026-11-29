@@ -337,7 +337,7 @@ public sealed class StudentScopeService
     /// <summary>The students this person may see, or null when they have no student access at all.</summary>
     public async Task<StudentFilter?> FilterForAsync(string email, CancellationToken ct = default)
     {
-        if (email.Length == 0) return null;
+        if (email.Length == 0 || ViewAsService.Active) return null; // "View as" (queue #29) never shows students
         var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == email, ct);
         if (user is null || !user.StudentAccess) return null;
         var scope = StudentScopes.Normalize(user.StudentScope);

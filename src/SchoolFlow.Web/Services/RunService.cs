@@ -56,10 +56,31 @@ public sealed class RunService
     /// <summary>District email domains approvers chosen on a form must use; null or empty for any.</summary>
     private readonly IReadOnlyList<string>? _domains;
 
-    /// <summary>The engine, built once per request with the school calendar as it is now.</summary>
-    private async Task<WorkflowEngine> EngineAsync(CancellationToken ct) =>
-        _engine ??= new WorkflowEngine(_freshservice, directory: new ApprovalDirectory(_db), files: _attachments,
+    /// <summary>
+    /// The engine, built once per request with the school calendar as it is now. Test requests (queue #28)
+    /// get their own engine whose Freshservice is the simulator, so a test never touches the help desk.
+    /// </summary>
+    private async Task<WorkflowEngine> EngineAsync(WorkflowRun run, CancellationToken ct) => run.IsTest
+        ? _testEngine ??= await BuildEngineAsync(new SimulatedFreshserviceClient(), ct)
+        : _engine ??= await BuildEngineAsync(_freshservice, ct);
+
+    private WorkflowEngine? _testEngine;
+
+    private async Task<WorkflowEngine> BuildEngineAsync(IFreshserviceClient freshservice, CancellationToken ct) =>
+        new(freshservice, directory: new ApprovalDirectory(_db), files: _attachments,
             closedDays: await _calendar.ClosedDaysAsync(ct)) { Teams = await TeamsAsync(ct), AllowedDomains = _domains };
+
+    /// <summary>
+    /// Every notification about a request goes through here. On a test request (queue #28) it goes to the
+    /// tester alone, marked [Test], and says who it would really have gone to.
+    /// </summary>
+    private Task NotifyAsync(WorkflowRun run, IEnumerable<string> emails, string title, string body, string link, CancellationToken ct, bool urgent = false)
+    {
+        if (!run.IsTest) return _notifications.NotifyAsync(emails, title, body, link, ct, urgent);
+        var others = emails.Select(e => e.Trim().ToLowerInvariant()).Where(e => e.Contains('@') && e != run.SubmitterEmail.ToLowerInvariant()).Distinct().ToList();
+        var note = others.Count == 0 ? "" : $"\n\n(Test request: this would have gone to {string.Join(", ", others)}.)";
+        return _notifications.NotifyAsync(new[] { run.SubmitterEmail }, "[Test] " + title, body + note, link, ct, urgent);
+    }
 
     /// <summary>Every team by name, for steps that name a team as [Team name].</summary>
     private async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> TeamsAsync(CancellationToken ct) =>
@@ -83,10 +104,11 @@ public sealed class RunService
     // ---- starting --------------------------------------------------------------------
 
     /// <summary>Validates the submitted form against the published definition and, if valid, starts a run.</summary>
+    /// <param name="test">A test request (queue #28): runs the workflow's draft; see <see cref="WorkflowRun.IsTest"/>.</param>
     public async Task<(FormResult Form, int? RunId)> SubmitFormAsync(Workflow workflow, Dictionary<string, object?> input,
-        string email, string name, CancellationToken ct)
+        string email, string name, CancellationToken ct, bool test = false)
     {
-        var def = Json.ParseDefinition(workflow.PublishedJson ?? "{}");
+        var def = Json.ParseDefinition((test ? workflow.DraftJson : workflow.PublishedJson) ?? "{}");
         var ambient = Values.NewDict();
         ambient["submitter"] = SubmitterRecord(email, name);
         ambient["rates"] = await _calendar.RatesAsync(ct);
@@ -107,13 +129,14 @@ public sealed class RunService
         await Signatures.MarkUsedAsync(_db, Signatures.Stamp(context, def.Form.Fields, form.Values, null, name,
             await Signatures.CurrentAsync(_db, email, ct)), ct);
 
-        var run = NewRun(workflow, email, name);
+        var run = NewRun(workflow, email, name, test);
         // The first Department field on the form categorises the request.
         var departmentField = def.Form.Fields.FirstOrDefault(f => f.Type == FieldTypes.Department && form.Values.GetValueOrDefault(f.Key) is Dictionary<string, object?>);
         if (departmentField is not null && form.Values[departmentField.Key] is Dictionary<string, object?> department
             && Values.TryToNumber(department.GetValueOrDefault("id"), out var departmentId))
         {
-            run.DepartmentId = (long)departmentId;
+            // A test request is filed under no department, so department approvers never see it in their lists.
+            if (!test) run.DepartmentId = (long)departmentId;
             run.DepartmentName = Values.ToText(department.GetValueOrDefault("name"));
         }
         // Every uploaded file on the form, as one list flow steps can use (e.g. to attach them to a ticket).
@@ -134,12 +157,13 @@ public sealed class RunService
         return (form, id);
     }
 
-    private static WorkflowRun NewRun(Workflow workflow, string email, string name) => new()
+    private static WorkflowRun NewRun(Workflow workflow, string email, string name, bool test = false) => new()
     {
         WorkflowId = workflow.Id,
         WorkflowName = workflow.Name,
         WorkflowVersion = workflow.PublishedVersion,
-        DefinitionJson = workflow.PublishedJson ?? "{}",
+        DefinitionJson = (test ? workflow.DraftJson : workflow.PublishedJson) ?? "{}",
+        IsTest = test,
         SubmitterEmail = email,
         SubmitterName = name,
         Status = RunStatus.Running,
@@ -167,8 +191,11 @@ public sealed class RunService
         var state = new RunState { Context = context };
         state.NewEvents.Add(new RunEvent(DateTime.Now, null, "info",
             string.IsNullOrEmpty(run.SubmitterEmail) ? "Started by a Freshservice ticket event." : $"Submitted by {run.SubmitterName}."));
+        if (run.IsTest)
+            state.NewEvents.Add(new RunEvent(DateTime.Now, null, "info",
+                "Test request, using the workflow's draft. Every approval, task and notification comes to you instead; help desk steps are pretend. It is deleted automatically after 7 days."));
         if (warning is not null) state.NewEvents.Add(new RunEvent(DateTime.Now, null, "warning", warning));
-        await (await EngineAsync(ct)).StartAsync(def.Flow, state, ct);
+        await (await EngineAsync(run, ct)).StartAsync(def.Flow, state, ct);
         await SaveAsync(run, state, ct);
         return run.Id;
     }
@@ -287,7 +314,7 @@ public sealed class RunService
         }
         await Signatures.MarkUsedAsync(_db, Signatures.Stamp(state.Context, node.Fields ?? new List<FieldDef>(), form.Values,
             new Dictionary<string, object?>(state.Context, StringComparer.OrdinalIgnoreCase), name, await Signatures.CurrentAsync(_db, email, ct)), ct);
-        await (await EngineAsync(ct)).ResumeWithTaskAsync(def.Flow, state, who, form.Values, ct);
+        await (await EngineAsync(run, ct)).ResumeWithTaskAsync(def.Flow, state, who, form.Values, ct);
         if (!await TrySaveAsync(run, state, ct))
             return (form, ActionResult.Fail("Someone else acted on this request at the same moment. Refresh to see the latest."));
         _attachments.DeleteFiles(removedFiles);   // only once the database agrees they are gone
@@ -365,7 +392,7 @@ public sealed class RunService
             if (restart) state.Context["_restart"] = true;
             state.NewEvents.Add(new RunEvent(DateTime.Now, task.NodeId, "returned", $"Sent back for changes by {who} — “{comment}”" +
                 (restart ? " Approvals will start again from the beginning when it is resubmitted." : "")));
-            await _notifications.NotifyAsync(new[] { run.SubmitterEmail }, $"Changes needed: {run.WorkflowName} #{run.Id}",
+            await NotifyAsync(run, new[] { run.SubmitterEmail }, $"Changes needed: {run.WorkflowName} #{run.Id}",
                 $"{(string.IsNullOrWhiteSpace(name) ? email : name)} sent your request back for changes:\n\n{comment}\n\nOpen the request, choose “Edit and resubmit”, and it will go back to " +
                 (restart ? "the first approver." : "the same approver."),
                 $"/Requests/Detail/{run.Id}", ct, urgent: true);
@@ -411,7 +438,7 @@ public sealed class RunService
 
         var def = Json.ParseDefinition(run.DefinitionJson);
         var resumed = await LoadAsync(run, ct);
-        await (await EngineAsync(ct)).ResumeWithDecisionAsync(def.Flow, resumed, new ApprovalDecision { Approved = approved, By = who, Comment = comment }, ct);
+        await (await EngineAsync(run, ct)).ResumeWithDecisionAsync(def.Flow, resumed, new ApprovalDecision { Approved = approved, By = who, Comment = comment }, ct);
         return await TrySaveAsync(run, resumed, ct) ? new ActionResult(true, RunId: run.Id) : ActionResult.Fail(Raced);
     }
 
@@ -456,7 +483,7 @@ public sealed class RunService
         if (earlier is not null)
         {
             state.NewEvents.Add(new RunEvent(DateTime.Now, node.Id, "returned", $"Sent back to “{earlier.Title}” by {who} — “{comment}”"));
-            await (await EngineAsync(ct)).ReturnToTaskAsync(def.Flow, state, earlier.NodeId, ct);
+            await (await EngineAsync(run, ct)).ReturnToTaskAsync(def.Flow, state, earlier.NodeId, ct);
             // The comment travels with the task, so it is in the email and on the task itself.
             if (state.PendingApproval is { } again)
                 again.Instructions = $"Sent back by {sender}: {comment}" + (again.Instructions.Length > 0 ? "\n\n" + again.Instructions : "");
@@ -465,7 +492,7 @@ public sealed class RunService
         {
             state.Status = RunStatus.ChangesRequested;
             state.NewEvents.Add(new RunEvent(DateTime.Now, node.Id, "returned", $"Sent back for changes by {who} — “{comment}”"));
-            await _notifications.NotifyAsync(new[] { run.SubmitterEmail }, $"Changes needed: {run.WorkflowName} #{run.Id}",
+            await NotifyAsync(run, new[] { run.SubmitterEmail }, $"Changes needed: {run.WorkflowName} #{run.Id}",
                 $"{sender} sent your request back for changes:\n\n{comment}\n\nOpen the request, choose “Edit and resubmit”, and it will go back to the same step.",
                 $"/Requests/Detail/{run.Id}", ct, urgent: true);
         }
@@ -491,6 +518,7 @@ public sealed class RunService
         await _defs.FillAsync(_db, run, ct);
         if (run is null || !RunStatus.IsWaitingOnPeople(run.Status) || run.CurrentNodeId != task.NodeId)
             return ActionResult.Fail("The request is no longer waiting on this step.");
+        if (run.IsTest) return ActionResult.Fail("A test request cannot be passed to someone else: it only ever goes to the person testing.");
 
         to = (to ?? "").Trim().ToLowerInvariant();
         note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
@@ -537,7 +565,7 @@ public sealed class RunService
         });
         var label = $"{run.WorkflowName} #{run.Id}";
         var sender = string.IsNullOrWhiteSpace(name) ? email : name;
-        await _notifications.NotifyAsync(new[] { to }.Concat(standIns.Select(p => p.StandIn)), isTask ? $"Task for you: {label}" : $"Approval needed: {label}",
+        await NotifyAsync(run, new[] { to }.Concat(standIns.Select(p => p.StandIn)), isTask ? $"Task for you: {label}" : $"Approval needed: {label}",
             $"{sender} passed this to you: {task.Title}{(task.Position.Length > 0 ? $" ({task.Position.ToLowerInvariant()})" : "")}." +
             (note is null ? "" : $"\n\nNote: {note}") + (task.Instructions.Length > 0 ? "\n\n" + task.Instructions : ""),
             $"/Requests/Detail/{run.Id}", ct);
@@ -638,7 +666,7 @@ public sealed class RunService
         var department = def.Form.Fields.Where(f => f.Type == FieldTypes.Department).Select(f => form.Values.GetValueOrDefault(f.Key)).OfType<Dictionary<string, object?>>().FirstOrDefault();
         if (department is not null && Values.TryToNumber(department.GetValueOrDefault("id"), out var departmentId))
         {
-            run.DepartmentId = (long)departmentId;
+            if (!run.IsTest) run.DepartmentId = (long)departmentId;
             run.DepartmentName = Values.ToText(department.GetValueOrDefault("name"));
         }
 
@@ -646,7 +674,7 @@ public sealed class RunService
             $"Resubmitted with changes by {name}{Adjusted(adjusted)}."));
         if (PerDiemService.WarningFor(def.Form, form.Values) is string perDiemWarning)
             state.NewEvents.Add(new RunEvent(DateTime.Now, state.CurrentNodeId, "warning", perDiemWarning));
-        await (await EngineAsync(ct)).ReenterApprovalAsync(def.Flow, state, ct, restart);
+        await (await EngineAsync(run, ct)).ReenterApprovalAsync(def.Flow, state, ct, restart);
         if (!await TrySaveAsync(run, state, ct))
             return (form, ActionResult.Fail("The request changed while you were editing. Refresh and try again."));
         _attachments.DeleteFiles(removedFiles);   // only once the database agrees they are gone
@@ -669,7 +697,7 @@ public sealed class RunService
         state.Status = RunStatus.Cancelled;
         state.PendingApproval = null;
         state.NewEvents.Add(new RunEvent(DateTime.Now, null, "cancelled", $"Withdrawn by {name}."));
-        await _notifications.NotifyAsync(approvers, $"Withdrawn: {run.WorkflowName} #{run.Id}",
+        await NotifyAsync(run, approvers, $"Withdrawn: {run.WorkflowName} #{run.Id}",
             $"{name} withdrew this request, so it no longer needs your decision.", $"/Requests/Detail/{run.Id}", ct);
         return await TrySaveAsync(run, state, ct) ? new ActionResult(true, RunId: run.Id)
             : ActionResult.Fail("The request changed at the same moment. Refresh to see the latest.");
@@ -689,7 +717,7 @@ public sealed class RunService
             .Append(run.SubmitterEmail)
             .Concat(await _db.RunComments.AsNoTracking().Where(c => c.RunId == run.Id).Select(c => c.AuthorEmail).Distinct().ToListAsync(ct))
             .Where(p => p.Length > 0 && p != email).Distinct().ToList();
-        await _notifications.NotifyAsync(people, $"New message: {run.WorkflowName} #{run.Id}",
+        await NotifyAsync(run, people, $"New message: {run.WorkflowName} #{run.Id}",
             $"{name} wrote:\n\n{(body.Length > 600 ? body[..600] + "…" : body)}", $"/Requests/Detail/{run.Id}", ct);
         await _db.SaveChangesAsync(ct);
         return new ActionResult(true, RunId: run.Id);
@@ -782,7 +810,7 @@ public sealed class RunService
                         RunId = run.Id, At = nowUtc, NodeId = task.NodeId, Kind = "waiting",
                         Message = $"No decision after {waitingDays} school day{(waitingDays == 1 ? "" : "s")}: escalated to {string.Join(", ", targets)}, who can now decide this step.",
                     });
-                    await _notifications.NotifyAsync(targets, $"Escalated to you: {label}",
+                    await NotifyAsync(run, targets, $"Escalated to you: {label}",
                         $"“{task.Title}” has had no decision from {string.Join(", ", task.AssigneeList)} for {waitingDays} school day{(waitingDays == 1 ? "" : "s")}, so it has been escalated to you. You can now approve, reject or send it back.", link, ct, urgent: true);
                     run.UpdatedAt = nowUtc;
                     escalated++;
@@ -801,7 +829,7 @@ public sealed class RunService
                     task.LastReminderAt = nowUtc;
                     task.ReminderCount++;
                     var isTask = task.Kind == TaskKinds.Task;
-                    await _notifications.NotifyAsync(owing, isTask ? $"Reminder: task waiting — {label}" : $"Reminder: approval needed — {label}",
+                    await NotifyAsync(run, owing, isTask ? $"Reminder: task waiting — {label}" : $"Reminder: approval needed — {label}",
                         $"{(string.IsNullOrEmpty(run.SubmitterName) ? "A request" : run.SubmitterName + "’s request")} has been waiting {waitingDays} school day{(waitingDays == 1 ? "" : "s")} for {(isTask ? "you to complete" : "your decision")}: {task.Title}.", link, ct);
                     reminded++;
                 }
@@ -818,11 +846,11 @@ public sealed class RunService
                     task.OverdueSentAt = nowUtc;
                     task.DueSoonSentAt ??= nowUtc;
                     // The person who owes it, and whoever the step says should know (they are told it is overdue, not asked to act).
-                    await _notifications.NotifyAsync(owing, $"Overdue: {task.Title} — {label}",
+                    await NotifyAsync(run, owing, $"Overdue: {task.Title} — {label}",
                         $"This was due on {dueOn:dddd, MMMM d, yyyy} and is still waiting for you to {what} it: {task.Title}.", link, ct, urgent: true);
                     var others = task.DueNotifyList.Except(owing).Where(e => e != "").ToList();
                     if (others.Count > 0)
-                        await _notifications.NotifyAsync(others, $"Overdue: {task.Title} — {label}",
+                        await NotifyAsync(run, others, $"Overdue: {task.Title} — {label}",
                             $"“{task.Title}” was due on {dueOn:dddd, MMMM d, yyyy} and has not been done yet. It is waiting for {string.Join(", ", task.AssigneeList)}.", link, ct, urgent: true);
                     _db.RunEvents.Add(new RunEventRow
                     {
@@ -835,7 +863,7 @@ public sealed class RunService
                 else if (today < dueOn && today >= dueOn.AddDays(-DueSoonDays) && task.DueSoonSentAt is null)
                 {
                     task.DueSoonSentAt = nowUtc;
-                    await _notifications.NotifyAsync(owing, $"Due {dueOn:MMM d}: {task.Title} — {label}",
+                    await NotifyAsync(run, owing, $"Due {dueOn:MMM d}: {task.Title} — {label}",
                         $"A reminder that this is due on {dueOn:dddd, MMMM d, yyyy}: {task.Title}.", link, ct);
                     reminded++;
                 }
@@ -853,7 +881,7 @@ public sealed class RunService
     {
         if (!_freshservice.IsLive) return 0; // simulated tickets never change on their own
         var recently = nowUtc.AddMinutes(-10);
-        var waiting = await _db.Runs.Where(r => r.Status == RunStatus.WaitingTicket && r.WaitingTicketId != null && (r.LastPolledAt == null || r.LastPolledAt < recently))
+        var waiting = await _db.Runs.Where(r => !r.IsTest && r.Status == RunStatus.WaitingTicket && r.WaitingTicketId != null && (r.LastPolledAt == null || r.LastPolledAt < recently))
             .OrderBy(r => r.LastPolledAt).ThenBy(r => r.Id).Take(40).ToListAsync(ct);
         await _defs.FillAsync(_db, waiting, ct);
         var moved = 0;
@@ -882,7 +910,7 @@ public sealed class RunService
             }
             ticket["id"] = (decimal)run.WaitingTicketId!.Value;
             var def = Json.ParseDefinition(run.DefinitionJson);
-            var resumed = await (await EngineAsync(ct)).ResumeWithTicketEventAsync(def.Flow, state, ticket, ct);
+            var resumed = await (await EngineAsync(run, ct)).ResumeWithTicketEventAsync(def.Flow, state, ticket, ct);
             if (!resumed)
             {
                 // Still waiting: remember that we looked, without disturbing anything else about the run.
@@ -906,7 +934,7 @@ public sealed class RunService
         if (run.Status != RunStatus.Failed) return ActionResult.Fail("Only failed requests can be retried.");
         var def = Json.ParseDefinition(run.DefinitionJson);
         var state = await LoadAsync(run, ct);
-        await (await EngineAsync(ct)).RetryAsync(def.Flow, state, ct);
+        await (await EngineAsync(run, ct)).RetryAsync(def.Flow, state, ct);
         return await TrySaveAsync(run, state, ct) ? new ActionResult(true, RunId: run.Id) : ActionResult.Fail("The request changed while retrying. Refresh and try again.");
     }
 
@@ -956,14 +984,15 @@ public sealed class RunService
         merged["id"] = (decimal)ticketId.Value;
 
         var resumed = 0;
-        var waiting = await _db.Runs.Where(r => r.Status == RunStatus.WaitingTicket && r.WaitingTicketId == ticketId).ToListAsync(ct);
+        // Test requests wait on pretend tickets, so a real ticket's event never moves one on.
+        var waiting = await _db.Runs.Where(r => !r.IsTest && r.Status == RunStatus.WaitingTicket && r.WaitingTicketId == ticketId).ToListAsync(ct);
         await _defs.FillAsync(_db, waiting, ct);
         foreach (var run in waiting)
         {
             var def = Json.ParseDefinition(run.DefinitionJson);
             var state = await LoadAsync(run, ct);
             if (payload.TryGetValue("event", out var ev)) state.Context["event"] = ev;
-            var moved = await (await EngineAsync(ct)).ResumeWithTicketEventAsync(def.Flow, state, merged, ct);
+            var moved = await (await EngineAsync(run, ct)).ResumeWithTicketEventAsync(def.Flow, state, merged, ct);
             if (await TrySaveAsync(run, state, ct) && moved) resumed++;
         }
 
@@ -1101,6 +1130,17 @@ public sealed class RunService
             var isTask = approval.Kind == TaskKinds.Task;
             if (!pending.Any(t => t.NodeId == approval.NodeId))
             {
+                if (run.IsTest)
+                {
+                    // Queue #28: the tester is asked instead; the timeline records who really would have been.
+                    var would = approval.Assignees.Count == 0 ? "nobody (check the step's approvers)" : string.Join(", ", approval.Assignees);
+                    _db.RunEvents.Add(new RunEventRow { RunId = run.Id, At = at = at.AddTicks(1), NodeId = approval.NodeId, Kind = "info",
+                        Message = $"Test: “{approval.Title}” would ask {would}" +
+                                  (approval.EscalateTo.Count > 0 ? $", escalating to {string.Join(", ", approval.EscalateTo)}" : "") + ". It is asked of you instead." });
+                    approval.Assignees = new List<string> { run.SubmitterEmail };
+                    approval.EscalateTo = new List<string>();
+                    approval.DueNotify = new List<string>();
+                }
                 var created = new ApprovalTask
                 {
                     RunId = run.Id,
@@ -1119,7 +1159,7 @@ public sealed class RunService
                     CreatedAt = DateTime.UtcNow,
                 };
                 // Approvers who are away today have named someone to decide for them.
-                var standIns = await StandInsForAsync(approval.Assignees, run.SubmitterEmail, ct);
+                var standIns = run.IsTest ? new() : await StandInsForAsync(approval.Assignees, run.SubmitterEmail, ct);
                 if (standIns.Count > 0)
                 {
                     created.StandIns = ";" + string.Join(";", standIns.Select(p => $"{p.StandIn}={p.For}")) + ";";
@@ -1130,7 +1170,7 @@ public sealed class RunService
                 _db.ApprovalTasks.Add(created);
                 var standInEmails = standIns.Select(p => p.StandIn).ToList();
                 var from = string.IsNullOrEmpty(run.SubmitterName) ? "A request" : run.SubmitterName + "’s request";
-                await _notifications.NotifyAsync(approval.Assignees.Concat(standInEmails), isTask ? $"Task for you: {label}" : $"Approval needed: {label}",
+                await NotifyAsync(run, approval.Assignees.Concat(standInEmails), isTask ? $"Task for you: {label}" : $"Approval needed: {label}",
                     $"{from} is waiting for {(isTask ? "you to complete" : "your decision")}: {approval.Title}{(approval.Position.Length > 0 ? $" ({approval.Position.ToLowerInvariant()})" : "")}." +
                     (approval.Instructions.Length > 0 ? "\n\n" + approval.Instructions : ""), link, ct);
             }
@@ -1143,7 +1183,7 @@ public sealed class RunService
 
         // Messages from "Send notification" steps.
         foreach (var group in state.NewNotifications.GroupBy(n => (n.Title, n.Body)))
-            await _notifications.NotifyAsync(group.Select(n => n.Email), group.Key.Title, group.Key.Body, link, ct);
+            await NotifyAsync(run, group.Select(n => n.Email), group.Key.Title, group.Key.Body, link, ct);
         state.NewNotifications.Clear();
 
         // Tell the people who are waiting on the outcome.
@@ -1155,18 +1195,18 @@ public sealed class RunService
             switch (state.Status)
             {
                 case RunStatus.Completed:
-                    await _notifications.NotifyAsync(submitter, $"Completed: {label}", "Your request has been completed.", link, ct);
+                    await NotifyAsync(run, submitter, $"Completed: {label}", "Your request has been completed.", link, ct);
                     break;
                 case RunStatus.Rejected:
-                    await _notifications.NotifyAsync(submitter, $"Not approved: {label}",
+                    await NotifyAsync(run, submitter, $"Not approved: {label}",
                         $"Your request was not approved{(decision is null ? "" : " by " + Values.ToText(decision.GetValueOrDefault("by")))}." +
                         (comment.Length > 0 ? $"\n\nComment: {comment}" : ""), link, ct);
                     break;
                 case RunStatus.Cancelled:
-                    await _notifications.NotifyAsync(submitter, $"Cancelled: {label}", "Your request was cancelled.", link, ct);
+                    await NotifyAsync(run, submitter, $"Cancelled: {label}", "Your request was cancelled.", link, ct);
                     break;
                 case RunStatus.Failed:
-                    await _notifications.NotifyAsync(await _notifications.AdminEmailsAsync(ct), $"Needs attention: {label}",
+                    await NotifyAsync(run, await _notifications.AdminEmailsAsync(ct), $"Needs attention: {label}",
                         $"This request stopped because of a problem and needs someone to look at it.\n\n{state.Error}", link, ct);
                     break;
             }

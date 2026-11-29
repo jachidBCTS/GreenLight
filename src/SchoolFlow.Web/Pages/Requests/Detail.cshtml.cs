@@ -117,11 +117,11 @@ public class DetailModel : PageModel
             ReturnedBy = tasks.Where(t => t.Status == ApprovalStatus.Returned).OrderByDescending(t => t.Id).FirstOrDefault();
         Events = await _db.RunEvents.AsNoTracking().Where(e => e.RunId == id).OrderBy(e => e.At).ThenBy(e => e.Id).ToListAsync();
 
-        if (run.TicketId is long ticketId && _freshservice.IsLive && !string.IsNullOrWhiteSpace(_config["Freshservice:Domain"]))
+        if (run.TicketId is long ticketId && !run.IsTest && _freshservice.IsLive && !string.IsNullOrWhiteSpace(_config["Freshservice:Domain"]))
             TicketUrl = new Uri(FreshserviceClient.BaseAddressFor(_config["Freshservice:Domain"]!), $"a/tickets/{ticketId}").ToString();
 
         var workflow = await _db.Workflows.AsNoTracking().FirstOrDefaultAsync(w => w.Id == run.WorkflowId);
-        if (workflow is { IsLive: true, TriggerType: TriggerTypes.Form } && run.Status != RunStatus.Cancelled && run.SubmitterEmail.Length > 0)
+        if (workflow is { IsLive: true, TriggerType: TriggerTypes.Form } && run.Status != RunStatus.Cancelled && run.SubmitterEmail.Length > 0 && !run.IsTest)
         {
             // Same rule as the picker on the form: the current published setting decides.
             var mode = Json.ParseDefinition(workflow.PublishedJson!).Form.AllowCopy;
@@ -247,7 +247,8 @@ public class DetailModel : PageModel
     public async Task<IActionResult> OnGetAsync(int id, CancellationToken ct)
     {
         if (!await LoadAsync(id)) return NotFound();
-        if (Run.TicketId is long ticketId)
+        // A test request's ticket is pretend (queue #28), so the real help desk is never asked about it.
+        if (Run.TicketId is long ticketId && !Run.IsTest)
             Ticket = await TicketView.LoadAsync(_freshservice, HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(),
                 HttpContext.RequestServices.GetRequiredService<TicketStatusNames>(), ticketId, ct);
         return Page();

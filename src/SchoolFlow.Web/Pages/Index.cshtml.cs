@@ -50,7 +50,7 @@ public class IndexModel : PageModel
         if (email.Length > 0)
         {
             var monthStart = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-            var mine = _db.Runs.AsNoTracking().Where(r => r.SubmitterEmail == email);
+            var mine = _db.Runs.AsNoTracking().Where(r => r.SubmitterEmail == email && !r.IsTest);
             InProgress = await mine.CountAsync(r => r.Status != RunStatus.Completed && r.Status != RunStatus.Rejected && r.Status != RunStatus.Cancelled);
             CompletedThisMonth = await mine.CountAsync(r => r.Status == RunStatus.Completed && r.UpdatedAt >= monthStart);
         }

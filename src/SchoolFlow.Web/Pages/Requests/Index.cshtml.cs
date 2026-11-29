@@ -58,7 +58,7 @@ public class IndexModel : PageModel
     public async Task<IActionResult> OnGetExportAsync([FromServices] AuditService audit, [FromServices] IStudentRoster roster, [FromServices] StudentScopeService scope)
     {
         const int MaxRows = 5000;
-        var runs = await (await FilteredAsync()).OrderByDescending(r => r.Id).Take(MaxRows).ToListAsync();
+        var runs = await (await FilteredAsync()).Where(r => !r.IsTest).OrderByDescending(r => r.Id).Take(MaxRows).ToListAsync();
         await HttpContext.RequestServices.GetRequiredService<DefinitionStore>().FillAsync(_db, runs);
         // Requests keep only student numbers. Each request's students are looked up now (all at once) and shown
         // only to people who may see them: those asked to act on it, its requester with student access, or
@@ -120,9 +120,10 @@ public class IndexModel : PageModel
         var query = _db.Runs.AsNoTracking().AsQueryable();
         query = Scope switch
         {
-            "managed" when managed is null => query,
-            "managed" => query.Where(r => managed!.Contains(r.WorkflowId)),
-            "department" => query.Where(r => r.DepartmentId != null && myDepartments.Contains(r.DepartmentId.Value)),
+            // Test requests (queue #28) appear only in their tester's own list.
+            "managed" when managed is null => query.Where(r => !r.IsTest),
+            "managed" => query.Where(r => !r.IsTest && managed!.Contains(r.WorkflowId)),
+            "department" => query.Where(r => !r.IsTest && r.DepartmentId != null && myDepartments.Contains(r.DepartmentId.Value)),
             _ => query.Where(r => r.SubmitterEmail == email && email != ""),
         };
         if (!string.IsNullOrEmpty(Status)) query = query.Where(r => r.Status == Status);

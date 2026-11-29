@@ -25,6 +25,7 @@
         }
         <p class="sub">
             <span class="pill @css">@label</span>
+            @if (Model.Run.IsTest) { <span class="pill test" title="Every step comes to the tester; deleted 7 days after it started">Test request</span> }
             Submitted by @Model.Run.SubmitterName · @Ui.When(Model.Run.CreatedAt)
             @if (Model.Run.DepartmentName.Length > 0) { <span>· @Model.Run.DepartmentName</span> }
             @if (Model.Run.TicketId is long ticketId)

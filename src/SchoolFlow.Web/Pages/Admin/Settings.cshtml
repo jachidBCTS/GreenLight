@@ -121,6 +121,20 @@
     }
 </section>
 
+<section class="panel" id="go-live">
+    <h2>Testing mode and going live</h2>
+    @{ var live = await HttpContext.RequestServices.GetRequiredService<GoLiveService>().StatusAsync(); }
+    @if (live.IsLive)
+    {
+        <p><span class="pill ok">Live</span> since @Ui.Local(live.LiveSinceUtc!.Value).ToString("MMMM d, yyyy")@(live.By is null ? "" : " (" + live.By + ")").</p>
+    }
+    else
+    {
+        <p><span class="pill warn">Testing mode</span> Requests made now are test data. When you are ready, go live: you can clear the test data first. It is done once and cannot be undone.</p>
+        <p><a class="btn" href="/Admin/GoLive">Go live…</a></p>
+    }
+</section>
+
 <section class="panel" id="retention">
     <h2>How long things are kept</h2>
     @{ var keepYears = HttpContext.RequestServices.GetRequiredService<RetentionService>().Years; }

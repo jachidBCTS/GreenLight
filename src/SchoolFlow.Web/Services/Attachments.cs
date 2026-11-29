@@ -254,11 +254,15 @@ public sealed class AttachmentCleanupWorker : BackgroundService
     public static readonly TimeSpan KeepUnsubmittedFor = TimeSpan.FromDays(30);
     private readonly IServiceScopeFactory _scopes;
     private readonly ILogger<AttachmentCleanupWorker> _log;
+    private readonly DatabaseHealth _health;
+    private readonly JobHeartbeats _beats;
 
-    public AttachmentCleanupWorker(IServiceScopeFactory scopes, ILogger<AttachmentCleanupWorker> log)
+    public AttachmentCleanupWorker(IServiceScopeFactory scopes, ILogger<AttachmentCleanupWorker> log, DatabaseHealth health, JobHeartbeats beats)
     {
         _scopes = scopes;
         _log = log;
+        _health = health;
+        _beats = beats;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -268,15 +272,20 @@ public sealed class AttachmentCleanupWorker : BackgroundService
             try
             {
                 await Task.Delay(TimeSpan.FromMinutes(10), stoppingToken); // not during start-up
+                await _health.WaitUntilReadyAsync(stoppingToken);
+                while (_health.IsDown) await Task.Delay(TimeSpan.FromMinutes(5), stoppingToken);
                 using var scope = _scopes.CreateScope();
                 var removed = await scope.ServiceProvider.GetRequiredService<AttachmentService>().RemoveAbandonedAsync(KeepUnsubmittedFor, DateTime.UtcNow, stoppingToken);
                 if (removed > 0) _log.LogInformation("Removed {Count} uploaded file(s) that were never submitted", removed);
+                _beats.Ran(JobHeartbeats.Uploads, removed > 0 ? $"Last run removed {removed} file(s)." : "");
                 await Task.Delay(TimeSpan.FromHours(24), stoppingToken);
             }
             catch (OperationCanceledException) { break; }
             catch (Exception ex)
             {
+                _beats.Failed(JobHeartbeats.Uploads, ex);
                 _log.LogError(ex, "Attachment clean-up failed");
+                try { await Task.Delay(TimeSpan.FromHours(1), stoppingToken); } catch (OperationCanceledException) { break; }
             }
         }
     }

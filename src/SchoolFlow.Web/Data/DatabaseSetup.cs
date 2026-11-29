@@ -39,6 +39,24 @@ public static class DatabaseSetup
     }
 
     /// <summary>
+    /// Everything start-up does to the database: migrations, the one-off definition move, starter workflows and
+    /// categories. Run at start, and again by <see cref="SchoolFlow.Web.Services.DatabaseStartupWorker"/> if the
+    /// database was down then (queue #22).
+    /// </summary>
+    public static void Initialize(IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        var sp = scope.ServiceProvider;
+        var db = sp.GetRequiredService<AppDbContext>();
+        var log = sp.GetRequiredService<ILoggerFactory>().CreateLogger("SchoolFlow.Database");
+        Migrate(db, log);
+        // Once, after the update that shared definitions between runs: move older runs' own copies over.
+        SchoolFlow.Web.Services.DefinitionStore.MoveLegacy(db, log);
+        SchoolFlow.Web.Services.SeedData.EnsureStarterWorkflows(db, sampleDepartments: sp.GetRequiredService<IWebHostEnvironment>().IsDevelopment());
+        SchoolFlow.Web.Services.Categories.EnsureFromWorkflows(db);
+    }
+
+    /// <summary>
     /// Applies any migrations the database has not had yet. Safe to run on every start: an up-to-date
     /// database is left alone, and a new one is created from scratch.
     /// </summary>

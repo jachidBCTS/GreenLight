@@ -6,9 +6,11 @@
   const root = document.getElementById('form-root');
   if (!root) return;
   const workflowId = Number(root.dataset.workflowId);
+  // Testing the workflow's draft (queue #28): no drafts, no "start from a previous request".
+  const test = root.dataset.test === '1';
   const definition = JSON.parse(document.getElementById('form-definition').textContent);
   const copyBar = document.getElementById('copy-bar');
-  const copyMode = definition.allowCopy === 'own' || definition.allowCopy === 'everyone' ? definition.allowCopy : null;
+  const copyMode = !test && (definition.allowCopy === 'own' || definition.allowCopy === 'everyone') ? definition.allowCopy : null;
   const draftBar = document.getElementById('draft-bar');
   let mounted = null;
   let draftId = null; // set once this form has been saved for later (or was opened from a draft)
@@ -18,11 +20,12 @@
     mounted = mountForm(root, {
       definition,
       workflowId,
+      test,
       initialValues,
       draftAlreadySaved: draftId !== null,
-      evaluate: (values, init) => api('POST', '/api/forms/evaluate', { workflowId, values, init }),
-      submit: (values) => api('POST', '/api/forms/submit', { workflowId, values, draftId }),
-      saveDraft: async (values) => {
+      evaluate: (values, init) => api('POST', '/api/forms/evaluate', { workflowId, values, init, test }),
+      submit: (values) => api('POST', '/api/forms/submit', { workflowId, values, draftId, test }),
+      saveDraft: test ? null : async (values) => {
         const saved = await api('POST', '/api/forms/drafts', { workflowId, draftId, values });
         if (draftId !== saved.draftId) {
           draftId = saved.draftId;
@@ -32,7 +35,7 @@
         showDraftBar('Saved as a draft. Changes you make from now on are saved automatically.');
         return saved;
       },
-      onSuccess: (runId) => { window.SF.toastAfterLoad('Request #' + runId + ' submitted. You will be notified as it moves along.'); window.location.href = '/Requests/Detail/' + encodeURIComponent(runId); },
+      onSuccess: (runId) => { window.SF.toastAfterLoad(test ? 'Test request #' + runId + ' started. Every step will come to you.' : 'Request #' + runId + ' submitted. You will be notified as it moves along.'); window.location.href = '/Requests/Detail/' + encodeURIComponent(runId); },
     });
   }
 
@@ -126,7 +129,7 @@
   }
 
   const query = new URLSearchParams(window.location.search);
-  const requestedDraft = Number(query.get('draft'));
+  const requestedDraft = test ? 0 : Number(query.get('draft'));
   // A link such as /Start/3?copy=41 (from a request's page) prefills straight away.
   const requested = copyMode ? Number(query.get('copy')) : 0;
   if (Number.isInteger(requestedDraft) && requestedDraft > 0) {

@@ -55,7 +55,7 @@ public class IndexModel : PageModel
         ScopeLabel = Scope == "department" ? "The departments you give final approval for" : User.IsAdmin() ? "Every request from across the district" : "The workflows you own";
 
         var since = DateTime.UtcNow.AddDays(-Period);
-        var query = _db.Runs.AsNoTracking().Where(r => r.CreatedAt >= since);
+        var query = _db.Runs.AsNoTracking().Where(r => r.CreatedAt >= since && !r.IsTest);
         query = Scope == "department"
             ? query.Where(r => r.DepartmentId != null && myDepartments.Contains(r.DepartmentId.Value))
             : managed is null ? query : query.Where(r => managed.Contains(r.WorkflowId));

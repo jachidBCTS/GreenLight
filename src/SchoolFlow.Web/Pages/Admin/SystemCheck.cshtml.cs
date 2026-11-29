@@ -1,0 +1,207 @@
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
+using SchoolFlow.Core.Freshservice;
+using SchoolFlow.Web.Data;
+using SchoolFlow.Web.Services;
+
+namespace SchoolFlow.Web.Pages.Admin;
+
+/// <summary>
+/// Queue #23/#24 (Nov 29, 2026): one page with a light for each outside connection and each background job.
+/// Opening the page shows the settings and the jobs (nothing is contacted); "Run the checks" makes one
+/// small, read-only call to each connection. Nothing is sent or changed by a check.
+/// </summary>
+public class SystemCheckModel : PageModel
+{
+    private static readonly TimeSpan EachCheckTimeout = TimeSpan.FromSeconds(15);
+    private readonly IServiceProvider _services;
+    private readonly IConfiguration _config;
+    private readonly IWebHostEnvironment _env;
+
+    public SystemCheckModel(IServiceProvider services, IConfiguration config, IWebHostEnvironment env)
+    {
+        _services = services;
+        _config = config;
+        _env = env;
+    }
+
+    /// <summary>ok = green, warn = amber, bad = red, off = grey (not set up, on purpose or not yet).</summary>
+    public sealed record Light(string Name, string State, string Text, string? Fix = null);
+
+    public List<Light> Connections { get; private set; } = new();
+    public List<(JobHeartbeats.Job Job, Light Light, JobHeartbeats.Beat? Last)> Jobs { get; private set; } = new();
+    public bool Ran { get; private set; }
+    public DateTime StartedUtc { get; private set; }
+
+    public void OnGet()
+    {
+        Connections = Settings();
+        LoadJobs();
+    }
+
+    public async Task OnPostAsync(CancellationToken ct)
+    {
+        Ran = true;
+        var checks = new List<Task<Light>>
+        {
+            Run("Database", DatabaseAsync, ct),
+            Run("Freshservice (help desk)", FreshserviceAsync, ct),
+            Run("Email (Microsoft 365)", EmailAsync, ct),
+            Run("GSA per diem rates", GsaAsync, ct),
+            Run("Address suggestions", AddressesAsync, ct),
+            Run("Student roster", StudentsAsync, ct),
+            Run("Staff list", StaffAsync, ct),
+        };
+        Connections = (await Task.WhenAll(checks)).ToList();
+        Connections.AddRange(Settings().Where(l => l.Name is "Sign-in (Microsoft Entra)" or "Database alert email" or "Ticket events (webhook)"));
+        LoadJobs();
+    }
+
+    private void LoadJobs()
+    {
+        var beats = _services.GetRequiredService<JobHeartbeats>();
+        var health = _services.GetRequiredService<DatabaseHealth>();
+        StartedUtc = beats.StartedUtc;
+        Jobs = JobHeartbeats.Jobs.Select(job =>
+        {
+            var (state, text) = beats.Status(job, DateTime.UtcNow, health.IsDown);
+            var css = state switch
+            {
+                JobHeartbeats.State.Ok => "ok", JobHeartbeats.State.Waiting => "off", JobHeartbeats.State.Off => "off",
+                JobHeartbeats.State.Late => "warn", _ => "bad",
+            };
+            return (job, new Light(job.Name, css, text,
+                state == JobHeartbeats.State.Late ? "Usually the IIS app pool stopping when nobody is using the site. Set Start Mode to AlwaysRunning and Idle Time-out to 0 (deploy guide, step 4 and “Background work”)." : null), beats.Last(job.Key));
+        }).ToList();
+    }
+
+    /// <summary>Runs one check with a time limit; a check that throws is a red light with the message.</summary>
+    private static async Task<Light> Run(string name, Func<CancellationToken, Task<Light>> check, CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(EachCheckTimeout);
+        try
+        {
+            return await check(timeout.Token);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            var message = ex is OperationCanceledException ? $"No answer within {EachCheckTimeout.TotalSeconds:0} seconds." : ex.Message;
+            return new Light(name, "bad", message.Length > 400 ? message[..400] : message);
+        }
+    }
+
+    /// <summary>What can be said without contacting anything: is each connection set up at all?</summary>
+    private List<Light> Settings()
+    {
+        var health = _services.GetRequiredService<DatabaseHealth>();
+        var fs = _services.GetRequiredService<IFreshserviceClient>();
+        var email = _services.GetRequiredService<EmailSettings>();
+        var alert = _services.GetRequiredService<DatabaseOutageAlert>();
+        var lights = new List<Light>
+        {
+            health.IsDown
+                ? new Light("Database", "bad", "Cannot reach the database: " + (health.LastError ?? "no answer."), "Check SQL Server and the app pool account's sign-in.")
+                : new Light("Database", "ok", $"Connected ({_config["Database:Provider"] ?? "Sqlite"})."),
+            fs.IsLive ? new Light("Freshservice (help desk)", "ok", "Set up. Run the checks to try it.")
+                : new Light("Freshservice (help desk)", "off", "Simulation mode: Freshservice:Domain and Freshservice:ApiKey are not set, so tickets are pretend."),
+            email.IsEnabled ? new Light("Email (Microsoft 365)", "ok", $"Set up to send as {email.From}. Run the checks to try signing in.")
+                : new Light("Email (Microsoft 365)", "off", email.Mode.Equals("Graph", StringComparison.OrdinalIgnoreCase)
+                    ? "Switched on but missing: " + string.Join(", ", email.MissingSettings) : "Off (Email:Mode). People still get notifications in the app."),
+            _services.GetService<IPerDiemSource>() is { } gsa ? new Light("GSA per diem rates", "ok", gsa.Source == "gsa" ? "Set up. Run the checks to try it." : "Example rates (test site).")
+                : new Light("GSA per diem rates", "off", "Not set up (Gsa:ApiKey): travel forms use the GSA fallback amounts on Admin → Rates."),
+            _services.GetRequiredService<AddressLookup>().IsConfigured ? new Light("Address suggestions", "ok", "Set up. Run the checks to try it.")
+                : new Light("Address suggestions", "off", "Off (Addresses:Provider): address boxes are plain text boxes."),
+            _services.GetRequiredService<IStudentRoster>().IsConfigured ? new Light("Student roster", "ok", "Set up. Run the checks to try it.")
+                : new Light("Student roster", "off", "Not set up (Students:ConnectionString): Student fields find nobody."),
+            _services.GetRequiredService<IStaffDirectory>().IsConfigured ? new Light("Staff list", "ok", "Set up. Run the checks to try it.")
+                : new Light("Staff list", "off", "Not set up (Staff:ConnectionString): Staff fields and staff suggestions are empty."),
+        };
+        var devAuth = (_config["Auth:Mode"] ?? "EntraId").Equals("Dev", StringComparison.OrdinalIgnoreCase);
+        lights.Add(devAuth
+            ? new Light("Sign-in (Microsoft Entra)", "warn", "Test sign-in (Auth:Mode = Dev): only allowed on a development copy.")
+            : new Light("Sign-in (Microsoft Entra)", "ok", "Microsoft Entra sign-in is set up. You are signed in with it, so it works."));
+        lights.Add(alert.CanSend
+            ? new Light("Database alert email", "ok", $"If the database goes down, {alert.RecipientCount} address{(alert.RecipientCount == 1 ? "" : "es")} will be emailed (at most once an hour).")
+            : new Light("Database alert email", "off", alert.RecipientCount == 0
+                ? "No address set (Alerts:DatabaseDownEmail): an outage is only written to the Windows event log."
+                : "An address is set, but email is off, so outages are only written to the Windows event log."));
+        lights.Add(string.IsNullOrWhiteSpace(_config["Freshservice:WebhookSecret"]) || (_config["Freshservice:WebhookSecret"] ?? "").Length < 16
+            ? new Light("Ticket events (webhook)", "off", "Not set up (Freshservice:WebhookSecret): “Wait for ticket” steps rely on the 15-minute ticket check.")
+            : new Light("Ticket events (webhook)", "ok", "Set up. Admin → Settings shows the most recent events received."));
+        return lights;
+    }
+
+    private async Task<Light> DatabaseAsync(CancellationToken ct)
+    {
+        var health = _services.GetRequiredService<DatabaseHealth>();
+        if (!await health.CheckAsync(ct)) return new Light("Database", "bad", "Cannot reach the database: " + health.LastError, "Check SQL Server and the app pool account's sign-in.");
+        using var scope = _services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var pending = (await db.Database.GetPendingMigrationsAsync(ct)).Count();
+        var requests = await db.Runs.CountAsync(r => !r.IsTest, ct);
+        return pending > 0
+            ? new Light("Database", "warn", $"Connected, but {pending} update(s) have not been applied.", "Restart the site (it applies them on start) and check the event log if they fail.")
+            : new Light("Database", "ok", $"Connected and up to date ({_config["Database:Provider"] ?? "Sqlite"}, {requests:N0} requests).");
+    }
+
+    private async Task<Light> FreshserviceAsync(CancellationToken ct)
+    {
+        var fs = _services.GetRequiredService<IFreshserviceClient>();
+        if (!fs.IsLive) return new Light("Freshservice (help desk)", "off", "Simulation mode: not set up, so nothing to try.");
+        return new Light("Freshservice (help desk)", "ok", await fs.TestConnectionAsync(ct));
+    }
+
+    private async Task<Light> EmailAsync(CancellationToken ct)
+    {
+        var settings = _services.GetRequiredService<EmailSettings>();
+        if (!settings.IsEnabled) return new Light("Email (Microsoft 365)", "off", "Off (Email:Mode): nothing to try.");
+        if (_services.GetRequiredService<IEmailSender>() is GraphEmailSender graph) await graph.CheckSignInAsync(ct);
+        using var scope = _services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var failed = await db.Notifications.CountAsync(n => n.EmailStatus == EmailStatus.Failed, ct);
+        var stuckBefore = DateTime.UtcNow.AddHours(-1);
+        var stuck = await db.Notifications.CountAsync(n => n.EmailStatus == EmailStatus.Pending && n.CreatedAt < stuckBefore, ct);
+        var note = $"Signed in to Microsoft 365. Nothing was sent; use Admin → Settings → “Send me a test email” to try a real one.";
+        if (stuck > 0) return new Light("Email (Microsoft 365)", "warn", note + $" {stuck} email(s) have been waiting over an hour.", "Admin → Settings lists the emails that failed and why.");
+        if (failed > 0) return new Light("Email (Microsoft 365)", "warn", note + $" {failed} email(s) could not be delivered.", "Admin → Settings lists the emails that failed and why.");
+        return new Light("Email (Microsoft 365)", "ok", note);
+    }
+
+    private async Task<Light> GsaAsync(CancellationToken ct)
+    {
+        if (_services.GetService<IPerDiemSource>() is not { } gsa) return new Light("GSA per diem rates", "off", "Not set up (Gsa:ApiKey): travel forms use the fallback amounts on Admin → Rates.");
+        var today = DateTime.Today;
+        var fiscalYear = today.Month >= 10 ? today.Year + 1 : today.Year;
+        var area = await gsa.GetAsync("07601", fiscalYear, ct); // Hackensack: a fixed, public example
+        return area is null
+            ? new Light("GSA per diem rates", "warn", "GSA answered but had no rates for the test ZIP code (07601).")
+            : new Light("GSA per diem rates", "ok", gsa.Source == "gsa" ? $"GSA answered: rates found for 07601, fiscal year {fiscalYear}." : "Example rates (test site): GSA itself is not contacted.");
+    }
+
+    private async Task<Light> AddressesAsync(CancellationToken ct)
+    {
+        var source = _services.GetRequiredService<IAddressSource>();
+        if (!source.IsConfigured) return new Light("Address suggestions", "off", "Off (Addresses:Provider): nothing to try.");
+        var found = await source.SearchAsync("Main Street Hackensack", ct); // a fixed, public example; nothing about anyone is sent
+        return found.Count > 0
+            ? new Light("Address suggestions", "ok", $"The address service answered ({found.Count} suggestions for a test search).")
+            : new Light("Address suggestions", "warn", "The address service answered but suggested nothing for a test search.");
+    }
+
+    private async Task<Light> StudentsAsync(CancellationToken ct)
+    {
+        var roster = _services.GetRequiredService<IStudentRoster>();
+        if (!roster.IsConfigured) return new Light("Student roster", "off", "Not set up (Students:ConnectionString): nothing to try.");
+        var text = await roster.TestAsync(ct); // a count only: no student's details are read or shown
+        return new Light("Student roster", text.StartsWith("Could not", StringComparison.Ordinal) ? "bad" : "ok", text);
+    }
+
+    private async Task<Light> StaffAsync(CancellationToken ct)
+    {
+        var staff = _services.GetRequiredService<IStaffDirectory>();
+        if (!staff.IsConfigured) return new Light("Staff list", "off", "Not set up (Staff:ConnectionString): nothing to try.");
+        var text = await staff.TestAsync(ct);
+        return new Light("Staff list", text.StartsWith("Could not", StringComparison.Ordinal) ? "bad" : "ok", text);
+    }
+}

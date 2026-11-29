@@ -13,7 +13,17 @@
             @if (Model.Workflow.Description.Length > 0) { <p class="sub">@Model.Workflow.Description</p> }
         </div>
     </header>
-    @if (Model.ClosedMessage is not null)
+    @if (Model.Test)
+    {
+        <div class="test-bar" role="note"><strong>Test request.</strong> This uses the workflow's <em>draft</em>. Every approval, task and
+            notification will come to you, help desk steps are pretend, and the test is deleted after 7 days.
+            <a href="/Builder/Edit/@Model.Workflow.Id">Back to the builder</a></div>
+    }
+    @if (Model.TestProblem is not null)
+    {
+        <div class="empty"><p><strong>@Model.TestProblem</strong></p></div>
+    }
+    else if (Model.ClosedMessage is not null)
     {
         <div class="empty"><p><strong>@Model.ClosedMessage</strong></p><p class="muted">It is not taking requests at the moment.</p></div>
     }
@@ -21,7 +31,7 @@
     {
         <div id="draft-bar"></div>
         <div id="copy-bar"></div>
-        <div id="form-root" data-workflow-id="@Model.Workflow.Id"></div>
+        <div id="form-root" data-workflow-id="@Model.Workflow.Id" data-test="@(Model.Test ? "1" : null)"></div>
         <script type="application/json" id="form-definition">@Html.Raw(Model.FormJson)</script>
     }
 </div>

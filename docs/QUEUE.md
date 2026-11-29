@@ -7,51 +7,24 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- #22 Database-down banner (Nov 25): today the app has the same problem as the other apps — the
-  database is touched at startup (`Program.cs` migrations/seed: the site won't start, IIS 500.30), on
-  every signed-in request (`RoleClaimsTransformation`, `_Layout` badge counts) and by the Error page
-  itself (uses `_Layout`), so an outage while running gives a bare error. Wanted: the site still loads
-  and shows a big red banner at the top, "Database connection failed. Technology has been notified."
-  Plan: start even if the database is down (retry the migrations in the background); catch database
-  errors and show a plain, database-free page/banner; a cheap health check so normal pages show the
-  banner too; "notified" can't use the email outbox (it lives in the database) — send directly via
-  Graph, at most once per outage, plus a Windows event log entry. Owner (Nov 25): email the owner —
-  address set only in the server's appsettings.Production.json (e.g. `Alerts:DatabaseDownEmail`),
-  never in the repo (public); document the setting in README/DEPLOY-IIS.
-- #23 System check page (Nov 29): one Admin page with a green/red light per outside connection —
-  Freshservice, email (Graph), GSA, address lookup (Photon), student roster view, staff list — plus
-  the background jobs (#24). Each light runs a cheap read-only test on demand and says in plain words
-  what failed. Pull in the existing Settings tests (test email, "Show ticket fields") rather than
-  duplicating them.
-- #24 "Last ran at…" for background jobs (Nov 29): record when reminders/escalation, the daily summary
-  email, the missed-ticket check and retention last ran (and last error); show on the System check
-  page; amber/red if one is overdue (e.g. app pool not AlwaysRunning).
-- #25 Real-connection test checklist (Nov 29): a written step-by-step (docs, not code) for the owner's
-  first real test of Freshservice (the unverified calls in NOTES "Not verified"), Entra sign-in,
-  Microsoft 365 email, and SQL Server under the IIS app pool account incl. an upgrade of a database
-  that already has data. What to click, what "working" looks like, what to send back if it fails.
-- #26 Merge PR #1 and make `main` the default branch (Nov 29): GitHub housekeeping. `main` is empty;
-  all work is on this branch. Walk the owner through it; do nothing on GitHub until the owner says go.
-  Afterwards update CLAUDE.md's branch line.
-- #27 Rate limits on lookups (Nov 29): per-person limits on the signed-in lookup APIs (people search,
-  address search, student search, Freshservice lookups) so a script or stuck tab can't flood
-  Freshservice/Photon. Today only the webhook is limited. Friendly "slow down" message in the box.
-- #28 Test mode for a workflow (Nov 29): a builder/owner can submit a test request where every
-  notification and approval goes to themselves only, no Freshservice calls (simulated), clearly
-  labelled "Test" and left out of reports/exports. Details to agree with the owner before starting.
-- #29 "View as" for admins (Nov 29): an admin picks a staff member and sees the site read-only as they
-  would (which forms, requests, approvals), to answer "why can't I see this?". Must not let the admin
-  act as them; every use goes in the audit log; student data still follows the admin's own access.
-- #30 Approve several at once (Nov 29): tick boxes on the Approvals inbox + "Approve selected" (with an
-  optional shared note). Only plain approvals; anything needing a signature or a task is skipped
-  with a reason. Each one recorded on its own request as usual.
-- #31 Clear test data at go-live (Nov 29): guarded Admin button instead of running
-  `deploy/reset-database.sql` by hand. Admin types a confirmation word; ticks what to keep (workflows,
-  departments, teams, rates, locations, chains); deletes test requests, drafts, notifications, uploaded
-  files and signature pictures. Always writes an audit log entry. Only works while the site is in
-  testing mode and switches itself off for good after first use. Remind the owner to back up first.
+(none)
 
 ## Done
+
+- Nov 29, 2026 batch (owner's answers: test requests auto-delete after 7 days; a one-way "Go live" switch;
+  merge PR #1 after the batch; View as for admins only). Details in NOTES "Nov 29, 2026 batch".
+- #22 Database-down banner: site starts without the database; red "Database connection failed.
+  Technology has been notified." page until it is back; `Alerts:DatabaseDownEmail` (server settings
+  only) emailed at most once an hour; event log ID 2201.
+- #23 System check page (Admin → System check) and #24 background-job lights on it.
+- #25 `docs/GO-LIVE-CHECKLIST.md` (first real test of each connection).
+- #26 PR #1 merged into `main`; the owner switches the default branch in GitHub settings.
+- #27 Per-person limit on search-as-you-type lookups (60, then 1 a second), friendly message.
+- #28 Test requests from the builder's **Test** button (draft, everything to the tester, pretend help
+  desk, hidden from others, deleted after 7 days).
+- #29 Admin → View As (read only, students restricted, audited, 1 hour).
+- #30 Approve several at once on Approvals & Tasks.
+- #31 Admin → Settings → Go live… (optional clear-out, one way).
 
 - #21 Custom ticket status names (Nov 24): `TicketStatusNames` (Web service) reads the Status field's
   choices (`IFreshserviceClient.TicketStatusesAsync` → `ticket_form_fields`, `FreshserviceClient.ParseStatuses`),

@@ -2430,4 +2430,131 @@ public sealed class RunServiceTests : IDisposable
         await using var check = Db();
         Assert.NotNull((await check.SignatureImages.SingleAsync(i => i.Id == picture)).UsedAt);
     }
+
+    // ---- Nov 29 batch: test requests (queue #28), go live (#31) ------------------------------
+
+    private async Task<int> SubmitTestPurchaseAsync(decimal price, Action<Workflow>? change = null)
+    {
+        await using var db = Db();
+        var workflow = await db.Workflows.SingleAsync(w => w.Name == "Technology Purchase Request");
+        change?.Invoke(workflow);
+        var (form, runId) = await Service(db).SubmitFormAsync(workflow, PurchaseInput(price), "t@school.org", "T Teacher", default, test: true);
+        Assert.True(form.IsValid, string.Join(" | ", form.Fields.SelectMany(f => f.Value.Errors.Select(e => f.Key + ": " + e))));
+        return runId!.Value;
+    }
+
+    [Fact]
+    public async Task TestRequest_AsksOnlyTheTester_AndNeverTouchesFreshservice()
+    {
+        var runId = await SubmitTestPurchaseAsync(900);
+        int taskId;
+        await using (var db = Db())
+        {
+            var run = await db.Runs.SingleAsync(r => r.Id == runId);
+            Assert.True(run.IsTest);
+            Assert.Null(run.DepartmentId);              // never in a department approver's list
+            var task = await db.ApprovalTasks.SingleAsync();
+            taskId = task.Id;
+            Assert.True(task.IsAssignedTo("t@school.org"));
+            Assert.False(task.IsAssignedTo("boss@school.org"));
+            Assert.Contains(await db.RunEvents.Where(e => e.RunId == runId).Select(e => e.Message).ToListAsync(),
+                m => m.Contains("would ask boss@school.org") && m.Contains("asked of you instead"));
+            // Nobody but the tester hears about it, and what they get says it is a test.
+            var notes = await db.Notifications.ToListAsync();
+            Assert.NotEmpty(notes);
+            Assert.All(notes, n => Assert.Equal("t@school.org", n.UserEmail));
+            Assert.All(notes, n => Assert.StartsWith("[Test] ", n.Title));
+
+            var forward = await Service(db).ForwardAsync(taskId, "t@school.org", "T Teacher", false, false, "someone@school.org", null, null, default);
+            Assert.False(forward.Ok);
+        }
+        await using (var db = Db())
+        {
+            var ok = await Service(db).DecideAsync(taskId, "t@school.org", "T Teacher", false, true, null, default);
+            Assert.True(ok.Ok, ok.Error);
+        }
+        await using (var db = Db())
+        {
+            var run = await db.Runs.SingleAsync(r => r.Id == runId);
+            Assert.Equal(RunStatus.WaitingTicket, run.Status);    // the ticket step ran, against the simulator
+            Assert.Empty(_freshservice.Calls);                    // ...not the site's Freshservice
+            // A real ticket event with the same number does not move a test request on.
+            var outcome = await Service(db).HandleTicketEventAsync(Json.ToValues($"{{\"ticket\":{{\"id\":\"INC-{run.WaitingTicketId}\",\"status\":4}}}}"), default);
+            Assert.Equal(RunStatus.WaitingTicket, (await db.Runs.AsNoTracking().SingleAsync(r => r.Id == runId)).Status);
+        }
+    }
+
+    [Fact]
+    public async Task TestRequest_RunsTheDraft_EvenWhenNotPublished()
+    {
+        var runId = await SubmitTestPurchaseAsync(300, w =>
+        {
+            w.DraftJson = w.PublishedJson!;
+            w.PublishedJson = null; // never published: only a test can run it
+        });
+        await using var db = Db();
+        var run = await db.Runs.SingleAsync(r => r.Id == runId);
+        Assert.True(run.IsTest);
+        Assert.Equal(RunStatus.WaitingTicket, run.Status);
+    }
+
+    [Fact]
+    public async Task Retention_DeletesTestRequestsAfterSevenDays_AndNothingElse()
+    {
+        var oldTest = await SubmitTestPurchaseAsync(300);
+        var newTest = await SubmitTestPurchaseAsync(300);
+        var real = await SubmitPurchaseAsync(300);
+        var now = DateTime.UtcNow;
+        await using (var db = Db())
+        {
+            foreach (var r in await db.Runs.Where(r => r.Id == oldTest || r.Id == real).ToListAsync()) r.CreatedAt = now.AddDays(-8);
+            await db.SaveChangesAsync();
+            var result = await new RetentionService(db, Files(db), Config).PurgeAsync(now, default);
+            Assert.Equal(1, result.TestRequests);
+            Assert.Equal(0, result.Requests);
+        }
+        await using (var db = Db())
+        {
+            Assert.Equal(new[] { newTest, real }.OrderBy(i => i), (await db.Runs.Select(r => r.Id).ToListAsync()).OrderBy(i => i));
+            Assert.Contains(await db.AuditEntries.ToListAsync(), a => a.Action == "retention.tests");
+        }
+    }
+
+    [Fact]
+    public async Task GoLive_ClearsTestData_Once_AndKeepsTheSetUp()
+    {
+        await SubmitPurchaseAsync(900);
+        await SubmitTestPurchaseAsync(900);
+        int workflows;
+        await using (var db = Db())
+        {
+            workflows = await db.Workflows.CountAsync();
+            db.ApprovalChains.Add(new ApprovalChainTemplate { Name = "Mine", OwnerEmail = "t@school.org", UpdatedAt = DateTime.UtcNow });
+            db.ApprovalChains.Add(new ApprovalChainTemplate { Name = "Shared", OwnerEmail = "", UpdatedAt = DateTime.UtcNow });
+            await db.SaveChangesAsync();
+            var goLive = new GoLiveService(db, new RetentionService(db, Files(db), Config), Files(db));
+            Assert.False((await goLive.StatusAsync()).IsLive);
+
+            var wrongWord = await goLive.GoLiveAsync("admin@school.org", "Admin", new GoLiveService.Choices(true, true, true, true), "go", default);
+            Assert.False(wrongWord.Ok);
+            Assert.Equal(2, await db.Runs.CountAsync());
+
+            var done = await goLive.GoLiveAsync("admin@school.org", "Admin", new GoLiveService.Choices(true, true, true, false), "go live", default);
+            Assert.True(done.Ok, done.Message);
+        }
+        await using (var db = Db())
+        {
+            Assert.Equal(0, await db.Runs.CountAsync());
+            Assert.Equal(0, await db.ApprovalTasks.CountAsync());
+            Assert.Equal(0, await db.Notifications.CountAsync());
+            Assert.Equal(workflows, await db.Workflows.CountAsync());
+            Assert.Equal(new[] { "Shared" }, await db.ApprovalChains.Select(c => c.Name).ToListAsync());
+            Assert.Contains(await db.AuditEntries.ToListAsync(), a => a.Action == "site.live");
+            var goLive = new GoLiveService(db, new RetentionService(db, Files(db), Config), Files(db));
+            Assert.True((await goLive.StatusAsync()).IsLive);
+            // One way only: the clear-out cannot be used again.
+            var again = await goLive.GoLiveAsync("admin@school.org", "Admin", new GoLiveService.Choices(true, false, false, false), "GO LIVE", default);
+            Assert.False(again.Ok);
+        }
+    }
 }

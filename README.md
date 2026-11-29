@@ -64,6 +64,12 @@ front-end dependencies.
 | Export / import | A workflow can be downloaded as a file and imported as a new draft — as a backup, or to share between schools |
 | Retention | Finished requests and their files are deleted automatically 7 years after their last activity; requests still in progress never are. The audit log is kept forever and records each clean-up |
 | Safety | Draft vs. published versions; a request always finishes on the version it started with; publishing is blocked while the checker finds problems |
+| Test requests | The builder's **Test** button fills in the workflow's *draft* as a test request: every approval, task and notification comes to the tester (the timeline says who would really have been asked), help desk steps are pretend, it stays out of other people's lists, reports and exports, and it is deleted after 7 days. Owners and admins |
+| Approve several at once | Approvals & Tasks: tick the approvals you have reviewed and approve them together, with one optional note. Tasks are not included |
+| Database outage | If the database cannot be reached the site still starts and every page shows a red "Database connection failed. Technology has been notified." banner; it returns by itself when the database is back. Technology is emailed once per outage (`Alerts:DatabaseDownEmail`) and the Windows event log records it |
+| System check | Admin → System check: a light for each connection (database, Freshservice, email, GSA, addresses, student roster, staff list, sign-in, alerts, webhook) and each background job, with when it last ran |
+| View as | Admin → View As: see the site as a staff member does, read only, for up to an hour; student details stay "Restricted"; recorded in the audit log |
+| Go live | Admin → Settings → Go live…: a one-way step that ends testing mode, optionally clearing the test data first (requests, drafts, files, notifications, signature pictures…); the set-up is always kept |
 
 Formulas are evaluated **on the server only**. The browser sends the current answers and gets back
 what to show, the calculated values and any errors, and the same code runs again on submit — so
@@ -118,6 +124,7 @@ Settings come from `appsettings.json`, `appsettings.Production.json` or environm
 | `Email:BaseUrl` | Public address of this site, used for links in emails, e.g. `https://flow.yourschool.org` |
 | `Attachments:Path` | Folder for uploaded files. Default: `App_Data/uploads` inside the site folder |
 | `Attachments:MaxFileMb` | Largest single file, in MB (default 10, at most 25) |
+| `Alerts:DatabaseDownEmail` | Address(es), separated by `;`, emailed when the database cannot be reached (at most once an hour) and when it is back. Needs email switched on. Set it only in the server's settings file |
 | `Retention:Years` | Years a finished request and its files are kept after its last activity (default 7; `0` keeps everything). The audit log is always kept |
 | `Freshservice:Domain` | e.g. `yourschool` or `yourschool.freshservice.com` |
 | `Freshservice:ApiKey` | API key of the Freshservice agent account SchoolFlow acts as |
@@ -321,6 +328,9 @@ tests/e2e              Browser smoke test
 The in-app **Formula guide** (Build → Formula guide) documents the formula language and every function.
 
 ## Known limits
+
+- **First real test of each connection:** follow [docs/GO-LIVE-CHECKLIST.md](docs/GO-LIVE-CHECKLIST.md).
+- Search-as-you-type boxes are limited to a burst of 60 searches per person, then one a second.
 
 - **Verified against a simulator, not a live Freshservice account.** The API client follows the
   Freshservice v2 API and is unit-tested against recorded-style responses, but the first connection

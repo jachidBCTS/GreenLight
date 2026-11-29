@@ -449,7 +449,8 @@ Waiting on the owner:
 
 Known gaps (not requested yet, worth raising):
 
-- The webhook is rate-limited (300/min per address); the signed-in APIs are not.
+- The webhook is rate-limited (300/min per address); other APIs have a 1200/min ceiling per person,
+  and search-as-you-type lookups a burst of 60 then 1/second (queue #27).
 - The app is written for the root of a host name (absolute `/...` links in pages and scripts). It
   does not support running as a sub-folder application; the owner chose its own site.
 - Staff-only sign-in is enforced in Entra ("Assignment required"), not in the app. Any signed-in
@@ -523,3 +524,48 @@ Known gaps (not requested yet, worth raising):
 - **Anti-Gravity review Nov 24** (at 0beb608), all 4 fixed: rule maker saved `field == ""` / empty
   calc when the shown default was never written (now draw, then save); Signature allowed in Task steps;
   staff caches split (`staff-info:` / `staff-places:`); request track names go through `PersonName.Tidy`.
+
+## Nov 29, 2026 batch (queue #22–#31)
+
+- **#22 Database down**: `Services/DatabaseHealth.cs`. Start-up setup is `DatabaseSetup.Initialize`; if it
+  fails with a database error the site still starts and `DatabaseStartupWorker` retries every 15 s. A
+  middleware before sign-in shows `DatabaseOutagePage` (static HTML, no DB, refresh 30 s; 503; `/api` gets
+  JSON; `/healthz` says `database down`) while `DatabaseHealth.IsDown`; a page that throws a DB-looking
+  error triggers a `CanConnect` check, and only a failed one shows the outage page (other errors behave as
+  before). Rechecked at most every 10 s. `DatabaseOutageAlert` emails `Alerts:DatabaseDownEmail` directly
+  through Graph (not the outbox), at most once an hour, plus "back" email; EventId 2201/2202 in the event
+  log. Workers wait for `WaitUntilReadyAsync` and skip passes while down. Owner's address: server
+  settings file only, never the repo.
+- **#23/#24 System check** (`Pages/Admin/SystemCheck`): GET shows settings only; POST runs read-only
+  checks in parallel (15 s each): DB + pending migrations, Freshservice `TestConnectionAsync`, Graph
+  sign-in only (`GraphEmailSender.CheckSignInAsync`, nothing sent), GSA for 07601, Photon search
+  "Main Street Hackensack", roster/staff `TestAsync` (counts only). `JobHeartbeats` (in memory,
+  singleton): workers call `Ran`/`Failed`/`Off`; "Late" = no run in 2 periods.
+- **#25** `docs/GO-LIVE-CHECKLIST.md`. Also fixed DEPLOY-IIS step 13 (roster is a live view, not CSV).
+- **#27** Rate limit policy `LookupLimit.Policy` (token bucket per person: 60, +1/s) on `/api/people`,
+  `/api/staff`, `/api/addresses`, `/api/students`, `/api/lookup`; JSON "Too many searches…" shown under
+  people boxes (`slowDown` in common.js) and in the address list.
+- **#28 Test requests** (owner: auto-delete after 7 days): `WorkflowRun.IsTest`. `/Start/{id}?test=1`
+  (owners/admins, `AccessService.CanManage`) runs `DraftJson`, ignores audience/opening dates, refused
+  while the checker has errors; no drafts or copy. `RunService`: own engine with a fresh
+  `SimulatedFreshserviceClient`; `NotifyAsync(run, …)` sends everything to the tester with "[Test] " and
+  "would have gone to"; new approval/task steps are reassigned to the tester (timeline says who it would
+  ask), no stand-ins, escalation or due-notify; forwarding refused; no `DepartmentId`; skipped by ticket
+  polling, webhook matching, live ticket view, copy-from-previous, managed/department lists, exports,
+  reports, Home counts, builder counts. `RetentionService.PurgeAsync` deletes tests older than 7 days
+  (`DeleteRunsAsync` is the shared delete).
+- **#29 View as** (owner: admins only): `Services/ViewAs.cs`. Data-protected cookie (admin, target,
+  expiry 1 h), honoured only for that admin while still Admin. Middleware after authentication swaps
+  `User` for a principal built from the target's stored name, groups, Entra role and resolved role.
+  Read only: any non-GET (except `/Account/StopViewAs`, sign-out) and writing GETs (`?handler=`,
+  `/Notifications?open=`, `/signatures/mine`) get 403. Student details: `ViewAsService.Active`
+  (AsyncLocal) makes `CanViewStudentsAsync`/`FilterForAsync` say no, so "Restricted" (never more than
+  the admin could see). Audit: `viewas.started` / `viewas.stopped`.
+- **#30 Approve several** (`Approvals` page, `OnPostApproveSelectedAsync`): approvals only, never as an
+  admin override, max 100, each through `RunService.DecideAsync`; skipped ones listed with reasons.
+- **#31 Go live** (owner: one-way switch): `AppSetting` table (`site.liveSince`), `GoLiveService`,
+  `Pages/Admin/GoLive` (type GO LIVE). Clears all requests (+files, drafts, notifications, webhook log),
+  optionally signature pictures, personal chains, stand-ins; set-up and audit log always kept. Request
+  numbers are not reset.
+- **#26** PR #1 merged into `main` after this batch (owner's go-ahead); default branch is a GitHub
+  setting the owner changes.

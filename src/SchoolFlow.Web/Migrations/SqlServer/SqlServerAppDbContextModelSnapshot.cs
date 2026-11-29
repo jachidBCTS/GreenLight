@@ -22,6 +22,30 @@ namespace SchoolFlow.Web.Migrations.SqlServer
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("SchoolFlow.Web.Data.AppSetting", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("Settings");
+                });
+
             modelBuilder.Entity("SchoolFlow.Web.Data.AppUser", b =>
                 {
                     b.Property<string>("Email")
@@ -982,6 +1006,9 @@ namespace SchoolFlow.Web.Migrations.SqlServer
                     b.Property<string>("Error")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("IsTest")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime?>("LastPolledAt")
                         .HasColumnType("datetime2");
 
@@ -1042,6 +1069,8 @@ namespace SchoolFlow.Web.Migrations.SqlServer
                     b.HasIndex("SubmitterEmail");
 
                     b.HasIndex("WaitingTicketId");
+
+                    b.HasIndex("IsTest", "CreatedAt");
 
                     b.HasIndex("WorkflowId", "TriggerTicketId");
 

@@ -89,7 +89,7 @@ public class WorkflowRun
         Status = r.Status, CurrentNodeId = r.CurrentNodeId, SubmitterEmail = r.SubmitterEmail, SubmitterName = r.SubmitterName,
         WaitingTicketId = r.WaitingTicketId, TicketId = r.TicketId, TriggerTicketId = r.TriggerTicketId, Error = r.Error,
         DepartmentId = r.DepartmentId, DepartmentName = r.DepartmentName, CreatedAt = r.CreatedAt, UpdatedAt = r.UpdatedAt,
-        Version = r.Version, LastPolledAt = r.LastPolledAt,
+        Version = r.Version, LastPolledAt = r.LastPolledAt, IsTest = r.IsTest,
     };
     public string Status { get; set; } = "";
     public string? CurrentNodeId { get; set; }
@@ -112,6 +112,21 @@ public class WorkflowRun
     public int Version { get; set; }
     /// <summary>When SchoolFlow last asked Freshservice about the ticket this run is waiting on (the safety net for missed webhook events).</summary>
     public DateTime? LastPolledAt { get; set; }
+    /// <summary>
+    /// A test request (queue #28): started by a workflow's owner or an admin from the draft. Every approval,
+    /// task and notification goes to them alone, Freshservice is simulated, it is left out of other people's
+    /// lists, reports and exports, and it is deleted 7 days after it started.
+    /// </summary>
+    public bool IsTest { get; set; }
+}
+
+/// <summary>Small site-wide settings kept in the database (key → value), for example when the site went live (queue #31).</summary>
+public class AppSetting
+{
+    public string Key { get; set; } = "";
+    public string Value { get; set; } = "";
+    public DateTime UpdatedAt { get; set; }
+    public string UpdatedBy { get; set; } = "";
 }
 
 public class RunEventRow
@@ -540,6 +555,7 @@ public class AppDbContext : DbContext
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<ApprovalChainTemplate> ApprovalChains => Set<ApprovalChainTemplate>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<AppSetting> Settings => Set<AppSetting>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -552,8 +568,16 @@ public class AppDbContext : DbContext
             e.Property(x => x.CreatedBy).HasMaxLength(320);
             e.Property(x => x.UpdatedBy).HasMaxLength(320);
         });
+        b.Entity<AppSetting>(e =>
+        {
+            e.HasKey(x => x.Key);
+            e.Property(x => x.Key).HasMaxLength(100);
+            e.Property(x => x.Value).HasMaxLength(2000);
+            e.Property(x => x.UpdatedBy).HasMaxLength(320);
+        });
         b.Entity<WorkflowRun>(e =>
         {
+            e.HasIndex(x => new { x.IsTest, x.CreatedAt });
             e.Property(x => x.Version).IsConcurrencyToken();
             e.Property(x => x.Status).HasMaxLength(30);
             e.Property(x => x.WorkflowName).HasMaxLength(200);

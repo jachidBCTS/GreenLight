@@ -58,8 +58,9 @@ public sealed class AccessService
     /// <summary>Whether this person has been given access to student information (a flag an admin sets per person).</summary>
     public Task<bool> CanViewStudentsAsync(ClaimsPrincipal user, CancellationToken ct = default) => CanViewStudentsAsync(user.Email(), ct);
 
+    /// <summary>Never while an admin is viewing the site as someone else (queue #29): student details stay "Restricted".</summary>
     public async Task<bool> CanViewStudentsAsync(string email, CancellationToken ct = default) =>
-        email.Length > 0 && await _db.Users.AsNoTracking().AnyAsync(u => u.Email == email && u.StudentAccess, ct);
+        email.Length > 0 && !ViewAsService.Active && await _db.Users.AsNoTracking().AnyAsync(u => u.Email == email && u.StudentAccess, ct);
 
     /// <summary>
     /// The roster entries a form's answers refer to, for the evaluator — or null when the form has no

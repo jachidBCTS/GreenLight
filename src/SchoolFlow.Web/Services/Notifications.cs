@@ -76,6 +76,9 @@ public sealed class GraphEmailSender : IEmailSender
         _settings = settings;
     }
 
+    /// <summary>System check (queue #23): signs in to Microsoft 365 without sending anything. Throws <see cref="EmailException"/> if it cannot.</summary>
+    public Task CheckSignInAsync(CancellationToken ct) => GetTokenAsync(ct);
+
     private async Task<string> GetTokenAsync(CancellationToken ct)
     {
         await _tokenLock.WaitAsync(ct);
@@ -271,34 +274,50 @@ public sealed class NotificationService
 /// <summary>Background worker that delivers queued emails, retrying temporary failures with a growing delay.</summary>
 public sealed class EmailOutboxWorker : BackgroundService
 {
+    private sealed class SkipPass : Exception { }
+
     public const int MaxAttempts = 5;
     private readonly IServiceScopeFactory _scopes;
     private readonly EmailSettings _settings;
     private readonly ILogger<EmailOutboxWorker> _log;
+    private readonly DatabaseHealth _health;
+    private readonly JobHeartbeats _beats;
 
-    public EmailOutboxWorker(IServiceScopeFactory scopes, EmailSettings settings, ILogger<EmailOutboxWorker> log)
+    public EmailOutboxWorker(IServiceScopeFactory scopes, EmailSettings settings, ILogger<EmailOutboxWorker> log, DatabaseHealth health, JobHeartbeats beats)
     {
         _scopes = scopes;
         _settings = settings;
         _log = log;
+        _health = health;
+        _beats = beats;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!_settings.IsEnabled) return;
+        if (!_settings.IsEnabled)
+        {
+            _beats.Off(JobHeartbeats.Email, "Off: email is not switched on (Email:Mode).");
+            return;
+        }
+        try { await _health.WaitUntilReadyAsync(stoppingToken); }
+        catch (OperationCanceledException) { return; }
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
+                if (_health.IsDown) throw new SkipPass();
                 using var scope = _scopes.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 var sender = scope.ServiceProvider.GetRequiredService<IEmailSender>();
                 await ProcessBatchAsync(db, sender, _settings.BaseUrl, DateTime.UtcNow, stoppingToken);
                 await ProcessDigestsAsync(db, sender, _settings.BaseUrl, DateTime.UtcNow,
                     await scope.ServiceProvider.GetRequiredService<SchoolCalendar>().ClosedDaysAsync(stoppingToken), stoppingToken);
+                _beats.Ran(JobHeartbeats.Email);
             }
+            catch (SkipPass) { }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                _beats.Failed(JobHeartbeats.Email, ex);
                 _log.LogError(ex, "Email outbox pass failed");
             }
             try { await Task.Delay(TimeSpan.FromSeconds(15), stoppingToken); }

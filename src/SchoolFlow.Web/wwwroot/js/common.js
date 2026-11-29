@@ -173,6 +173,19 @@
     if (input.hasAttribute('data-people-add')) addPerson(input);
   }
 
+  // Queue #27: when the server says "too many searches", say so under the box (once), rather than going quiet.
+  function slowDown(input, error) {
+    if (!/too many/i.test(error.message || '')) return;
+    let note = input.parentElement && input.parentElement.querySelector('.sf-slow');
+    if (!note) {
+      note = h('p', { class: 'sf-help sf-slow no-tip', role: 'status' });
+      input.insertAdjacentElement('afterend', note);
+    }
+    note.textContent = error.message;
+    clearTimeout(note.timer);
+    note.timer = setTimeout(() => note.remove(), 8000);
+  }
+
   const lookupPeople = debounce(async (input) => {
     const multi = input.getAttribute('data-people') === 'multi';
     const text = input.value;
@@ -182,7 +195,7 @@
     if (query.length < 2) { closePop(); return; }
     let people = peopleCache.get(query.toLowerCase());
     if (!people) {
-      try { people = await api('GET', '/api/people?q=' + encodeURIComponent(query)); } catch (e) { return; }
+      try { people = await api('GET', '/api/people?q=' + encodeURIComponent(query)); } catch (e) { slowDown(input, e); return; }
       peopleCache.set(query.toLowerCase(), people || []);
     }
     if (input.value !== text || document.activeElement !== input) return; // they kept typing, or left the box
