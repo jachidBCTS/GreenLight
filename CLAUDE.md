@@ -57,6 +57,7 @@ deploy/                Install/Update scripts, SQL, templates      docs/DEPLOY-I
   (`mcp__Claude_Docs`), so docs can be read and updated freely. Remove that line to ask again.
 - Develop on `claude/school-agentic-workflow-5wdvee`. PR #1 was merged into `main` on Nov 29, 2026, so
   `main` holds everything. CI builds only for pull requests and pushes to `main`: a push to the work
-  branch alone makes no update package. Ask the owner whether to open a new PR (or merge) for each batch;
-  every green CI run makes a complete update package. Don't watch or report CI runs — the owner checks GitHub Actions
+  branch alone makes no update package. **Each batch: push, then open a new PR from
+  this branch into `main`** (owner, Nov 29, 2026); its CI run makes the update package. **The owner merges
+  the PR themselves** — don't merge it. Notes-only pushes need no PR. Don't watch or report CI runs — the owner checks GitHub Actions
   themselves (Nov 23, 2026). Build a zip only when asked.
