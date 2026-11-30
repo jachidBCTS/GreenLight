@@ -7,7 +7,13 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- #32 Protect the Freshservice API allowance (Nov 30). School is on the **Growth** plan (account-wide
+  allowance believed ~200 calls/min, from memory: confirm from Freshservice's `X-Ratelimit-Total` reply
+  header). Per-person lookup limit (#27) stays. Add: (1) a site-wide cap on Freshservice-bound searches
+  (Requester and "My devices" lookups, Freshservice people search), about 60/min shared, leaving the rest
+  for ticket work; past it the box says "busy, try again in a moment"; (2) cache requester/device search
+  results a few minutes; (3) System check shows the allowance and how much is left (from the reply
+  headers). Departments/groups/locations/agents are already cached 15 min.
 
 ## Done
 
