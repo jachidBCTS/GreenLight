@@ -14,6 +14,12 @@ Ask clarifying questions for unclear items in ONE message before starting.
   for ticket work; past it the box says "busy, try again in a moment"; (2) cache requester/device search
   results a few minutes; (3) System check shows the allowance and how much is left (from the reply
   headers). Departments/groups/locations/agents are already cached 15 min.
+- #33 Last 30 days by default, and a "Needs action" filter (Nov 30). My Requests and the Approvals page open
+  showing the past 30 days (with a way to see older). Add a filter for requests requiring action. To
+  confirm when starting: which page(s) get the filter; what counts as "requiring action" (likely: on My
+  Requests, sent back for changes / a task of yours on it; on Approvals, everything waiting on you); does
+  30 days apply to waiting approvals too, or only to the "recent decisions" list (an old approval still
+  waiting should probably never be hidden).
 
 ## Done
 
