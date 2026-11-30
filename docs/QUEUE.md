@@ -7,7 +7,15 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- #35 Email redesign (Nov 30): restyle every email to match the approved mock-up
+  `docs/mockups/emails.html` — dark green header band with the Greenlight mark and the district
+  name, coloured status tag per email type, plain-language headline, details card (request, from,
+  sent, step), comments/instructions in a highlighted box, action-named button ("Review and decide",
+  "Edit and resubmit", "View request") with the address printed under it, footer saying why you got
+  it + "never asks for your password" + email settings link. Table-based HTML with inline styles
+  (Outlook/Gmail). Covers all 23 kinds incl. daily summary, DB alerts and the Settings test email.
+  **District name**: new admin setting (Settings page), shown in the email header/footer, so the app
+  can be shipped to other districts; blank = no name shown. Form answers in the email: **not now** (owner).
 
 ## Done
 
