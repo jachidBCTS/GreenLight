@@ -63,8 +63,18 @@ The budget system prints the PO; Greenlight collects what goes on it. Fields see
 - **Total**. Fixed print text: bill-to address, "shipments prepaid", "tax exempt", "invalid unless
   signed by the School Business Administrator", terms on a second page.
 
+Owner's answers (Nov 30, 2026):
+- Tracking number: from the district's current system — **ignore for now**.
+- **Destination**: a list admins keep in Greenlight (code + name + default ship-to address).
+  Choosing one fills **Ship to**; the requester may change it. **ATTN**: free text.
+- **Quote / RFP / contract number**: separate fields. Quotes are uploaded with the existing
+  attach-files button.
+- **Line description**: one multi-line box per item (a whole PC spec can be pasted into one item).
+  **Quantity optional**: blank = counted as 1 for the line total, left blank in the export.
+
 ## Waiting on the owner
 
+- P/F column on the account box: what it means and who sets it.
 - Budget system import file layout (Monday).
 - Business office: parallel vendor check OK?
 - After a send-back to an earlier step: do all later steps approve again, or jump back to the
