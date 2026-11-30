@@ -74,6 +74,42 @@ Owner's answers (Nov 30, 2026):
 - **P/F** on the account box: **F** (full) when one account pays everything, **P** (partial) on each
   row when it is split over several accounts. Worked out by Greenlight, never typed.
 
+## Import file layout (owner's document, Nov 30, 2026)
+
+**Not a CSV**: a plain text file of fixed-width records, every record exactly **80 characters**
+(numbers padded with leading zeros, text padded with trailing spaces). Three record types per PO,
+all carrying the **6-digit PO number**:
+
+| Rec | Field | Start/len | Notes |
+|---|---|---|---|
+| 1 header (one per PO) | type `1` | 1/1 | |
+| | PO number | 2/6 | must not already exist; **first digit = last digit of the budget year** (year starts July 1: a PO dated 2026-07-30 is budget year 2026/27 → `7`) |
+| | vendor code | 8/10 | must be a valid code in the budget system (4 characters in practice) |
+| | date | 18/8 | `YYYYMMDD` |
+| | PO description | 26/30 | short summary |
+| | department | 56/10 | text |
+| | ship-to location | 66/? | not in the document; system's vendor says it starts at 66 (to be checked) — rest is filler |
+| 2 account (one or more) | type `2`, PO number | 1/1, 2/6 | |
+| | amount | 8/10 | `0000000.00` (decimal point included) |
+| | account | 18/36 | text |
+| | filler | 54/27 | |
+| 3 line (one or more) | type `3`, PO number | 1/1, 2/6 | |
+| | description | 8/40 | **40 characters max**: longer text continues on extra lines with quantity 0 and amount 0 |
+| | quantity | 48/6 | |
+| | unit | 54/4 | e.g. `Each` |
+| | dollar amount | 58/10 | `0000000.00` |
+| | filler | 68/13 | |
+
+Consequences:
+- **Greenlight must supply the PO number** (the file carries it), so the PO number is known
+  without reading it back. Needs a safe numbering scheme (see waiting list).
+- Line descriptions are word-wrapped into 40-character lines; continuation lines get quantity 0 and
+  amount 0. A blank quantity must therefore be exported as 1 (0 means "description only").
+- New vendors can't be exported until Purchasing enters their vendor code.
+- Multiple accounts per PO: separate type-2 records; the budget system's vendor believes it works
+  (to verify with a test import). No P/F in the file (the budget system works it out).
+- Text limited to plain characters (curly quotes, accents, line breaks converted).
+
 ## Waiting on the owner
 
 - Budget system import file layout (Monday).
