@@ -71,10 +71,11 @@ Owner's answers (Nov 30, 2026):
   attach-files button.
 - **Line description**: one multi-line box per item (a whole PC spec can be pasted into one item).
   **Quantity optional**: blank = counted as 1 for the line total, left blank in the export.
+- **P/F** on the account box: **F** (full) when one account pays everything, **P** (partial) on each
+  row when it is split over several accounts. Worked out by Greenlight, never typed.
 
 ## Waiting on the owner
 
-- P/F column on the account box: what it means and who sets it.
 - Budget system import file layout (Monday).
 - Business office: parallel vendor check OK?
 - After a send-back to an earlier step: do all later steps approve again, or jump back to the
