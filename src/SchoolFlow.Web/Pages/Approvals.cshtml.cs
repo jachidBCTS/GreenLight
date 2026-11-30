@@ -37,19 +37,23 @@ public class ApprovalsModel : PageModel
             return RedirectToPage();
         }
         var email = User.Email();
-        var titles = await _db.ApprovalTasks.AsNoTracking().Where(t => ids.Contains(t.Id))
-            .Select(t => new { t.Id, t.RunId, t.Title, t.Kind }).ToDictionaryAsync(t => t.Id, ct);
+        // Only the person's own waiting items are named in the reply; anything else is counted, never described,
+        // so posting other numbers reveals nothing (security review, Nov 30, 2026).
+        var mine = (await _db.ApprovalTasks.AsNoTracking().Where(t => ids.Contains(t.Id) && t.Status == ApprovalStatus.Pending).ToListAsync(ct))
+            .Where(t => t.CanBeDecidedBy(email)).ToDictionary(t => t.Id);
         var approved = 0;
         var skipped = new List<string>();
+        var notMine = 0;
         foreach (var id in ids)
         {
-            if (!titles.TryGetValue(id, out var t)) { skipped.Add("one approval no longer exists"); continue; }
+            if (!mine.TryGetValue(id, out var t)) { notMine++; continue; }
             if (t.Kind == TaskKinds.Task) { skipped.Add($"#{t.RunId} “{t.Title}” is a task to complete on its request page"); continue; }
             // Never as an administrator's override: only what is the person's own (or theirs to stand in for) to approve.
             var result = await _runs.DecideAsync(id, email, User.DisplayName(), isAdmin: false, ApprovalAction.Approve, comment, ct);
             if (result.Ok) approved++;
             else skipped.Add($"#{t.RunId} “{t.Title}”: {result.Error}");
         }
+        if (notMine > 0) skipped.Add($"{notMine} that {(notMine == 1 ? "is" : "are")} no longer waiting for you");
         TempData["Flash"] = (approved > 0 ? $"Approved {approved} request{(approved == 1 ? "" : "s")}." : "Nothing was approved.")
             + (skipped.Count > 0 ? " Not approved: " + string.Join("; ", skipped) + "." : "");
         TempData["FlashKind"] = skipped.Count > 0 ? "bad" : "ok";

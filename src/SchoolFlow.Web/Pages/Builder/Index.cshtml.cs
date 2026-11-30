@@ -31,7 +31,7 @@ public class IndexModel : PageModel
     public async Task<IActionResult> OnGetAsync([FromServices] AccessService access)
     {
         // Somebody who neither builds nor looks after any workflow has nothing here.
-        if (!User.IsBuilder() && !await access.OwnsAnyWorkflowAsync(User)) return Forbid();
+        if (!User.IsBuilder() && !await access.OwnsAnyWorkflowAsync(User)) return Forbid(); // a menu page: the friendly "no access" page, not 404
         // Builders see the workflows they own; admins see them all.
         Workflows = (await _db.Workflows.AsNoTracking().OrderBy(w => w.Name).ToListAsync())
             .Where(w => AccessService.CanManage(User, w)).ToList();

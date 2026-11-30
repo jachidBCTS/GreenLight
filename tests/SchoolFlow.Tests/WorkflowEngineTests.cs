@@ -175,6 +175,31 @@ public class WorkflowEngineTests
     }
 
     [Fact]
+    public async Task SetValue_FromStudentDetails_IsNotWrittenToTheTimeline()
+    {
+        // Security review, Nov 30, 2026: the timeline is seen by people without student access.
+        var flow = new FlowDefinition
+        {
+            Nodes =
+            {
+                N("start", "start"),
+                N("a", "set_variable", "A", ("name", "who"), ("expression", "student.first & ' ' & student.last")),
+                N("b", "set_variable", "B", ("name", "total"), ("expression", "2 + 2")),
+                N("end", "end"),
+            },
+            Edges = { E("start", "a"), E("a", "b"), E("b", "end") },
+        };
+        var state = new RunState { PrivateKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "student" } };
+        state.Context["student"] = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["first"] = "Jane", ["last"] = "Doe" };
+        await new WorkflowEngine(new SimulatedFreshserviceClient()).StartAsync(flow, state);
+        Assert.Equal(RunStatus.Completed, state.Status);
+        Assert.Equal("Jane Doe", state.Context["who"]);
+        Assert.DoesNotContain(state.NewEvents, e => e.Message.Contains("Jane") || e.Message.Contains("Doe"));
+        Assert.Contains(state.NewEvents, e => e.Message.Contains("Set who (worked out from student details"));
+        Assert.Contains(state.NewEvents, e => e.Message.Contains("Set total = 4"));
+    }
+
+    [Fact]
     public async Task FreshserviceFailure_IsCaught()
     {
         var engine = new WorkflowEngine(new ThrowingClient());

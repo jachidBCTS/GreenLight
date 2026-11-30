@@ -105,7 +105,7 @@ public sealed class ChainsController : ControllerBase
     {
         var email = User.Email();
         if (email.Length == 0) return BadRequest(new { error = "Your account has no email address." });
-        if (request.Shared && !User.IsBuilder()) return Forbid();
+        if (request.Shared && !User.IsBuilder()) return NotFound();
         if (!request.Shared && await _db.ApprovalChains.CountAsync(c => c.OwnerEmail == email, ct) >= MaxPersonalChains)
             return BadRequest(new { error = $"You can save up to {MaxPersonalChains} approval chains. Delete one you no longer use." });
 
@@ -131,8 +131,13 @@ public sealed class ChainsController : ControllerBase
     {
         var chain = await FindEditableAsync(id, ct);
         if (chain is null) return NotFound();
+        var before = chain.StepsJson;
         var error = Apply(chain, request, HttpContext.RequestServices.GetRequiredService<DomainPolicy>().Domains);
         if (error is not null) return BadRequest(new { error });
+        // A shared template routes live requests, so every change to one is on record (security review, Nov 30, 2026).
+        if (chain.OwnerEmail.Length == 0 && before != chain.StepsJson)
+            HttpContext.RequestServices.GetRequiredService<AuditService>().Record(User, "chain.updated", chain.Name,
+                Truncate($"Steps were: {before} Now: {chain.StepsJson}"));
         await _db.SaveChangesAsync(ct);
         return Ok(Shape(chain, true));
     }
@@ -147,7 +152,7 @@ public sealed class ChainsController : ControllerBase
         var email = User.Email();
         var chain = await _db.ApprovalChains.FirstOrDefaultAsync(c => c.Id == id && c.OwnerEmail == email && email != "", ct);
         if (chain is null) return NotFound();
-        if (!User.IsBuilder()) return Forbid();
+        if (!User.IsBuilder()) return NotFound();
         if (await _db.ApprovalChains.AnyAsync(c => c.OwnerEmail == "" && c.Name == chain.Name, ct))
             return BadRequest(new { error = $"There is already a shared template called “{chain.Name}”. Rename this chain first." });
         chain.OwnerEmail = "";
@@ -171,8 +176,12 @@ public sealed class ChainsController : ControllerBase
             if (users.Count > 0)
                 return BadRequest(new { error = "This chain is used by: " + string.Join(", ", users) + ". Change those workflows first." });
         }
+        if (chain.OwnerEmail.Length == 0)
+            HttpContext.RequestServices.GetRequiredService<AuditService>().Record(User, "chain.deleted", chain.Name, Truncate("Steps were: " + chain.StepsJson));
         _db.ApprovalChains.Remove(chain);
         await _db.SaveChangesAsync(ct);
         return Ok(new { ok = true });
     }
+
+    private static string Truncate(string text) => text.Length > 1900 ? text[..1900] + "…" : text;
 }

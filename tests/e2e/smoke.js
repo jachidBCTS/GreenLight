@@ -402,7 +402,7 @@ async function login(page, email) {
       body: JSON.stringify({ name: 'Sneaky', shared: true, steps: [{ name: 'x', approvers: ['a@b.org'] }] }) });
     return r.status;
   });
-  check(sharedAttempt === 403, 'staff cannot create a shared template through the API (' + sharedAttempt + ')');
+  check(sharedAttempt === 404, 'staff cannot create a shared template through the API (' + sharedAttempt + ')');
   await page.click('#chain-actions button');
   await page.fill('dialog input[type=text] >> nth=0', 'My trip chain');
   await page.fill('dialog .ce-step input >> nth=0', 'Team leader');

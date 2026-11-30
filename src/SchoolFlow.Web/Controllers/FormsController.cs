@@ -171,7 +171,7 @@ public sealed class FormsController : ControllerBase
         }
         else if (request.Definition is not null)
         {
-            if (!User.IsBuilder() && !await new AccessService(_db).OwnsAnyWorkflowAsync(User, ct)) return Forbid();
+            if (!User.IsBuilder() && !await new AccessService(_db).OwnsAnyWorkflowAsync(User, ct)) return NotFound();
             form = request.Definition;
             form.Fields ??= new List<FieldDef>();
             form.Fields.RemoveAll(f => f is null);

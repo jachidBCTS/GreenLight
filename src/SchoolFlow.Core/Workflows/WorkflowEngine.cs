@@ -60,6 +60,11 @@ public sealed class RunState
     public string Status { get; set; } = RunStatus.Running;
     public string? CurrentNodeId { get; set; }
     public Dictionary<string, object?> Context { get; set; } = Values.NewDict();
+    /// <summary>
+    /// Answers whose details must never be written into the timeline (Student fields): a formula that mentions
+    /// one has its result left out of log entries (security review, Nov 30, 2026).
+    /// </summary>
+    public ISet<string> PrivateKeys { get; set; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     public List<RunEvent> NewEvents { get; } = new();
     public List<OutgoingNotification> NewNotifications { get; } = new();
     public PendingApproval? PendingApproval { get; set; }
@@ -463,6 +468,11 @@ public sealed class WorkflowEngine
         }
     }
 
+    /// <summary>Whether a formula mentions a private answer (a Student field), as a whole word.</summary>
+    private static bool MentionsPrivate(RunState state, string? formula) =>
+        !string.IsNullOrEmpty(formula) && state.PrivateKeys.Any(key => System.Text.RegularExpressions.Regex.IsMatch(formula,
+            @"(?<![A-Za-z0-9_])" + System.Text.RegularExpressions.Regex.Escape(key) + @"(?![A-Za-z0-9_])", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+
     private async Task ExecuteAsync(FlowDefinition flow, RunState state, NodeDef node, CancellationToken ct)
     {
         var scope = NewScope(state);
@@ -489,7 +499,9 @@ public sealed class WorkflowEngine
                 if (DefinitionValidator.Reserved.Contains(name)) throw new ExpressionException($"Set value: '{name}' is a reserved name.");
                 var value = Formula.Evaluate(node.Get("expression"), scope);
                 state.Context[name] = value;
-                Log(state, node.Id, "info", $"Set {name} = {Values.Describe(value)}");
+                Log(state, node.Id, "info", MentionsPrivate(state, node.Get("expression"))
+                    ? $"Set {name} (worked out from student details, so the value is not shown here)."
+                    : $"Set {name} = {Values.Describe(value)}");
                 Follow(flow, state, node, "next");
                 break;
             }
@@ -766,7 +778,7 @@ public sealed class WorkflowEngine
                 var due = Formula.Evaluate(dueFormula, NewScope(state));
                 if (Values.IsBlank(due)) Log(state, node.Id, "info", $"{Name(node)}: no due date (the due-date formula gave nothing).");
                 else if (Values.TryToDate(due, out var date)) approval.DueOn = date.Date;
-                else Log(state, node.Id, "warning", $"{Name(node)}: the due date could not be worked out ('{Values.Describe(due)}' is not a date), so none was set.");
+                else Log(state, node.Id, "warning", $"{Name(node)}: the due date could not be worked out ({(MentionsPrivate(state, dueFormula) ? "the formula's result" : $"'{Values.Describe(due)}'")} is not a date), so none was set.");
             }
             catch (ExpressionException ex)
             {

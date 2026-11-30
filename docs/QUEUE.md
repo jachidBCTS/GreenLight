@@ -7,28 +7,15 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- #32 Protect the Freshservice API allowance (Nov 30). School is on the **Growth** plan (account-wide
-  allowance believed ~200 calls/min, from memory: confirm from Freshservice's `X-Ratelimit-Total` reply
-  header). Per-person lookup limit (#27) stays. Add: (1) a site-wide cap on Freshservice-bound searches
-  (Requester and "My devices" lookups, Freshservice people search), about 60/min shared, leaving the rest
-  for ticket work; past it the box says "busy, try again in a moment"; (2) cache requester/device search
-  results a few minutes; (3) System check shows the allowance and how much is left (from the reply
-  headers). Departments/groups/locations/agents are already cached 15 min.
-- #33 Last 30 days by default, and a "Needs action" filter (Nov 30). My Requests and the Approvals page open
-  showing the past 30 days (with a way to see older). Add a filter for requests requiring action. To
-  confirm when starting: which page(s) get the filter; what counts as "requiring action" (likely: on My
-  Requests, sent back for changes / a task of yours on it; on Approvals, everything waiting on you); does
-  30 days apply to waiting approvals too, or only to the "recent decisions" list (an old approval still
-  waiting should probably never be hidden).
-- #34 Full security review (Nov 30). Independent reviewer, whole codebase, report first: access checks
-  (`AccessService`, 404 rule, every page/API), the Freshservice webhook, file uploads/downloads, anything that
-  sends email (notification steps, outside addresses, ticket-started workflows), View As, test requests,
-  student data, CSRF/CSP/`Html.Raw`. Use `docs/REVIEW.md` rules. Verify each finding against the code before
-  fixing; fixes for confirmed ones in the same batch, the rest reported. Owner was told it costs a few times
-  a normal batch. Also remind the owner of the set-up items: Entra "Assignment required", Mail.Send access
-  policy, settings-file permissions, a least-privilege Freshservice agent.
+(none)
 
 ## Done
+
+- #32 Freshservice allowance (Nov 30): site-wide cap of 60 Freshservice searches a minute, results
+  remembered, allowance shown on System check (Growth plan).
+- #33 Lists (Nov 30): My Requests opens on the last 30 days (in-progress always shown) with a
+  "Needs action" filter; Approvals shows decisions from the last 30 days.
+- #34 Security review (Nov 30): six findings, all fixed; see NOTES "Nov 30, 2026 batch".
 
 - Nov 29, 2026 batch (owner's answers: test requests auto-delete after 7 days; a one-way "Go live" switch;
   merge PR #1 after the batch; View as for admins only). Details in NOTES "Nov 29, 2026 batch".

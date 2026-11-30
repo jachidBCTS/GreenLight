@@ -583,3 +583,20 @@ Known gaps (not requested yet, worth raising):
   activity, open requests always shown; "Needs action" (Mine only) = own requests ChangesRequested or with a
   pending Task assigned to the person; period ignored while it is on. Approvals: waiting items always shown;
   "Your decisions" last 30 days, `?older=true` for up to 200.
+- **#34 Security review** (independent reviewer, whole codebase, Nov 30). Six findings, all checked against
+  the code and fixed:
+  1. View As showed students when the viewed person acted on the request: `StudentVisibility.MaySee` now
+     says no while `ViewAsService.Active`.
+  2. A Set value step built from student details wrote the value into the timeline: `RunState.PrivateKeys`
+     (Student field keys, set in `RunService`) makes the engine log "Set x (worked out from student
+     details…)" and hide due-date results built from them.
+  3. "Approve selected" named any task ID's request and title: now only the person's own waiting items are
+     named; the rest are counted.
+  4. Adding a stand-in opened test requests to them: Away page skips `IsTest`.
+  5. Shared approval-chain template edits and deletes were not audited: `chain.updated` / `chain.deleted`
+     now record old and new steps. Open question for the owner: should only admins edit templates that a
+     workflow uses? (Builders can today.)
+  6. Builder preview and chain APIs answered 403: now 404. The Workflows *page* keeps the friendly
+     "no access" page.
+  Found sound: the webhook, access checks on every page/API, files, XSS/CSP, CSRF, emails, formulas, CSV
+  export, redirects, no secrets committed.

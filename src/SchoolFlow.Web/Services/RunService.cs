@@ -188,7 +188,7 @@ public sealed class RunService
 
         if (beforeFirstStep is not null) await beforeFirstStep(run.Id);
 
-        var state = new RunState { Context = context };
+        var state = new RunState { Context = context, PrivateKeys = StudentData.KeysOf(def) };
         state.NewEvents.Add(new RunEvent(DateTime.Now, null, "info",
             string.IsNullOrEmpty(run.SubmitterEmail) ? "Started by a Freshservice ticket event." : $"Submitted by {run.SubmitterName}."));
         if (run.IsTest)
@@ -1064,6 +1064,7 @@ public sealed class RunService
 
     private static RunState Load(WorkflowRun run) => new()
     {
+        PrivateKeys = StudentData.KeysOf(Json.ParseDefinition(run.DefinitionJson)),
         Status = run.Status,
         CurrentNodeId = run.CurrentNodeId,
         Context = Json.ToValues(run.ContextJson),
