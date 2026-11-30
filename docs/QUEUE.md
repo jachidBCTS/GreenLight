@@ -16,6 +16,12 @@ Ask clarifying questions for unclear items in ONE message before starting.
   (Outlook/Gmail). Covers all 23 kinds incl. daily summary, DB alerts and the Settings test email.
   **District name**: new admin setting (Settings page), shown in the email header/footer, so the app
   can be shipped to other districts; blank = no name shown. Form answers in the email: **not now** (owner).
+- #36 Default email frequency (Nov 30): admin setting (Settings page) for the starting email choice
+  of people who have not picked one yet — "right away" or "once a day at <time>" (the per-person
+  choice on the Notifications page, NOTES "Daily summary email"). People can still change their own.
+  To confirm at batch start: apply only to people who never chose (not override existing choices);
+  and whether the owner also wants a default "remind every N school days" for new workflow steps
+  (today set per step in the builder, `RemindDays`).
 
 ## Done
 
