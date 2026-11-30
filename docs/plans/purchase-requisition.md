@@ -47,9 +47,24 @@ everything committed here (owner's request: don't name the vendor in GitHub).
 - **Export**: downloaded by **Accounts Payable**; a **batch CSV** of approved requisitions in the budget system's import layout.
 - **Connection**: the IIS server can reach the budget system's cloud SQL; a read-only login is possible.
 
+## From the owner's sample PO (Nov 30, 2026)
+
+The budget system prints the PO; Greenlight collects what goes on it. Fields seen:
+- **Header** (filled by the budget system, not Greenlight): PO number (letters + digits), date
+  assigned, a **tracking number** like `U26-5515` with a version (`v2`), **vendor code**,
+  requisition date.
+- **Account distribution** box: a **P/F** column (meaning to confirm), account number
+  (segmented, e.g. `11.000.252.500.DT`), amount.
+- **Suggested vendor**: name, street, city/state/zip, phone, email.
+- **Lines**: quantity (may be blank for services), description (long, several paragraphs —
+  start dates, year-by-year totals, RFP/contract number), unit price, amount.
+- **Destination**: code + name (e.g. `DW - District Wide`); **Ship to**: address + delivery
+  instructions; **ATTN**: department/person.
+- **Total**. Fixed print text: bill-to address, "shipments prepaid", "tax exempt", "invalid unless
+  signed by the School Business Administrator", terms on a second page.
+
 ## Waiting on the owner
 
-- PDF of the current purchase order (fields/layout).
 - Budget system import file layout (Monday).
 - Business office: parallel vendor check OK?
 - After a send-back to an earlier step: do all later steps approve again, or jump back to the
