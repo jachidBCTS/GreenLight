@@ -20,6 +20,13 @@ Ask clarifying questions for unclear items in ONE message before starting.
   Requests, sent back for changes / a task of yours on it; on Approvals, everything waiting on you); does
   30 days apply to waiting approvals too, or only to the "recent decisions" list (an old approval still
   waiting should probably never be hidden).
+- #34 Full security review (Nov 30). Independent reviewer, whole codebase, report first: access checks
+  (`AccessService`, 404 rule, every page/API), the Freshservice webhook, file uploads/downloads, anything that
+  sends email (notification steps, outside addresses, ticket-started workflows), View As, test requests,
+  student data, CSRF/CSP/`Html.Raw`. Use `docs/REVIEW.md` rules. Verify each finding against the code before
+  fixing; fixes for confirmed ones in the same batch, the rest reported. Owner was told it costs a few times
+  a normal batch. Also remind the owner of the set-up items: Entra "Assignment required", Mail.Send access
+  policy, settings-file permissions, a least-privilege Freshservice agent.
 
 ## Done
 
