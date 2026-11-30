@@ -594,8 +594,10 @@ Known gaps (not requested yet, worth raising):
      named; the rest are counted.
   4. Adding a stand-in opened test requests to them: Away page skips `IsTest`.
   5. Shared approval-chain template edits and deletes were not audited: `chain.updated` / `chain.deleted`
-     now record old and new steps. Open question for the owner: should only admins edit templates that a
-     workflow uses? (Builders can today.)
+     now record old and new steps. **Owner (Nov 30): only admins may change or delete a shared template a
+     workflow uses** (draft or published): `ChainsController.InUseByOthersAsync`; the chains list sends
+     `usedBy` and `canEdit`, and the page says "Used by … · only an administrator can change it".
+     Builders can still change templates no workflow uses.
   6. Builder preview and chain APIs answered 403: now 404. The Workflows *page* keeps the friendly
      "no access" page.
   Found sound: the webhook, access checks on every page/API, files, XSS/CSP, CSRF, emails, formulas, CSV

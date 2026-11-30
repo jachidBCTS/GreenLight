@@ -51,13 +51,32 @@ public sealed class ChainsController : ControllerBase
         return Ok(new { items = rows, districts = aliases });
     }
 
-    private static object Shape(ApprovalChainTemplate c, bool canEdit) => new
+    /// <summary>
+    /// The workflows (draft or published) whose flow uses each shared template. Owner, Nov 30, 2026: a template
+    /// a workflow uses can only be changed or deleted by an administrator, because it decides who approves.
+    /// </summary>
+    private async Task<Dictionary<int, List<string>>> UsedByAsync(IEnumerable<int> chainIds, CancellationToken ct)
+    {
+        var ids = chainIds.ToList();
+        var result = ids.ToDictionary(id => id, _ => new List<string>());
+        if (ids.Count == 0) return result;
+        var workflows = await _db.Workflows.AsNoTracking().Select(w => new { w.Name, w.DraftJson, w.PublishedJson }).ToListAsync(ct);
+        foreach (var id in ids)
+        {
+            var needle = $"\"chainId\":\"{id}\"";
+            result[id] = workflows.Where(w => w.DraftJson.Contains(needle) || (w.PublishedJson?.Contains(needle) ?? false)).Select(w => w.Name).ToList();
+        }
+        return result;
+    }
+
+    private static object Shape(ApprovalChainTemplate c, bool canEdit, IReadOnlyList<string>? usedBy = null) => new
     {
         id = c.Id,
         name = c.Name,
         description = c.Description,
         shared = c.OwnerEmail.Length == 0,
         canEdit,
+        usedBy = usedBy ?? Array.Empty<string>(),
         steps = ChainValue.ToSteps(Json.ToValues("{\"steps\":" + c.StepsJson + "}"))
             .Select(s => new { name = s.Name, approvers = s.Approvers, rule = s.Rule }),
     };
@@ -69,9 +88,12 @@ public sealed class ChainsController : ControllerBase
         var rows = await _db.ApprovalChains.AsNoTracking()
             .Where(c => c.OwnerEmail == "" || (c.OwnerEmail == email && email != ""))
             .OrderBy(c => c.Name).ToListAsync(ct);
+        var sharedRows = rows.Where(c => c.OwnerEmail.Length == 0).ToList();
+        var used = await UsedByAsync(sharedRows.Select(c => c.Id), ct);
         return Ok(new
         {
-            shared = rows.Where(c => c.OwnerEmail.Length == 0).Select(c => Shape(c, User.IsBuilder())),
+            // Builders may change shared templates no workflow uses; one in use is admins only (owner, Nov 30, 2026).
+            shared = sharedRows.Select(c => Shape(c, User.IsAdmin() || (User.IsBuilder() && used[c.Id].Count == 0), used[c.Id])),
             mine = rows.Where(c => c.OwnerEmail.Length > 0).Select(c => Shape(c, true)),
             canManageShared = User.IsBuilder(),
         });
@@ -131,6 +153,7 @@ public sealed class ChainsController : ControllerBase
     {
         var chain = await FindEditableAsync(id, ct);
         if (chain is null) return NotFound();
+        if (await InUseByOthersAsync(chain, ct) is string usedBy) return BadRequest(new { error = usedBy });
         var before = chain.StepsJson;
         var error = Apply(chain, request, HttpContext.RequestServices.GetRequiredService<DomainPolicy>().Domains);
         if (error is not null) return BadRequest(new { error });
@@ -166,6 +189,7 @@ public sealed class ChainsController : ControllerBase
     {
         var chain = await FindEditableAsync(id, ct);
         if (chain is null) return NotFound();
+        if (await InUseByOthersAsync(chain, ct) is string usedBy) return BadRequest(new { error = usedBy });
         if (chain.OwnerEmail.Length == 0)
         {
             // A shared template may be wired into a workflow's flow; refuse rather than break it.
@@ -181,6 +205,15 @@ public sealed class ChainsController : ControllerBase
         _db.ApprovalChains.Remove(chain);
         await _db.SaveChangesAsync(ct);
         return Ok(new { ok = true });
+    }
+
+    /// <summary>For a non-admin: why a shared template a workflow uses cannot be changed by them; null when it can.</summary>
+    private async Task<string?> InUseByOthersAsync(ApprovalChainTemplate chain, CancellationToken ct)
+    {
+        if (chain.OwnerEmail.Length > 0 || User.IsAdmin()) return null;
+        var used = (await UsedByAsync(new[] { chain.Id }, ct))[chain.Id];
+        return used.Count == 0 ? null
+            : $"This template is used by {string.Join(", ", used)}. Only an administrator can change a template a workflow uses.";
     }
 
     private static string Truncate(string text) => text.Length > 1900 ? text[..1900] + "…" : text;

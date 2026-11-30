@@ -1797,6 +1797,7 @@ async function login(page, email) {
   await page.goto(base + '/Approvals');
   check((await page.locator('main').textContent()).includes('last 30 days'), 'approvals shows decisions from the last 30 days, with older on request');
 
+  // #31 Go live
   await page.goto(base + '/Admin/Settings');
   check(await page.locator('#go-live .pill.warn').count() === 1, 'settings says testing mode');
   await page.goto(base + '/Admin/GoLive');
