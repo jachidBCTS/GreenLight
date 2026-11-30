@@ -61,6 +61,12 @@ public class ApprovalsModel : PageModel
 
     public List<(ApprovalTask Task, WorkflowRun Run)> Pending { get; private set; } = new();
     public List<ApprovalTask> Decided { get; private set; } = new();
+    /// <summary>
+    /// Queue #33 (owner, Nov 30, 2026): "Your recent decisions" shows the last 30 days unless ?older=true.
+    /// Anything still waiting on the person always shows, however old (owner's choice).
+    /// </summary>
+    [BindProperty(SupportsGet = true)] public bool Older { get; set; }
+    public const int RecentDays = 30;
 
     public async Task OnGetAsync()
     {
@@ -73,7 +79,8 @@ public class ApprovalsModel : PageModel
         var runs = await _db.Runs.AsNoTracking().Where(r => runIds.Contains(r.Id)).Select(WorkflowRun.ListColumns).ToDictionaryAsync(r => r.Id);
         Pending = tasks.Where(t => runs.ContainsKey(t.RunId)).Select(t => (t, runs[t.RunId])).ToList();
         Stops = await Journey.CurrentStopsAsync(_db, _calendar, runs.Values.ToList());
-        Decided = await _db.ApprovalTasks.AsNoTracking().Where(t => t.DecidedBy == email)
-            .OrderByDescending(t => t.DecidedAt).Take(15).ToListAsync();
+        var since = DateTime.UtcNow.AddDays(-RecentDays);
+        Decided = await _db.ApprovalTasks.AsNoTracking().Where(t => t.DecidedBy == email && (Older || t.DecidedAt >= since))
+            .OrderByDescending(t => t.DecidedAt).Take(Older ? 200 : 50).ToListAsync();
     }
 }

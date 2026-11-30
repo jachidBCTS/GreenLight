@@ -126,6 +126,7 @@ public sealed class FreshserviceClient : IFreshserviceClient
         }
         using var request = new HttpRequestMessage(HttpMethod.Put, $"api/v2/tickets/{ticketId}") { Content = form };
         using var response = await _http.SendAsync(request, ct);
+        RecordRateLimit(response);
         if (response.IsSuccessStatusCode) return;
         var text = await response.Content.ReadAsStringAsync(ct);
         throw new FreshserviceException(DescribeError(response.StatusCode, text), (int)response.StatusCode);
@@ -580,6 +581,20 @@ public sealed class FreshserviceClient : IFreshserviceClient
         throw new FreshserviceException("Freshservice returned an unexpected response.");
     }
 
+    /// <summary>The account's API allowance as Freshservice last reported it (queue #32), shown on Admin → System check.</summary>
+    public sealed record RateLimitInfo(int PerMinute, int Remaining, DateTime SeenUtc);
+
+    /// <summary>Null until a reply carried the X-Ratelimit-Total / X-Ratelimit-Remaining headers.</summary>
+    public RateLimitInfo? LastRateLimit { get; private set; }
+
+    private void RecordRateLimit(HttpResponseMessage response)
+    {
+        static int? Header(HttpResponseMessage r, string name) =>
+            r.Headers.TryGetValues(name, out var values) && int.TryParse(values.FirstOrDefault(), out var n) ? n : null;
+        if (Header(response, "X-Ratelimit-Total") is int total && Header(response, "X-Ratelimit-Remaining") is int remaining)
+            LastRateLimit = new RateLimitInfo(total, remaining, DateTime.UtcNow);
+    }
+
     private async Task<JsonDocument?> SendAsync(HttpMethod method, string path, object? body, CancellationToken ct, bool notFoundIsNull = false)
     {
         for (var attempt = 1; ; attempt++)
@@ -595,6 +610,7 @@ public sealed class FreshserviceClient : IFreshserviceClient
             }
 
             using var response = await _http.SendAsync(request, ct);
+            RecordRateLimit(response);
 
             if (response.StatusCode == HttpStatusCode.TooManyRequests && attempt < MaxAttempts)
             {

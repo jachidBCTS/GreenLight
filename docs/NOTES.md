@@ -569,3 +569,17 @@ Known gaps (not requested yet, worth raising):
   numbers are not reset.
 - **#26** PR #1 merged into `main` after this batch (owner's go-ahead); default branch is a GitHub
   setting the owner changes.
+
+## Nov 30, 2026 batch (queue #32–#34)
+
+- **#32 Freshservice allowance** (school is on **Growth**; ~200 calls/min from memory, the real figure shows
+  on System check): `FreshserviceSearchGate` (singleton token bucket, burst 20, 60/min, site-wide) in front
+  of uncached Requester / My devices lookups (`/api/lookup`, cached 5 min per source+query, per person for
+  My devices) and the Freshservice people search (cached 15 min; when the gate is shut, suggestions come
+  from Greenlight's own lists only). Gate skipped in simulation. `FreshserviceClient.LastRateLimit` records
+  `X-Ratelimit-Total/-Remaining` from every reply; System check shows it (amber under 20% left).
+  Departments/groups/locations/agents were already cached 15 min.
+- **#33 Lists** (owner's answers): Requests `period` = 30 (default) / 90 / 365 / all, counted on last
+  activity, open requests always shown; "Needs action" (Mine only) = own requests ChangesRequested or with a
+  pending Task assigned to the person; period ignored while it is on. Approvals: waiting items always shown;
+  "Your decisions" last 30 days, `?older=true` for up to 200.

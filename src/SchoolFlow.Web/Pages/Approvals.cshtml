@@ -45,9 +45,14 @@
 }
 </div>
 </form>
+@if (Model.Decided.Count == 0 && !Model.Older)
+{
+    <p class="muted small">No decisions in the last @ApprovalsModel.RecentDays days. <a href="/Approvals?older=true">Show older decisions</a></p>
+}
 @if (Model.Decided.Count > 0)
 {
-    <h2 class="section-title">Your recent decisions</h2>
+    <h2 class="section-title row-between">@(Model.Older ? "Your decisions" : $"Your decisions in the last {ApprovalsModel.RecentDays} days")
+        <a class="small" href="@(Model.Older ? "/Approvals" : "/Approvals?older=true")">@(Model.Older ? "Last 30 days only" : "Show older")</a></h2>
     <div class="panel table-wrap">
         <table class="table stack">
             <thead><tr><th>Approval</th><th>Decision</th><th>Comment</th><th>When</th></tr></thead>

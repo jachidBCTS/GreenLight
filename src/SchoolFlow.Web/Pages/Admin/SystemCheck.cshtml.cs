@@ -149,7 +149,16 @@ public class SystemCheckModel : PageModel
     {
         var fs = _services.GetRequiredService<IFreshserviceClient>();
         if (!fs.IsLive) return new Light("Freshservice (help desk)", "off", "Simulation mode: not set up, so nothing to try.");
-        return new Light("Freshservice (help desk)", "ok", await fs.TestConnectionAsync(ct));
+        var text = await fs.TestConnectionAsync(ct);
+        // Queue #32: the account's API allowance, as Freshservice reported it on that reply.
+        if (fs is FreshserviceClient { LastRateLimit: { } limit })
+        {
+            text += $" API allowance: {limit.PerMinute} calls a minute, {limit.Remaining} left this minute."
+                    + $" Searches people type may use at most {FreshserviceSearchGate.PerMinute} a minute of it.";
+            if (limit.Remaining < limit.PerMinute / 5)
+                return new Light("Freshservice (help desk)", "warn", text, "Something is using most of the allowance. Run the check again in a minute; if it stays low, tell Claude.");
+        }
+        return new Light("Freshservice (help desk)", "ok", text);
     }
 
     private async Task<Light> EmailAsync(CancellationToken ct)

@@ -40,4 +40,12 @@ public sealed class BatchNov29Tests
         beats.Off(JobHeartbeats.Email, "Off on purpose");
         Assert.Equal(JobHeartbeats.State.Off, beats.Status(JobHeartbeats.Jobs.Single(j => j.Key == JobHeartbeats.Email), DateTime.UtcNow, false).State);
     }
+
+    [Fact]
+    public void FreshserviceSearches_ShareOneSiteWideAllowance()
+    {
+        using var gate = new FreshserviceSearchGate();
+        var allowed = Enumerable.Range(0, 100).Count(_ => gate.TryTake());
+        Assert.Equal(FreshserviceSearchGate.Burst, allowed);   // a burst, then one a second for everyone together
+    }
 }
