@@ -569,3 +569,36 @@ Known gaps (not requested yet, worth raising):
   numbers are not reset.
 - **#26** PR #1 merged into `main` after this batch (owner's go-ahead); default branch is a GitHub
   setting the owner changes.
+
+## Nov 30, 2026 batch (queue #32–#34)
+
+- **#32 Freshservice allowance** (school is on **Growth**; ~200 calls/min from memory, the real figure shows
+  on System check): `FreshserviceSearchGate` (singleton token bucket, burst 20, 60/min, site-wide) in front
+  of uncached Requester / My devices lookups (`/api/lookup`, cached 5 min per source+query, per person for
+  My devices) and the Freshservice people search (cached 15 min; when the gate is shut, suggestions come
+  from Greenlight's own lists only). Gate skipped in simulation. `FreshserviceClient.LastRateLimit` records
+  `X-Ratelimit-Total/-Remaining` from every reply; System check shows it (amber under 20% left).
+  Departments/groups/locations/agents were already cached 15 min.
+- **#33 Lists** (owner's answers): Requests `period` = 30 (default) / 90 / 365 / all, counted on last
+  activity, open requests always shown; "Needs action" (Mine only) = own requests ChangesRequested or with a
+  pending Task assigned to the person; period ignored while it is on. Approvals: waiting items always shown;
+  "Your decisions" last 30 days, `?older=true` for up to 200.
+- **#34 Security review** (independent reviewer, whole codebase, Nov 30). Six findings, all checked against
+  the code and fixed:
+  1. View As showed students when the viewed person acted on the request: `StudentVisibility.MaySee` now
+     says no while `ViewAsService.Active`.
+  2. A Set value step built from student details wrote the value into the timeline: `RunState.PrivateKeys`
+     (Student field keys, set in `RunService`) makes the engine log "Set x (worked out from student
+     details…)" and hide due-date results built from them.
+  3. "Approve selected" named any task ID's request and title: now only the person's own waiting items are
+     named; the rest are counted.
+  4. Adding a stand-in opened test requests to them: Away page skips `IsTest`.
+  5. Shared approval-chain template edits and deletes were not audited: `chain.updated` / `chain.deleted`
+     now record old and new steps. **Owner (Nov 30): only admins may change or delete a shared template a
+     workflow uses** (draft or published): `ChainsController.InUseByOthersAsync`; the chains list sends
+     `usedBy` and `canEdit`, and the page says "Used by … · only an administrator can change it".
+     Builders can still change templates no workflow uses.
+  6. Builder preview and chain APIs answered 403: now 404. The Workflows *page* keeps the friendly
+     "no access" page.
+  Found sound: the webhook, access checks on every page/API, files, XSS/CSP, CSRF, emails, formulas, CSV
+  export, redirects, no secrets committed.

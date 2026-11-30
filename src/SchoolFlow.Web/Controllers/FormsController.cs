@@ -171,7 +171,7 @@ public sealed class FormsController : ControllerBase
         }
         else if (request.Definition is not null)
         {
-            if (!User.IsBuilder() && !await new AccessService(_db).OwnsAnyWorkflowAsync(User, ct)) return Forbid();
+            if (!User.IsBuilder() && !await new AccessService(_db).OwnsAnyWorkflowAsync(User, ct)) return NotFound();
             form = request.Definition;
             form.Fields ??= new List<FieldDef>();
             form.Fields.RemoveAll(f => f is null);
@@ -476,7 +476,18 @@ public sealed class FormsController : ControllerBase
             }
             else
             {
-                items = await _freshservice.LookupAsync(source, q, User.Email(), ct);
+                // Searches (requesters, "my devices"): remembered for a few minutes, and new ones share the
+                // site-wide allowance that protects Freshservice (queue #32).
+                var key = $"fs-search:{source}:{(source == LookupSources.MyAssets ? User.Email() : "")}:{(q ?? "").Trim().ToLowerInvariant()}";
+                if (!_cache.TryGetValue(key, out IReadOnlyList<LookupItem>? remembered) || remembered is null)
+                {
+                    var gate = HttpContext.RequestServices.GetRequiredService<FreshserviceSearchGate>();
+                    if (_freshservice.IsLive && !gate.TryTake())
+                        return StatusCode(StatusCodes.Status429TooManyRequests, new { error = FreshserviceSearchGate.BusyMessage });
+                    remembered = await _freshservice.LookupAsync(source, q, User.Email(), ct);
+                    _cache.Set(key, remembered, FreshserviceSearchGate.RememberFor);
+                }
+                items = remembered;
             }
             return Ok(new { items = items.Take(200).Select(i => new { id = i.Id, name = i.Name, email = i.Email, detail = i.Detail }) });
         }

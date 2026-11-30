@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using SchoolFlow.Core.Workflows;
 using SchoolFlow.Web.Data;
 using SchoolFlow.Web.Services;
 
@@ -27,6 +28,17 @@ public class IndexModel : PageModel
     [BindProperty(SupportsGet = true)] public string? Status { get; set; }
     [BindProperty(SupportsGet = true)] public int? Department { get; set; }
     [BindProperty(SupportsGet = true)] public int? Workflow { get; set; }
+    /// <summary>
+    /// Queue #33 (owner, Nov 30, 2026): how far back the list goes — "30" (the default), "90", "365" or "all".
+    /// Counts the last activity, and anything still in progress always shows, however old.
+    /// </summary>
+    [BindProperty(SupportsGet = true)] public string? Period { get; set; }
+    /// <summary>Queue #33: on "Mine", only requests waiting on the person (sent back to them, or a task of theirs on it).</summary>
+    [BindProperty(SupportsGet = true, Name = "action")] public bool NeedsAction { get; set; }
+    /// <summary>How many of the person's own requests need them, for the filter's label.</summary>
+    public int NeedsActionCount { get; private set; }
+    public static readonly (string Value, string Label)[] Periods =
+        { ("30", "Last 30 days"), ("90", "Last 90 days"), ("365", "Last year"), ("all", "All time") };
     /// <summary>Workflows that have requests in the current view, for the filter.</summary>
     public List<(int Id, string Name)> Workflows { get; private set; } = new();
     [BindProperty(SupportsGet = true, Name = "p")] public int PageNumber { get; set; } = 1;
@@ -41,7 +53,7 @@ public class IndexModel : PageModel
     public bool ShowsOthers => Scope is "managed" or "department";
 
     public string PageUrl(int page) =>
-        $"/Requests?p={page}&scope={Scope}{(string.IsNullOrEmpty(Status) ? "" : "&status=" + Uri.EscapeDataString(Status))}{(Department is int d ? "&department=" + d : "")}{(Workflow is int w ? "&workflow=" + w : "")}";
+        $"/Requests?p={page}&scope={Scope}&period={Period}{(NeedsAction ? "&action=true" : "")}{(string.IsNullOrEmpty(Status) ? "" : "&status=" + Uri.EscapeDataString(Status))}{(Department is int d ? "&department=" + d : "")}{(Workflow is int w ? "&workflow=" + w : "")}";
 
     public string ExportUrl => PageUrl(1).Replace("/Requests?", "/Requests?handler=Export&");
 
@@ -127,6 +139,28 @@ public class IndexModel : PageModel
             _ => query.Where(r => r.SubmitterEmail == email && email != ""),
         };
         if (!string.IsNullOrEmpty(Status)) query = query.Where(r => r.Status == Status);
+
+        // Queue #33: requests waiting on this person — sent back to them for changes, or with a task of theirs
+        // still to do (such as "after the trip" costs). Their own requests only.
+        var needle = ";" + email + ";";
+        IQueryable<WorkflowRun> NeedsMe(IQueryable<WorkflowRun> q) => q.Where(r => r.SubmitterEmail == email && email != "" &&
+            (r.Status == RunStatus.ChangesRequested || _db.ApprovalTasks.Any(t => t.RunId == r.Id && t.Status == ApprovalStatus.Pending
+                && t.Kind == TaskKinds.Task && (t.Assignees.Contains(needle) || t.Extra.Contains(needle)))));
+        if (Scope == "mine")
+        {
+            NeedsActionCount = await NeedsMe(_db.Runs.AsNoTracking()).CountAsync();
+            if (NeedsAction) query = NeedsMe(query);
+        }
+        else NeedsAction = false;
+
+        // Queue #33: the last 30 days by default. Something still in progress is never hidden.
+        if (Period is not ("30" or "90" or "365" or "all")) Period = "30";
+        if (Period != "all" && !NeedsAction)
+        {
+            var since = DateTime.UtcNow.AddDays(-int.Parse(Period));
+            query = query.Where(r => r.UpdatedAt >= since || r.Status == RunStatus.Running || r.Status == RunStatus.WaitingApproval
+                || r.Status == RunStatus.WaitingTask || r.Status == RunStatus.WaitingTicket || r.Status == RunStatus.ChangesRequested);
+        }
         Workflows = (await query.Select(r => new { r.WorkflowId, r.WorkflowName }).Distinct().ToListAsync())
             .GroupBy(x => x.WorkflowId).Select(g => (g.Key, g.First().WorkflowName)).OrderBy(x => x.WorkflowName).ToList();
         if (Department is int departmentId) query = query.Where(r => r.DepartmentId == departmentId);

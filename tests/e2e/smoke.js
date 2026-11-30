@@ -402,7 +402,7 @@ async function login(page, email) {
       body: JSON.stringify({ name: 'Sneaky', shared: true, steps: [{ name: 'x', approvers: ['a@b.org'] }] }) });
     return r.status;
   });
-  check(sharedAttempt === 403, 'staff cannot create a shared template through the API (' + sharedAttempt + ')');
+  check(sharedAttempt === 404, 'staff cannot create a shared template through the API (' + sharedAttempt + ')');
   await page.click('#chain-actions button');
   await page.fill('dialog input[type=text] >> nth=0', 'My trip chain');
   await page.fill('dialog .ce-step input >> nth=0', 'Team leader');
@@ -1781,6 +1781,21 @@ async function login(page, email) {
   check(await page.locator('.viewas-bar').count() === 0, 'stop viewing returns to the admin');
   await page.goto(base + '/Admin/Audit');
   check((await page.locator('main').textContent()).includes('viewas.st'), 'view as is in the audit log');
+
+  // #33 Last 30 days by default, "Needs action" on My Requests, recent decisions on Approvals
+  await page.goto(base + '/Requests');
+  check(await page.locator('select[name=period]').inputValue() === '30', 'my requests open on the last 30 days');
+  check(await page.locator('input[name=action]').count() === 1, 'my requests has a "Needs action" filter');
+  await page.locator('input[name=action]').check();
+  await page.waitForURL(/action=true/);
+  const actionPills = await page.locator('.table tbody .pill').allTextContents();
+  check(actionPills.every((t) => /changes|task/i.test(t)), 'needs action shows only requests waiting on me (' + actionPills.join(', ') + ')');
+  await page.screenshot({ path: S + '/shots/86-needs-action.png', fullPage: true });
+  await page.goto(base + '/Requests?scope=managed&period=all');
+  const allCount = await page.locator('.table tbody tr').count();
+  check(allCount > 0, 'all time still lists everything (' + allCount + ')');
+  await page.goto(base + '/Approvals');
+  check((await page.locator('main').textContent()).includes('last 30 days'), 'approvals shows decisions from the last 30 days, with older on request');
 
   // #31 Go live
   await page.goto(base + '/Admin/Settings');

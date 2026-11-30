@@ -169,6 +169,7 @@ else
     builder.Services.AddSingleton<IFreshserviceClient, SimulatedFreshserviceClient>();
 }
 builder.Services.AddSingleton<TicketStatusNames>();
+builder.Services.AddSingleton<FreshserviceSearchGate>();
 
 // ---- Notifications and email ------------------------------------------------------------
 var emailSettings = new EmailSettings(config);

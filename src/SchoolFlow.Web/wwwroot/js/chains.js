@@ -11,7 +11,10 @@
   function card(chain) {
     return h('article', { class: 'panel chain-card' },
       h('div', { class: 'row-between' },
-        h('div', null, h('strong', null, chain.name), chain.description ? h('div', { class: 'muted small' }, chain.description) : null),
+        h('div', null, h('strong', null, chain.name), chain.description ? h('div', { class: 'muted small' }, chain.description) : null,
+          // Owner, Nov 30, 2026: a template a workflow uses is changed by administrators only.
+          chain.shared && chain.usedBy && chain.usedBy.length
+            ? h('div', { class: 'muted small' }, 'Used by ' + chain.usedBy.join(', ') + (chain.canEdit ? '' : ' · only an administrator can change it')) : null),
         chain.canEdit ? h('span', { class: 'row' },
           !chain.shared && canShare ? h('button', { type: 'button', class: 'btn small', onclick: () => share(chain) }, 'Make shared template') : null,
           h('button', { type: 'button', class: 'btn small', onclick: () => edit(chain, chain.shared) }, 'Edit'),

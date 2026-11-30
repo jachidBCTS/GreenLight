@@ -86,11 +86,14 @@ public sealed class PeopleController : ControllerBase
         {
             try
             {
-                var people = await _cache.GetOrCreateAsync("people:fs:" + q, entry =>
+                // Remembered 15 minutes; a new search shares the site-wide Freshservice allowance (queue #32)
+                // and, when it is used up, the suggestions simply come from Greenlight's own lists.
+                if (!_cache.TryGetValue("people:fs:" + q, out IReadOnlyList<LookupItem>? people)
+                    && HttpContext.RequestServices.GetRequiredService<FreshserviceSearchGate>().TryTake())
                 {
-                    entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(15);
-                    return _freshservice.LookupAsync(LookupSources.Requesters, q, null, ct);
-                });
+                    people = await _freshservice.LookupAsync(LookupSources.Requesters, q, null, ct);
+                    _cache.Set("people:fs:" + q, people, TimeSpan.FromMinutes(15));
+                }
                 foreach (var person in people ?? Array.Empty<LookupItem>()) Add(person.Email, person.Name);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

@@ -1245,3 +1245,6 @@ body.outage { background: var(--bg, #f4f7f5); }
 
 /* #27 "Too many searches" under a people box */
 .sf-slow { color: var(--warn); }
+
+/* #33 "Needs action" switch beside the request filters */
+.filter-check { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; padding: 0 4px; white-space: nowrap; }

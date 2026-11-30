@@ -26,6 +26,7 @@ front-end dependencies.
 | Save and finish later | Every form has a *Save for later* button. The draft appears under *Your drafts* on the home page; once saved, further changes are saved automatically. Drafts are private to their owner and are removed when submitted |
 | Attachments | An *Attachments* field lets people upload files (PDF, images, Word, Excel, PowerPoint, text). Files are kept in a folder on the web server, shown on the request to the people allowed to see it, and can be attached to the Freshservice ticket a workflow creates |
 | Permissions | Roles from Microsoft Entra groups; each workflow has owners (who can edit it and see its requests) and an optional audience (which groups may submit it); department final approvers see their department's requests; an audit log records changes and admin overrides |
+| Request lists | My Requests opens on the last 30 days (anything still in progress always shows) with Last 90 days / Last year / All time, and a **Needs action** filter: your requests sent back to you or with a task of yours. Approvals shows your decisions from the last 30 days, with older ones a click away |
 | Running requests | Timeline of every step, approvals inbox, retry of failed steps, cancel. The requester can withdraw a request while it is still waiting |
 | Send back for changes | An approver can approve, reject, or *send back for changes* with a note. The requester edits and resubmits, and it returns to the same approver — earlier approvals in a chain are kept (unless the cost went up or something that chose the approvers changed — then every approval is asked for again; the approver can also ask for that). Changed answers are marked *Edited · was: …* on the request, and the edit page shows *Was: …* beside each change |
 | Task send-back | Someone doing a task can send it back with a note: to the earlier task (e.g. reconciliation back to the traveller's "after the trip" step, prefilled) or, if there is none, to the requester |
@@ -152,7 +153,7 @@ Roles and permissions are described under [Permissions](#permissions) below.
 | Role | Can do |
 | --- | --- |
 | Staff (everyone who signs in) | Submit the forms open to them; see their own requests and drafts; approve what is sent to them; keep their own approval chains |
-| Builder | Use shared approval chain templates and the Reports and Formula guide pages. The role on its own gives no access to any workflow |
+| Builder | Use shared approval chain templates (and change those no workflow uses: a template a workflow uses is changed by admins only) and the Reports and Formula guide pages. The role on its own gives no access to any workflow |
 | Admin | Everything, everywhere. **Only admins create, copy, import, delete or switch forms on and off, change a form's questions, name or audience, and choose its owners.** Admins also manage departments, teams, locations, groups, roles, rates, student access, settings and the audit log, and can approve on behalf of the assigned approvers |
 | Workflow owner (any staff member an admin names on a workflow) | Change that workflow's steps — approvals, tasks, notifications, due dates — on the Flow tab, and publish them; see, retry and cancel its requests. Owners cannot change the form, and cannot add help desk steps |
 
@@ -330,7 +331,10 @@ The in-app **Formula guide** (Build → Formula guide) documents the formula lan
 ## Known limits
 
 - **First real test of each connection:** follow [docs/GO-LIVE-CHECKLIST.md](docs/GO-LIVE-CHECKLIST.md).
-- Search-as-you-type boxes are limited to a burst of 60 searches per person, then one a second.
+- Search-as-you-type boxes are limited to a burst of 60 searches per person, then one a second. Searches
+  that go to Freshservice (Requester and "My devices" lookups) also share one site-wide allowance of about
+  60 a minute, and are remembered for 5 minutes, so the help desk account's API allowance stays free for
+  ticket work. Admin → System check shows the allowance Freshservice reports.
 
 - **Verified against a simulator, not a live Freshservice account.** The API client follows the
   Freshservice v2 API and is unit-tested against recorded-style responses, but the first connection

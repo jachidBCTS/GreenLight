@@ -364,6 +364,8 @@ public static class StudentVisibility
     public static bool MaySee(bool actsOnIt, bool isRequester, StudentFilter? filter, IReadOnlyCollection<string> ids,
         IReadOnlyDictionary<string, SchoolFlow.Core.StudentInfo> known)
     {
+        // "View as" (queue #29) never shows students, whoever is being viewed (security review, Nov 30, 2026).
+        if (ViewAsService.Active) return false;
         if (actsOnIt) return true;
         if (filter is null) return false;
         if (isRequester || filter.All) return true;

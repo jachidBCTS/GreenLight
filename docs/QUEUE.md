@@ -11,6 +11,12 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Done
 
+- #32 Freshservice allowance (Nov 30): site-wide cap of 60 Freshservice searches a minute, results
+  remembered, allowance shown on System check (Growth plan).
+- #33 Lists (Nov 30): My Requests opens on the last 30 days (in-progress always shown) with a
+  "Needs action" filter; Approvals shows decisions from the last 30 days.
+- #34 Security review (Nov 30): six findings, all fixed; see NOTES "Nov 30, 2026 batch".
+
 - Nov 29, 2026 batch (owner's answers: test requests auto-delete after 7 days; a one-way "Go live" switch;
   merge PR #1 after the batch; View as for admins only). Details in NOTES "Nov 29, 2026 batch".
 - #22 Database-down banner: site starts without the database; red "Database connection failed.
