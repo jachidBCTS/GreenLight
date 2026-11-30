@@ -110,6 +110,16 @@ Consequences:
   (to verify with a test import). No P/F in the file (the budget system works it out).
 - Text limited to plain characters (curly quotes, accents, line breaks converted).
 
+Owner's answers on the layout (Nov 30, 2026):
+- PO numbers: the budget system's screen suggests POs are created when the file is imported; owner
+  asking the system's vendor how numbers work (not tested yet).
+- **Short title** box on the form, required, 30 characters max → header "PO description".
+- Header **department** = department name (English, Science, Technology…), 10 characters max.
+- Header **date** = requisition (submitted) date.
+- Line **dollar amount** = line total (owner confirming with the vendor).
+- **Unit**: always `EA`. **Quantity**: whole numbers only.
+- **Test imports**: the system's vendor can import a test file and delete it afterwards.
+
 ## Waiting on the owner
 
 - Budget system import file layout (Monday).
