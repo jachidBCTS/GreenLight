@@ -15,6 +15,9 @@ Ask clarifying questions for unclear items in ONE message before starting.
 - #42 Label shifts when a department is picked (Dec 1, Work Related Travel form): "School/Department"
   label drops down when the "Final approval: …" line appears under the dropdown; keep the label lined
   up with the box (top-align label to the field, not centered on field + note).
+- #43 Conference-hotel checkbox placement (Dec 1, Work Related Travel form): move "My hotel is the
+  conference hotel (or a similar hotel at no more than its rate)" from below the expenses table to just
+  below the Additional Lodging line (inside the table, right after it), since it affects lodging.
 
 ## Done
 
