@@ -7,7 +7,17 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- #37 Review (Dec 1) — Security: test requests (`run.IsTest`) visible/manageable by other admins and
+  co-owners via direct links (`/Requests/Detail/{id}`, `/files/run/{id}/zip`, `/signatures/run/{id}/{key}`).
+  Fix: tester-only check at the top of `AccessService.CanViewRunAsync` / `CanManageRunAsync` (`Access.cs:136-156`),
+  and refuse non-submitters in `RunService.OpenTaskAsync` / `DecideAsync` / `ReturnTaskAsync` for test runs.
+- #38 Review (Dec 1) — View As: `/Start/{id}` shows a red 403 because `POST /api/forms/evaluate` is blocked.
+  Fix: allow `/api/forms/evaluate` (and `/api/tasks/{id}/evaluate`) in `ViewAsService.AlwaysAllowed`
+  (`ViewAs.cs:59-60`); keep submit/resubmit/drafts/attachments blocked.
+- #39 Review (Dec 1) — Go live: keeping requests but ticking "Signature pictures" deletes pictures still
+  used by kept requests. Fix (`GoLive.cs:77`): delete only `UsedAt == null` pictures unless requests are cleared.
+- #40 Review (Dec 1) — Database-down 503 page loses the security headers (`response.Clear()` in
+  `DatabaseHealth.cs:268-272`). Fix: set headers via `Response.OnStarting` in `Program.cs` or re-apply them there.
 
 ## Done
 
