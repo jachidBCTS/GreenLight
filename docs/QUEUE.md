@@ -7,20 +7,15 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- #37 Review (Dec 1) — Security: test requests (`run.IsTest`) visible/manageable by other admins and
-  co-owners via direct links (`/Requests/Detail/{id}`, `/files/run/{id}/zip`, `/signatures/run/{id}/{key}`).
-  Fix: tester-only check at the top of `AccessService.CanViewRunAsync` / `CanManageRunAsync` (`Access.cs:136-156`),
-  and refuse non-submitters in `RunService.OpenTaskAsync` / `DecideAsync` / `ReturnTaskAsync` for test runs.
-- #38 Review (Dec 1) — View As: `/Start/{id}` shows a red 403 because `POST /api/forms/evaluate` is blocked.
-  Fix: allow `/api/forms/evaluate` (and `/api/tasks/{id}/evaluate`) in `ViewAsService.AlwaysAllowed`
-  (`ViewAs.cs:59-60`); keep submit/resubmit/drafts/attachments blocked.
-- #39 Review (Dec 1) — Go live: keeping requests but ticking "Signature pictures" deletes pictures still
-  used by kept requests. Fix (`GoLive.cs:77`): delete only `UsedAt == null` pictures unless requests are cleared.
-- #40 Review (Dec 1) — Database-down 503 page loses the security headers (`response.Clear()` in
-  `DatabaseHealth.cs:268-272`). Fix: set headers via `Response.OnStarting` in `Program.cs` or re-apply them there.
+(none)
 
 ## Done
 
+- #37 Test requests (Dec 1): only the tester can open, decide or work on them (security review fix).
+- #38 View As (Dec 1): forms' live checking allowed, so forms look right; saving still blocked.
+- #39 Go live (Dec 1): keeping requests keeps the signature pictures they use.
+- #40 Database-down page (Dec 1): keeps the security headers.
+  See NOTES "Dec 1, 2026 batch 2".
 - #35 Email redesign (Dec 1): every email in the new look (`Services/EmailLayout.cs`), district name on
   Admin → Settings → "Emails and reminders". See NOTES "Dec 1, 2026 batch".
 - #36 Defaults (Dec 1): starting email choice for first-time sign-ins, and site-wide "Remind every" /

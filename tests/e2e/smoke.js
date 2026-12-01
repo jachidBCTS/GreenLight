@@ -1717,6 +1717,9 @@ async function login(page, email) {
     return [r.status, data];
   }, [url, body]);
 
+  const headers = (await page.request.get(base + '/Admin/SystemCheck')).headers();
+  check(headers['content-security-policy']?.includes("script-src 'self'") && headers['x-frame-options'] === 'DENY', 'pages carry the security headers');
+
   // #23/#24 System check
   await page.goto(base + '/Admin/SystemCheck');
   check(await page.locator('.check-row').count() >= 15, 'system check lists connections and background jobs (' + await page.locator('.check-row').count() + ')');
@@ -1776,6 +1779,12 @@ async function login(page, email) {
   await page.screenshot({ path: S + '/shots/84-view-as.png', fullPage: true });
   const blocked = await post('/api/forms/drafts', { workflowId: 1, values: {} });
   check(blocked[0] === 403 && /Read only/.test(blocked[1].error), 'view as is read only (' + blocked[0] + ')');
+  // A form still works while viewing as someone: its live checking is a read (queue #38).
+  const evalStatus = page.waitForResponse((r) => r.url().endsWith('/api/forms/evaluate'));
+  await page.goto(base + '/Start/2');
+  check((await evalStatus).status() === 200, 'view as: the form\'s live checking is allowed');
+  await page.waitForSelector('.sf-form');
+  check(await page.locator('.sf-banner:not([hidden])').count() === 0, 'view as: no "read only" error on a form');
   await page.click('.viewas-bar button');
   await page.waitForURL(/Admin\/ViewAs/);
   check(await page.locator('.viewas-bar').count() === 0, 'stop viewing returns to the admin');

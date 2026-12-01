@@ -74,7 +74,8 @@ public sealed class GoLiveService
         if (choices.ClearSignatures)
         {
             await _db.Users.Where(u => u.SignatureImageId != null).ExecuteUpdateAsync(s => s.SetProperty(u => u.SignatureImageId, (int?)null), ct);
-            done.Add($"{await _db.SignatureImages.ExecuteDeleteAsync(ct)} signature picture(s)");
+            // Pictures already used on a request stay when the requests are kept, or those requests would lose them.
+            done.Add($"{await _db.SignatureImages.Where(i => choices.ClearRequests || i.UsedAt == null).ExecuteDeleteAsync(ct)} signature picture(s)");
         }
         if (choices.ClearPersonalChains) done.Add($"{await _db.ApprovalChains.Where(c => c.OwnerEmail != "").ExecuteDeleteAsync(ct)} personal approval chain(s)");
         if (choices.ClearStandIns) done.Add($"{await _db.Delegations.ExecuteDeleteAsync(ct)} away / stand-in entr(ies)");
