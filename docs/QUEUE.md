@@ -12,6 +12,9 @@ Ask clarifying questions for unclear items in ONE message before starting.
   country + city on the Work Related Travel form like the GSA lookup. First test whether State's
   official feed (Data.gov "Foreign Per Diem Rates by Location", aoprals.state.gov) still works → scheduled
   monthly refresh; if not, admin uploads the monthly file. No paid third-party API.
+- #42 Label shifts when a department is picked (Dec 1, Work Related Travel form): "School/Department"
+  label drops down when the "Final approval: …" line appears under the dropdown; keep the label lined
+  up with the box (top-align label to the field, not centered on field + note).
 
 ## Done
 
