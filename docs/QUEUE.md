@@ -7,7 +7,11 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- #37 International per diem (Dec 1): GSA's API is continental US only. Keep our own monthly table of
+  foreign rates (State Dept Office of Allowances; Alaska/Hawaii/territories from DTMO) and look up
+  country + city on the Work Related Travel form like the GSA lookup. First test whether State's
+  official feed (Data.gov "Foreign Per Diem Rates by Location", aoprals.state.gov) still works → scheduled
+  monthly refresh; if not, admin uploads the monthly file. No paid third-party API.
 
 ## Done
 
