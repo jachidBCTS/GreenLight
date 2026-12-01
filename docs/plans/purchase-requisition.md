@@ -123,6 +123,15 @@ Owner's answers on the layout (Nov 30, 2026):
 - **Unit**: always `EA`. **Quantity**: whole numbers only.
 - **Test imports**: the system's vendor can import a test file and delete it afterwards.
 
+## Two districts (owner, Dec 1, 2026)
+
+The budget system is **two separate databases**, one per district (BCTS and BCSS), both in AWS and
+already reachable from the IIS server. So each requisition belongs to one district, and that
+decides which database its vendors/accounts/balances come from and which district's import file it
+goes into (PO numbering is per database too). Greenlight already knows districts (`Location.District`,
+staff answers carry `district`, district codes in `Students:Match:Districts`). Two connection
+strings in the server's settings file, never in the repo.
+
 ## Waiting on the owner
 
 - Budget system import file layout (Monday).
