@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using SchoolFlow.Web.Data;
@@ -114,6 +115,27 @@ public sealed class StateDeptPerDiemTests : IDisposable
             Assert.False(outcome.Changed);
             Assert.Contains("not published", outcome.Message);
         }
+    }
+
+    /// <summary>Like SQL Server's EnableRetryOnFailure: refuses a transaction started outside the strategy.</summary>
+    private sealed class RetryingStrategy : ExecutionStrategy
+    {
+        public RetryingStrategy(ExecutionStrategyDependencies d) : base(d, 3, TimeSpan.FromMilliseconds(10)) { }
+        protected override bool ShouldRetryOn(Exception exception) => false;
+    }
+
+    [Fact]
+    public async Task ReplacingTheRates_WorksOnARetryingDatabaseConnection()
+    {
+        // Dec 1, 2026: "Update now" failed on the live site ("SqlServerRetryingExecutionStrategy does not support
+        // user-initiated transactions").
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite(_connection, o => o.ExecutionStrategy(d => new RetryingStrategy(d))).Options;
+        var rows = StateDeptPerDiemClient.Parse(Sample).Read.Rows;
+        using (var db = new AppDbContext(options))
+            await new ForeignPerDiemStore(db, new MemoryCache(new MemoryCacheOptions())).ReplaceAsync(rows, "test", "admin@school.org", default, new DateTime(2026, 12, 1));
+        using (var db = new AppDbContext(options))
+            Assert.Equal(140, await db.ForeignPerDiemRates.CountAsync());
     }
 
     [Fact]

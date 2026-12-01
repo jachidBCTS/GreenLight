@@ -97,25 +97,37 @@ public sealed class ForeignPerDiemStore
 
     public void Invalidate() => _cache.Remove(CacheKey);
 
-    /// <summary>Replaces the whole table with an uploaded file's rows, in one transaction.</summary>
+    /// <summary>
+    /// Replaces the whole table with an uploaded or fetched file's rows, in one transaction. SQL Server's retrying
+    /// connection only allows a transaction inside its execution strategy, so the whole replacement runs (and, after a
+    /// dropped connection, re-runs from scratch) there.
+    /// </summary>
     public async Task ReplaceAsync(IReadOnlyList<ForeignPerDiemRate> rows, string summary, string by, CancellationToken ct, DateTime? published = null)
     {
-        await using var tx = await _db.Database.BeginTransactionAsync(ct);
-        await _db.ForeignPerDiemRates.ExecuteDeleteAsync(ct);
-        _db.ForeignPerDiemRates.AddRange(rows);
-        var setting = await _db.Settings.FirstOrDefaultAsync(s => s.Key == UploadedSetting, ct);
-        if (setting is null) _db.Settings.Add(setting = new AppSetting { Key = UploadedSetting });
-        setting.Value = summary.Length > 2000 ? summary[..2000] : summary;
+        var strategy = _db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            _db.ChangeTracker.Clear();
+            foreach (var row in rows) row.Id = 0;
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            await _db.ForeignPerDiemRates.ExecuteDeleteAsync(ct);
+            _db.ForeignPerDiemRates.AddRange(rows);
+            await SetAsync(UploadedSetting, summary.Length > 2000 ? summary[..2000] : summary, by, ct);
+            await SetAsync(PublishedSetting, published?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "", by, ct);
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        });
+        _db.ChangeTracker.Clear();
+        Invalidate();
+    }
+
+    private async Task SetAsync(string key, string value, string by, CancellationToken ct)
+    {
+        var setting = await _db.Settings.FirstOrDefaultAsync(s => s.Key == key, ct);
+        if (setting is null) _db.Settings.Add(setting = new AppSetting { Key = key });
+        setting.Value = value;
         setting.UpdatedAt = DateTime.UtcNow;
         setting.UpdatedBy = by;
-        var pub = await _db.Settings.FirstOrDefaultAsync(s => s.Key == PublishedSetting, ct);
-        if (pub is null) _db.Settings.Add(pub = new AppSetting { Key = PublishedSetting });
-        pub.Value = published?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
-        pub.UpdatedAt = DateTime.UtcNow;
-        pub.UpdatedBy = by;
-        await _db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
-        Invalidate();
     }
 
     public static bool IsOther(string location) => location.Trim().Trim('[', ']', '(', ')').Trim().Equals("Other", StringComparison.OrdinalIgnoreCase);
