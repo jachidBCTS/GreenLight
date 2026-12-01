@@ -131,6 +131,9 @@ at go-live.
 
 - **GSA per diem** (if `Gsa:ApiKey` is set): System check → *GSA* green. Then fill in a test travel
   form with a real destination ZIP code: meal and hotel rates appear.
+- **International per diem:** System check → *State Department per diem rates* green (it reads the State
+  Department's page and says when the rates in use were last updated). On Admin → Rates, select **Update now**
+  once: well over 100 countries load. (The server must reach `allowances.state.gov`.)
 - **Address suggestions:** System check → *Address suggestions* green. Type a street in a form's
   address box: real addresses are suggested. (The server must reach `photon.komoot.io`.)
 - **Student roster and staff list** (if set): System check shows how many rows each view returns.

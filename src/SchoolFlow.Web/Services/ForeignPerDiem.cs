@@ -18,6 +18,8 @@ public sealed class ForeignPerDiemStore
 {
     private const string CacheKey = "foreign-perdiem";
     public const string UploadedSetting = "foreignPerDiem.uploaded";
+    /// <summary>The State Department's publication date (yyyy-MM-dd) of the rates now loaded, when fetched from its website (queue #45).</summary>
+    public const string PublishedSetting = "foreignPerDiem.published";
     private readonly AppDbContext _db;
     private readonly IMemoryCache _cache;
 
@@ -96,7 +98,7 @@ public sealed class ForeignPerDiemStore
     public void Invalidate() => _cache.Remove(CacheKey);
 
     /// <summary>Replaces the whole table with an uploaded file's rows, in one transaction.</summary>
-    public async Task ReplaceAsync(IReadOnlyList<ForeignPerDiemRate> rows, string summary, string by, CancellationToken ct)
+    public async Task ReplaceAsync(IReadOnlyList<ForeignPerDiemRate> rows, string summary, string by, CancellationToken ct, DateTime? published = null)
     {
         await using var tx = await _db.Database.BeginTransactionAsync(ct);
         await _db.ForeignPerDiemRates.ExecuteDeleteAsync(ct);
@@ -106,6 +108,11 @@ public sealed class ForeignPerDiemStore
         setting.Value = summary.Length > 2000 ? summary[..2000] : summary;
         setting.UpdatedAt = DateTime.UtcNow;
         setting.UpdatedBy = by;
+        var pub = await _db.Settings.FirstOrDefaultAsync(s => s.Key == PublishedSetting, ct);
+        if (pub is null) _db.Settings.Add(pub = new AppSetting { Key = PublishedSetting });
+        pub.Value = published?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+        pub.UpdatedAt = DateTime.UtcNow;
+        pub.UpdatedBy = by;
         await _db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         Invalidate();
@@ -122,7 +129,7 @@ public sealed class ForeignPerDiemStore
 }
 
 /// <summary>
-/// Reads the State Department's per diem table from an uploaded file: CSV, Excel (.xlsx) or XML. Columns are
+/// Reads the State Department's per diem table from an uploaded file: CSV, Excel (.xlsx), XML or the rates web page (.html). Columns are
 /// found by their headings (country, post/location, season start and end, lodging, M&amp;IE, effective date), so
 /// small changes to the file's layout do not matter.
 /// </summary>
@@ -141,7 +148,8 @@ public static class ForeignPerDiemFile
                 ".xlsx" => ReadXlsx(stream),
                 ".xml" => ReadXml(stream),
                 ".csv" or ".txt" => ReadCsv(stream),
-                _ => throw new InvalidDataException("Upload the file as .xlsx (Excel), .csv or .xml."),
+                ".html" or ".htm" => ReadHtml(stream),
+                _ => throw new InvalidDataException("Upload the file as .xlsx (Excel), .csv, .xml or the saved web page (.html)."),
             };
         }
         catch (InvalidDataException ex) { return new(new(), ex.Message, 0); }
@@ -149,12 +157,27 @@ public static class ForeignPerDiemFile
         return Parse(table);
     }
 
+    /// <summary>
+    /// Counts what was read and refuses a table that is clearly not the whole world (fewer than 20 countries),
+    /// so a wrong file or a half-loaded page never replaces the rates in use.
+    /// </summary>
+    public static (int Countries, int Places, DateTime? Effective, string? Error) Check(Result read)
+    {
+        if (read.Error is not null) return (0, 0, null, read.Error);
+        var countries = read.Rows.Select(r => r.Country.Trim().ToUpperInvariant()).Distinct().Count();
+        var places = read.Rows.Select(r => (r.Country.Trim().ToUpperInvariant(), r.Location.Trim().ToUpperInvariant())).Distinct().Count();
+        var effective = read.Rows.Max(r => r.EffectiveDate);
+        return countries < 20
+            ? (countries, places, effective, $"It has rates for only {countries} countr{(countries == 1 ? "y" : "ies")}, not the full list for all countries.")
+            : (countries, places, effective, null);
+    }
+
     private static string Norm(string header) => new(header.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
 
-    /// <summary>Finds the heading row (within the first 30 rows) and turns the rows under it into rates.</summary>
+    /// <summary>Finds the heading row (within the first 100 rows: a web page has its menu first) and turns the rows under it into rates.</summary>
     public static Result Parse(List<List<string>> table)
     {
-        for (var h = 0; h < Math.Min(30, table.Count); h++)
+        for (var h = 0; h < Math.Min(100, table.Count); h++)
         {
             var heads = table[h].Select(Norm).ToList();
             int Find(Func<string, bool> test) => heads.FindIndex(x => x.Length > 0 && test(x));
@@ -252,6 +275,55 @@ public static class ForeignPerDiemFile
         if (cell.Length > 0 || row.Count > 0) { row.Add(cell.ToString()); rows.Add(row); }
         return rows;
     }
+
+    /// <summary>
+    /// A web page's table rows (queue #45): the State Department's "All Locations" rates page, fetched or saved as .html.
+    /// Rows with fewer than three cells (menus, layout tables) are left out; tags are removed and entities decoded.
+    /// </summary>
+    public static List<List<string>> ReadHtml(Stream stream)
+    {
+        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return ParseHtml(reader.ReadToEnd());
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex HtmlTag = new(
+        @"<(/?)(tr|td|th|script|style)\b[^>]*>|<[^>]*>",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    public static List<List<string>> ParseHtml(string html)
+    {
+        var rows = new List<List<string>>();
+        List<string>? row = null;
+        StringBuilder? cell = null;
+        void EndCell() { if (row is not null && cell is not null) row.Add(Clean(cell.ToString())); cell = null; }
+        void EndRow() { EndCell(); if (row is not null && row.Count >= 3) rows.Add(row); row = null; }
+        var at = 0;
+        foreach (System.Text.RegularExpressions.Match m in HtmlTag.Matches(html))
+        {
+            if (m.Index < at) continue;
+            cell?.Append(html, at, m.Index - at);
+            at = m.Index + m.Length;
+            if (!m.Groups[2].Success) { cell?.Append(' '); continue; }
+            var name = m.Groups[2].Value.ToLowerInvariant();
+            var closing = m.Groups[1].Value == "/";
+            if (name is "script" or "style")
+            {
+                if (closing) continue;
+                var end = html.IndexOf("</" + name, at, StringComparison.OrdinalIgnoreCase);
+                at = end < 0 ? html.Length : end;
+                continue;
+            }
+            if (name == "tr") { EndRow(); if (!closing) row = new(); }
+            else if (closing) EndCell();
+            else { EndCell(); row ??= new(); cell = new(); }
+        }
+        cell?.Append(html, at, html.Length - at);
+        EndRow();
+        return rows;
+    }
+
+    private static string Clean(string text) =>
+        System.Text.RegularExpressions.Regex.Replace(System.Net.WebUtility.HtmlDecode(text), @"\s+", " ").Trim();
 
     private static XDocument LoadXml(Stream stream) =>
         XDocument.Load(XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null }));

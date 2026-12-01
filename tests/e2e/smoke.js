@@ -1279,7 +1279,7 @@ async function login(page, email) {
   await field('From date').locator('input').fill('2027-03-30');
   await field('To date').locator('input').fill('2027-04-02');
   await page.keyboard.press('Tab');
-  await page.waitForFunction(() => /Paris, France/.test([...document.querySelectorAll('.sf-perdiem')].map((e) => e.textContent).join('')), null, { timeout: 8000 }).catch(() => {});
+  await page.waitForFunction(() => /Paris, France[\s\S]*\$160\.00/.test([...document.querySelectorAll('.sf-perdiem')].map((e) => e.textContent).join('')), null, { timeout: 8000 }).catch(() => {});
   const foreignBox = await field('Per diem rates').textContent();
   check(foreignBox.includes('Paris, France') && foreignBox.includes('up to $160.00 a day') && foreignBox.includes('up to $380.00 a night') && foreignBox.includes('State Department'),
     'the State Department rates for the city and dates appear on the form (' + foreignBox.replace(/\s+/g, ' ') + ')');

@@ -48,6 +48,7 @@ public class SystemCheckModel : PageModel
             Run("Freshservice (help desk)", FreshserviceAsync, ct),
             Run("Email (Microsoft 365)", EmailAsync, ct),
             Run("GSA per diem rates", GsaAsync, ct),
+            Run(StateName, StateDeptAsync, ct),
             Run("Address suggestions", AddressesAsync, ct),
             Run("Student roster", StudentsAsync, ct),
             Run("Staff list", StaffAsync, ct),
@@ -110,6 +111,7 @@ public class SystemCheckModel : PageModel
                     ? "Switched on but missing: " + string.Join(", ", email.MissingSettings) : "Off (Email:Mode). People still get notifications in the app."),
             _services.GetService<IPerDiemSource>() is { } gsa ? new Light("GSA per diem rates", "ok", gsa.Source == "gsa" ? "Set up. Run the checks to try it." : "Example rates (test site).")
                 : new Light("GSA per diem rates", "off", "Not set up (Gsa:ApiKey): travel forms use the GSA fallback amounts on Admin → Rates."),
+            StateDeptSettings(),
             _services.GetRequiredService<AddressLookup>().IsConfigured ? new Light("Address suggestions", "ok", "Set up. Run the checks to try it.")
                 : new Light("Address suggestions", "off", "Off (Addresses:Provider): address boxes are plain text boxes."),
             _services.GetRequiredService<IStudentRoster>().IsConfigured ? new Light("Student roster", "ok", "Set up. Run the checks to try it.")
@@ -186,6 +188,52 @@ public class SystemCheckModel : PageModel
         return area is null
             ? new Light("GSA per diem rates", "warn", "GSA answered but had no rates for the test ZIP code (07601).")
             : new Light("GSA per diem rates", "ok", gsa.Source == "gsa" ? $"GSA answered: rates found for 07601, fiscal year {fiscalYear}." : "Example rates (test site): GSA itself is not contacted.");
+    }
+
+    private const string StateName = "State Department per diem rates (international)";
+    private const string StateFix = "The server must be allowed to reach allowances.state.gov (deploy guide, “Outside connections”). Meanwhile upload the rates on Admin → Rates.";
+
+    private Light StateDeptSettings()
+    {
+        var client = _services.GetRequiredService<StateDeptPerDiemClient>();
+        return client.AutoUpdate
+            ? new Light(StateName, "ok", "Fetched automatically each month from allowances.state.gov. Run the checks to try it.")
+            : new Light(StateName, "off", "Automatic update off (ForeignPerDiem:AutoUpdate): upload the rates on Admin → Rates each month.");
+    }
+
+    /// <summary>Queue #46: reads the State Department's page (nothing is saved) and says how old the rates in use are.</summary>
+    private async Task<Light> StateDeptAsync(CancellationToken ct)
+    {
+        var client = _services.GetRequiredService<StateDeptPerDiemClient>();
+        using var scope = _services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var loaded = await db.Settings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == ForeignPerDiemStore.UploadedSetting, ct);
+        var monthStart = ForeignPerDiemUpdater.MonthStart(DateTime.UtcNow);
+        var inUse = loaded is null
+            ? " No international rates are loaded yet."
+            : $" Rates in use were last updated {Ui.Local(loaded.UpdatedAt):MMM d, yyyy} ({loaded.Value.TrimEnd('.')}).";
+        var stale = loaded is null || Ui.Local(loaded.UpdatedAt) < monthStart;
+
+        string read;
+        try
+        {
+            var fetched = await client.FetchAsync(ct);
+            var (countries, places, _, error) = ForeignPerDiemFile.Check(fetched.Read);
+            if (error is not null)
+                return new Light(StateName, "bad", "The page answered, but its rates could not be read: " + error + inUse,
+                    "The page may have changed. Upload the rates on Admin → Rates and tell Claude.");
+            read = $"The State Department's page answered: {places:N0} places in {countries:N0} countries"
+                + (fetched.Published is DateTime p ? $", published {p:MMM d, yyyy}." : ".");
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or TaskCanceledException or InvalidDataException)
+        {
+            var why = ex is TaskCanceledException ? "no answer in time." : ex.Message;
+            return new Light(StateName, stale ? "bad" : "warn", "Could not read the State Department's page: " + why + inUse, StateFix);
+        }
+        if (stale)
+            return new Light(StateName, "warn", read + inUse + " They are from before this month.",
+                client.AutoUpdate ? "The monthly job will fetch them within 6 hours; or use “Update now” on Admin → Rates." : "Use “Update now” on Admin → Rates, or upload this month's rates there.");
+        return new Light(StateName, "ok", read + inUse);
     }
 
     private async Task<Light> AddressesAsync(CancellationToken ct)

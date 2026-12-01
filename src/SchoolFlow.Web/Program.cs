@@ -134,6 +134,11 @@ else if (builder.Environment.IsDevelopment())
     builder.Services.AddSingleton<IPerDiemSource, SimulatedPerDiemSource>();
 }
 builder.Services.AddScoped<ForeignPerDiemStore>();
+// Queue #45: the State Department's foreign rates, fetched monthly from allowances.state.gov (ForeignPerDiem:AutoUpdate,
+// on by default except on a development copy); Admin → Rates upload stays as the backup.
+builder.Services.AddSingleton(_ => new StateDeptPerDiemClient(new HttpClient { Timeout = TimeSpan.FromSeconds(60) }, config, builder.Environment.IsDevelopment()));
+builder.Services.AddScoped<ForeignPerDiemUpdater>();
+builder.Services.AddHostedService<ForeignPerDiemWorker>();
 builder.Services.AddScoped<PerDiemService>();
 
 // ---- Address suggestions (text fields with "Suggest addresses") ---------------------------------

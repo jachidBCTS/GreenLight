@@ -16,9 +16,11 @@ public class RatesModel : PageModel
     private readonly AuditService _audit;
 
     private readonly ForeignPerDiemStore _foreign;
+    private readonly IServiceProvider _services;
 
-    public RatesModel(AppDbContext db, SchoolCalendar reference, AuditService audit, ForeignPerDiemStore foreign)
+    public RatesModel(AppDbContext db, SchoolCalendar reference, AuditService audit, ForeignPerDiemStore foreign, IServiceProvider services)
     {
+        _services = services;
         _db = db;
         _reference = reference;
         _audit = audit;
@@ -32,6 +34,8 @@ public class RatesModel : PageModel
     public int ForeignCountries { get; private set; }
     public AppSetting? ForeignUpload { get; private set; }
     public DateTime? ForeignEffective { get; private set; }
+    /// <summary>Queue #45: rates fetched from the State Department's website each month (false: upload only).</summary>
+    public bool ForeignAutoUpdate { get; private set; }
 
     /// <summary>True when the loaded rates are from before this month: the State Department publishes new ones on the 1st.</summary>
     public bool ForeignOutOfDate => ForeignUpload is not null && Ui.Local(ForeignUpload.UpdatedAt) < new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1)
@@ -45,6 +49,23 @@ public class RatesModel : PageModel
         ForeignCountries = table.CountryNames.Count;
         ForeignEffective = table.Places.Select(p => p.Place.Effective).Max();
         ForeignUpload = await _db.Settings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == ForeignPerDiemStore.UploadedSetting);
+        ForeignAutoUpdate = _services.GetRequiredService<StateDeptPerDiemClient>().AutoUpdate;
+    }
+
+    /// <summary>"Update now" (queue #45): fetches the State Department's page right away. Nothing changes if it cannot be read.</summary>
+    public async Task<IActionResult> OnPostFetchAsync(CancellationToken ct)
+    {
+        var updater = _services.GetRequiredService<ForeignPerDiemUpdater>();
+        try
+        {
+            var outcome = await updater.UpdateAsync(DateTime.UtcNow, User.Email(), User.DisplayName(), ct);
+            return Flash(outcome.Changed ? outcome.Message + " New travel requests use these rates; requests already submitted keep theirs." : outcome.Message, true);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or TaskCanceledException or InvalidDataException)
+        {
+            var why = ex is TaskCanceledException ? "it did not answer in time." : ex.Message;
+            return Flash("Could not get the rates from the State Department's website: " + why + " The rates in use were not changed. You can upload them instead (steps below).", false);
+        }
     }
 
     /// <summary>Replaces the foreign per diem rates with the State Department's file (queue #41). Nothing changes if the file cannot be read.</summary>
@@ -59,12 +80,8 @@ public class RatesModel : PageModel
             stream.Position = 0;
             read = ForeignPerDiemFile.Read(stream, file.FileName);
         }
-        if (read.Error is not null) return Flash($"“{file.FileName}”: {read.Error} Nothing was changed.", false);
-        var countries = read.Rows.Select(r => r.Country.Trim().ToUpperInvariant()).Distinct().Count();
-        var places = read.Rows.Select(r => (r.Country.Trim().ToUpperInvariant(), r.Location.Trim().ToUpperInvariant())).Distinct().Count();
-        // A whole-world file has well over a hundred countries; a much smaller one is probably the wrong file.
-        if (countries < 20) return Flash($"“{file.FileName}” has rates for only {countries} countr{(countries == 1 ? "y" : "ies")}. Upload the full list for all countries. Nothing was changed.", false);
-        var effective = read.Rows.Max(r => r.EffectiveDate);
+        var (countries, places, effective, error) = ForeignPerDiemFile.Check(read);
+        if (error is not null) return Flash($"“{file.FileName}”: {error} Nothing was changed.", false);
         var name = Path.GetFileName(file.FileName);
         var summary = $"{name}: {places:N0} places in {countries:N0} countries" + (effective is DateTime e ? $", latest rates effective {e:MMM d, yyyy}" : "") + ".";
         await _foreign.ReplaceAsync(read.Rows, summary, User.Email(), ct);

@@ -26,7 +26,7 @@ Replace `schoolflow.yourschool.org`, `YOUR-SQL-SERVER` and `YOURDOMAIN` with you
 | An empty SQL Server database | Created by your DBA (section 3) |
 | A Microsoft Entra app registration | Section 5 |
 | A Freshservice API key | From a dedicated Freshservice agent account |
-| Outbound internet from the server (port 443) | To `login.microsoftonline.com`, `graph.microsoft.com`, `yourschool.freshservice.com` and `api.gsa.gov` (travel per diem rates) and `photon.komoot.io` (address suggestions) |
+| Outbound internet from the server (port 443) | To `login.microsoftonline.com`, `graph.microsoft.com`, `yourschool.freshservice.com` and `api.gsa.gov` (travel per diem rates), `allowances.state.gov` (international per diem rates, fetched monthly) and `photon.komoot.io` (address suggestions) |
 | Inbound 443 from the internet | For staff off-site and for the Freshservice webhook |
 
 ## 2. Getting the package
@@ -153,6 +153,10 @@ On the server, copy `appsettings.Production.example.json` (in the package) to
   `off`. `Addresses:BaseUrl` points at another Photon server if you ever run your own.
 - `Gsa:ApiKey` — the api.data.gov key for GSA's per diem rates (travel form). Without it the travel
   form uses the "GSA fallback" amounts on Admin → Rates and flags each request.
+- `ForeignPerDiem:AutoUpdate` — the international (State Department) per diem rates are fetched from
+  `https://allowances.state.gov/web920/per_diem_action.asp` on or after the 1st of each month (checked every 6 hours;
+  no key). On by default; set `false` to upload them by hand on Admin → Rates instead. The server must be
+  allowed to reach `allowances.state.gov` (port 443): System check → *State Department per diem rates* tests it.
 - `Email` — leave `Mode` as `Off` until sign-in works; see the README to turn it on.
 
 This file contains secrets. Restrict it to administrators and the app pool account:

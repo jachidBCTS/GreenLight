@@ -180,11 +180,27 @@ The full design notes moved out of CLAUDE.md (Nov 22, 2026) to keep every sessio
   lodging = highest season over the nights, `country`, `source: "state"`, `rates_effective`); a city not listed → the
   country's "[Other]" row; unknown place / nothing uploaded → `source: "not_found"`, an error when the field is required.
   Travel template: `dest_where` radio (In the US / Outside the US, not required so old drafts work), `dest_place`.
-  Development seeds 8 made-up places (`SeedData.EnsureExampleForeignRates`). **Not verified:** the State Dept's real file
-  layout and download link (this workspace's network blocks state.gov; a personal environment
-  "legendary-octo-umbrella" allowing aoprals.state.gov, allowances.state.gov and catalog.data.gov was created Dec 1 for a
-  later session to check the official feed and a real file). No automatic monthly download yet — upload only (owner OK'd
-  the fallback). Alaska/Hawaii/territories (DTMO rates) are not covered: they still go by ZIP through GSA.
+  Development seeds 8 made-up places (`SeedData.EnsureExampleForeignRates`). Alaska/Hawaii/territories (DTMO rates) are
+  not covered: they still go by ZIP through GSA. Automatic monthly fetch: see the next item.
+- **International per diem, automatic (queues #45/#46, Dec 1, 2026 batch 3):** checked from this session (it could reach
+  allowances.state.gov): `per_diem_action.asp` is an HTML page; with no country it says "No data found"; a POST of
+  `MenuHide=1&CountryCode=0000` ("*All Locations*" in the Country list on `per_diem.asp`; a GET with the same values does
+  not work) returns every row (~450 KB, 1,083 rows = 1,034 places in 228 countries on Dec 1, 2026), headings Country Name,
+  Post Name, Season Begin, Season End, Maximum Lodging Rate, M & IE Rate, Maximum Per Diem Rate, Footnote, Effective Date,
+  and "Publication Date: 12/01/2026". `ForeignPerDiemFile.ParseHtml` reads table rows (3+ cells; menus come first, so the
+  heading search now looks at the first 100 rows); uploads accept .html/.htm (the page saved with Ctrl+S).
+  `Services/StateDeptPerDiem.cs`: `StateDeptPerDiemClient` (singleton, 60 s, 20 MB cap; `ForeignPerDiem:Url`,
+  `ForeignPerDiem:AutoUpdate` — default on, off in Development), `ForeignPerDiemUpdater` (fewer than 20 countries or no
+  table = error, nothing changed; stores the publication date in setting `foreignPerDiem.published`; if the page still
+  shows last month's publication and that one is already loaded, nothing changes — "not published yet"; audited
+  `rate.foreign_fetched`), `ForeignPerDiemWorker` (every 6 h, first after 5 min; job light "International per diem rates";
+  fetches only when the rates in use were loaded before this month, or are last month's publication). A manual upload
+  this month counts as up to date. Admin → Rates: **Update now** button; steps reworded as the backup. System check:
+  light "State Department per diem rates (international)" reads the page (nothing saved) and shows when the rates in use
+  were last updated: amber if before this month, red if the page cannot be read and the rates are old. Verified live
+  from this session (Update now loaded 1,034 places; the check was green). Test fixture: a trimmed copy of the real page
+  (`tests/SchoolFlow.Tests/Fixtures/state-perdiem-sample.html`). Not verified: reaching it from the school's server
+  (needs `allowances.state.gov` allowed outbound; deploy guide, step 1 and 6).
 - **Request title (queue #44, Dec 1, 2026):** optional, every form, no automatic title (owner's choices). `WorkflowRun.Title`
   (120), sent by the form page as `_title` next to the answers (never a field key; drafts keep it in their values; "start
   from a previous request" does not copy it), set on submit and resubmit (`CleanTitle`). `WorkflowRun.Label` =
