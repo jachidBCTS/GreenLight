@@ -135,7 +135,8 @@ strings in the server's settings file, never in the repo.
 Owner's answers (Dec 1, 2026):
 - **District picked on the form**, but ordering for both districts is the exception: most people
   only get their own district (from their staff record); a short admin-kept list of people may pick
-  either (proposed: a per-person setting like Student access).
+  either: a **per-person admin setting** like Student access (owner confirmed Dec 1), audited.
+  Every staff record has a district (owner); a missing one is refused with a plain message.
 - Both databases have the **same view names and columns**.
 - **Purchasing and the Business Administrator are shared**; **Accounts Payable differs per district**
   (AP step = team chosen by district — the Field Trip template already routes a team by district).
