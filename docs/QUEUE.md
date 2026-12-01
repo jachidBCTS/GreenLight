@@ -18,6 +18,11 @@ Ask clarifying questions for unclear items in ONE message before starting.
 - #43 Conference-hotel checkbox placement (Dec 1, Work Related Travel form): move "My hotel is the
   conference hotel (or a similar hotel at no more than its rate)" from below the expenses table to just
   below the Additional Lodging line (inside the table, right after it), since it affects lodging.
+- #44 Request title/subject (Dec 1): let the submitter give a request its own short title (e.g. "NYC
+  conference – March") so several requests of the same form (e.g. Work Related Travel) can be told
+  apart. Show it in the redesigned emails (subject line + header, with the form name kept) and likely
+  in request lists/page. Clarify at batch start: optional or required, per form or every form, and
+  whether a builder can fill it from a field (e.g. destination + dates).
 
 ## Done
 
