@@ -7,7 +7,12 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- #45 Automatic international per diem (Dec 1): owner found the official page with today's data:
+  https://allowances.state.gov/web920/per_diem_action.asp . Have the server fetch it each month (on/after the 1st)
+  and replace the foreign rates, keeping the Admin → Rates upload as the backup. It is likely an HTML results page,
+  not a file: first look at it from a session that can reach allowances.state.gov (environment "legendary-octo-umbrella";
+  this one cannot), see whether it needs form parameters, and read its table. Also let the upload accept the page saved
+  as .html. The live server must be allowed to reach allowances.state.gov (note in DEPLOY-IIS / System check).
 
 ## Done
 
