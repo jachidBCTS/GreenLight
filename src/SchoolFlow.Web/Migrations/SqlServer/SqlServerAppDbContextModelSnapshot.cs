@@ -600,6 +600,9 @@ namespace SchoolFlow.Web.Migrations.SqlServer
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("Email")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<int>("EmailAttempts")
                         .HasColumnType("int");
 

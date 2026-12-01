@@ -22,6 +22,8 @@ public class EditModel : PageModel
     public int Id { get; private set; }
     public bool IsLive => _freshservice.IsLive;
     public string CatalogJson { get; private set; } = "[]";
+    /// <summary>Site defaults a step uses when its reminder/escalation boxes are blank (queue #36), shown as hints.</summary>
+    public SchoolFlow.Web.Services.SiteSettings.Values? Site { get; private set; }
 
     public async Task<IActionResult> OnGetAsync(int id)
     {
@@ -29,6 +31,7 @@ public class EditModel : PageModel
         if (workflow is null || !SchoolFlow.Web.Services.AccessService.CanManage(User, workflow)) return NotFound();
         Id = id;
         CatalogJson = Json.Serialize(Functions.Catalog).Replace("<", "\\u003c");
+        Site = await SchoolFlow.Web.Services.SiteSettings.LoadAsync(_db);
         return Page();
     }
 }

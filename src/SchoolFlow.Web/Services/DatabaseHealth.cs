@@ -216,14 +216,13 @@ public sealed class DatabaseOutageAlert
             _lastSentUtc = DateTime.UtcNow;
             _sentForThisOutage = true;
         }
-        Send("Greenlight: database connection failed",
-            "<p><strong>Greenlight cannot reach its database.</strong> Everyone who opens the site sees a red " +
-            "&quot;Database connection failed&quot; banner instead of their pages. It checks again every few seconds " +
-            "and goes back to normal on its own once the database answers.</p>" +
-            $"<p>Started: {WebUtility.HtmlEncode(Ui.Local(DateTime.UtcNow).ToString("ddd MMM d, h:mm tt"))}<br>" +
-            $"Error: {WebUtility.HtmlEncode(error)}</p>" +
-            "<p>Check that SQL Server is running and that the site's app pool account can still sign in to it. " +
-            "The Windows Application event log on the web server has the full error.</p>");
+        var link = _email.BaseUrl.Length > 0 ? _email.BaseUrl + "/Admin/SystemCheck" : null;
+        Send("Greenlight alert: database connection failed", EmailLayout.Alert("Site alert", EmailTones.Red,
+            "Greenlight cannot reach its database",
+            "Everyone who opens the site sees a red “Database connection failed” banner instead of their pages. It checks again every few seconds and goes back to normal on its own once the database answers.",
+            new List<EmailRow> { new("Started", Ui.Local(DateTime.UtcNow).ToString("ddd, MMM d 'at' h:mm tt")), new("Error", error.Length > 600 ? error[..600] + "…" : error) },
+            new EmailNote("What to check", "Is SQL Server running, and can the site's app pool account still sign in to it? The Windows Application event log on the web server has the full error.", EmailTones.Red),
+            link, "Open System check", SiteSettings.LastDistrictName));
     }
 
     public void OutageEnded(DateTime? sinceUtc)
@@ -234,12 +233,13 @@ public sealed class DatabaseOutageAlert
             _sentForThisOutage = false;
         }
         var since = sinceUtc is DateTime s ? " (down since " + Ui.Local(s).ToString("h:mm tt") + ")" : "";
-        Send("Greenlight: database connection is back", $"<p>Greenlight can reach its database again{WebUtility.HtmlEncode(since)}. Pages are back to normal.</p>");
+        Send("Greenlight: database connection is back", EmailLayout.Alert("All clear", EmailTones.Green,
+            "Greenlight can reach its database again", $"Greenlight can reach its database again{since}. Pages are back to normal.",
+            Array.Empty<EmailRow>(), null, _email.BaseUrl.Length > 0 ? _email.BaseUrl + "/" : null, "Open Greenlight", SiteSettings.LastDistrictName));
     }
 
-    private void Send(string subject, string html)
+    private void Send(string subject, string body)
     {
-        var body = "<div style=\"font-family:Segoe UI,Arial,sans-serif;font-size:15px;line-height:1.5;color:#1b1f33;max-width:560px\">" + html + "</div>";
         _ = Task.Run(async () =>
         {
             foreach (var to in _to)

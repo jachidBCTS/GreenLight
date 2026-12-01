@@ -197,7 +197,9 @@ public sealed class NotificationService
     /// </summary>
     /// <param name="urgent">Sent right away even to people who chose a daily summary (sent back for changes,
     /// escalated, overdue — owner, Nov 23, 2026).</param>
-    public async Task NotifyAsync(IEnumerable<string> emails, string title, string body, string link, CancellationToken ct, bool urgent = false)
+    /// <param name="card">How the email looks (queue #35); null for a plain email built from the title and text.</param>
+    public async Task NotifyAsync(IEnumerable<string> emails, string title, string body, string link, CancellationToken ct, bool urgent = false,
+        EmailCard? card = null)
     {
         var recipients = emails.Select(e => e.Trim().ToLowerInvariant()).Where(e => e.Contains('@') && e.Length <= 320).Distinct().ToList();
         if (recipients.Count == 0) return;
@@ -218,6 +220,7 @@ public sealed class NotificationService
                 Title = title.Length > 300 ? title[..300] : title,
                 Body = body.Length > 4000 ? body[..4000] : body,
                 Link = outside ? "" : link,
+                Email = card is null ? null : (outside ? card with { External = true } : card).ToJson(),
                 CreatedAt = DateTime.UtcNow,
                 EmailStatus = hold ? EmailStatus.Held : sendEmail ? EmailStatus.Pending : EmailStatus.None,
             });
@@ -239,35 +242,15 @@ public sealed class NotificationService
         return admins.Distinct().ToList();
     }
 
-    public static string BuildHtml(string title, string body, string? absoluteLink)
+    /// <summary>The email for one notification: its card in the Greenlight look, or a plain one from the title and text.</summary>
+    public static string BuildHtml(Notification n, string baseUrl, string district)
     {
-        static string E(string s) => WebUtility.HtmlEncode(s);
-        var paragraphs = string.Join("", body.Replace("\r\n", "\n").Split("\n\n", StringSplitOptions.RemoveEmptyEntries)
-            .Select(p => $"<p style=\"margin:0 0 12px\">{E(p.Trim()).Replace("\n", "<br>")}</p>"));
-        var button = string.IsNullOrEmpty(absoluteLink) ? "" :
-            $"<p style=\"margin:20px 0 0\"><a href=\"{E(absoluteLink)}\" style=\"background:#15803d;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600;display:inline-block\">Open in Greenlight</a></p>";
-        return "<div style=\"font-family:Segoe UI,Arial,sans-serif;font-size:15px;line-height:1.5;color:#1b1f33;max-width:560px\">" +
-               $"<h2 style=\"font-size:18px;margin:0 0 12px\">{E(title)}</h2>{paragraphs}{button}" +
-               "<p style=\"margin:24px 0 0;color:#6c728c;font-size:12.5px\">Sent by Greenlight. You can turn off these emails, or get one summary a day, on the Notifications page.</p></div>";
-    }
-
-    /// <summary>One email listing several notifications (the daily summary).</summary>
-    public static string BuildDigestHtml(IReadOnlyList<Notification> items, string baseUrl)
-    {
-        static string E(string s) => WebUtility.HtmlEncode(s);
-        var rows = string.Join("", items.Select(n =>
-        {
-            var link = n.Link.StartsWith('/') && baseUrl.Length > 0 ? baseUrl + n.Link : null;
-            var title = link is null ? E(n.Title) : $"<a href=\"{E(link)}\" style=\"color:#15803d;font-weight:600\">{E(n.Title)}</a>";
-            var body = n.Body.Length > 400 ? n.Body[..400] + "…" : n.Body;
-            return "<li style=\"margin:0 0 14px\">" + title +
-                   $"<div style=\"color:#6c728c;font-size:12.5px\">{E(Ui.Local(n.CreatedAt).ToString("ddd MMM d, h:mm tt"))}</div>" +
-                   $"<div>{E(body).Replace("\n", "<br>")}</div></li>";
-        }));
-        return "<div style=\"font-family:Segoe UI,Arial,sans-serif;font-size:15px;line-height:1.5;color:#1b1f33;max-width:560px\">" +
-               $"<h2 style=\"font-size:18px;margin:0 0 12px\">Your Greenlight summary: {items.Count} notification{(items.Count == 1 ? "" : "s")}</h2>" +
-               $"<ul style=\"padding-left:18px;margin:0\">{rows}</ul>" +
-               "<p style=\"margin:24px 0 0;color:#6c728c;font-size:12.5px\">Sent by Greenlight once a day at the time you chose. Urgent items (sent back for changes, escalated, overdue) still come right away. Change this on the Notifications page.</p></div>";
+        var link = n.Link.StartsWith('/') && baseUrl.Length > 0 ? baseUrl + n.Link : null;
+        var card = EmailCard.FromJson(n.Email);
+        var external = card?.External ?? false;
+        return card is null
+            ? EmailLayout.Generic(n.Title, n.Body, link, n.Link.Length > 0 ? baseUrl : "", district, forStaff: n.Link.Length > 0)
+            : EmailLayout.Render(card, external ? null : link, external ? "" : baseUrl, district, forStaff: !external);
     }
 }
 
@@ -331,13 +314,14 @@ public sealed class EmailOutboxWorker : BackgroundService
         var due = await db.Notifications
             .Where(n => n.EmailStatus == EmailStatus.Pending && (n.EmailNextAttemptAt == null || n.EmailNextAttemptAt <= nowUtc))
             .OrderBy(n => n.Id).Take(20).ToListAsync(ct);
+        if (due.Count == 0) return 0;
+        var district = await SiteSettings.DistrictNameAsync(db, ct);
         var sent = 0;
         foreach (var n in due)
         {
             try
             {
-                var link = n.Link.StartsWith('/') && baseUrl.Length > 0 ? baseUrl + n.Link : null;
-                await sender.SendAsync(n.UserEmail, n.Title, NotificationService.BuildHtml(n.Title, n.Body, link), ct);
+                await sender.SendAsync(n.UserEmail, n.Title, NotificationService.BuildHtml(n, baseUrl, district), ct);
                 n.EmailStatus = EmailStatus.Sent;
                 n.EmailError = null;
                 sent++;
@@ -370,6 +354,7 @@ public sealed class EmailOutboxWorker : BackgroundService
         var minute = local.Hour * 60 + local.Minute;
         var due = await db.Users.Where(u => u.DigestMinute != null && u.DigestMinute <= minute && (u.DigestSentOn == null || u.DigestSentOn < today))
             .Take(50).ToListAsync(ct);
+        string? district = null;
         var sent = 0;
         foreach (var user in due)
         {
@@ -386,8 +371,10 @@ public sealed class EmailOutboxWorker : BackgroundService
             }
             try
             {
-                var subject = held.Count == 1 ? held[0].Title : $"Greenlight: {held.Count} notifications";
-                await sender.SendAsync(user.Email, subject, NotificationService.BuildDigestHtml(held, baseUrl), ct);
+                var subject = held.Count == 1 ? held[0].Title : $"Greenlight summary: {held.Count} updates for {local:dddd, MMM d}";
+                await sender.SendAsync(user.Email, subject, held.Count == 1
+                    ? NotificationService.BuildHtml(held[0], baseUrl, district ??= await SiteSettings.DistrictNameAsync(db, ct))
+                    : EmailLayout.Digest(held, baseUrl, district ??= await SiteSettings.DistrictNameAsync(db, ct), local), ct);
                 foreach (var n in held) { n.EmailStatus = EmailStatus.Sent; n.EmailError = null; }
                 if (held.Count < MaxItems) user.DigestSentOn = today;   // a very full day goes out in more than one email
                 sent++;

@@ -54,6 +54,8 @@ public static class DatabaseSetup
         SchoolFlow.Web.Services.DefinitionStore.MoveLegacy(db, log);
         SchoolFlow.Web.Services.SeedData.EnsureStarterWorkflows(db, sampleDepartments: sp.GetRequiredService<IWebHostEnvironment>().IsDevelopment());
         SchoolFlow.Web.Services.Categories.EnsureFromWorkflows(db);
+        // Remember the district name for alert emails sent while the database is down.
+        SchoolFlow.Web.Services.SiteSettings.LoadAsync(db).GetAwaiter().GetResult();
     }
 
     /// <summary>

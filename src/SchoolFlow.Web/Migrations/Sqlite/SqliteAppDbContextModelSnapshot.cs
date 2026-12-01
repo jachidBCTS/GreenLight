@@ -573,6 +573,9 @@ namespace SchoolFlow.Web.Migrations.Sqlite
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Email")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("EmailAttempts")
                         .HasColumnType("INTEGER");
 

@@ -7,6 +7,9 @@
   if (!root) return;
 
   const workflowId = Number(root.dataset.workflowId);
+  // Site defaults for blank reminder/escalation boxes (Admin → Settings, queue #36).
+  const siteRemind = /^\d+$/.test(root.dataset.remindDays || '') ? root.dataset.remindDays : '2';
+  const siteEscalate = /^\d+$/.test(root.dataset.escalateDays || '') ? root.dataset.escalateDays : '0';
   const catalog = JSON.parse(document.getElementById('function-catalog').textContent);
 
   const FIELD_TYPES = [
@@ -1484,9 +1487,9 @@
     const followUp = () => [
       h('h4', { class: 'b-section' }, 'If nobody decides'),
       h('div', { class: 'b-pair' },
-        row('Remind every (school days)', textInput(c.remindDays, set('remindDays'), { inputmode: 'numeric', placeholder: '2' }), '0 for no reminders. Up to 5 are sent.'),
-        row('Escalate after (school days)', textInput(c.escalateDays, set('escalateDays'), { inputmode: 'numeric', placeholder: 'never' }))),
-      row('Escalate to', tpl('escalateTo', 1, 'e.g. principal@school.org'), 'After that long with no decision, these people can also decide the step. Leave both blank for no escalation.'),
+        row('Remind every (school days)', textInput(c.remindDays, set('remindDays'), { inputmode: 'numeric', placeholder: siteRemind }), `0 for no reminders. Up to 5 are sent. Blank = the site default (${siteRemind === '0' ? 'no reminders' : siteRemind + ' school days'}, set on Admin → Settings).`),
+        row('Escalate after (school days)', textInput(c.escalateDays, set('escalateDays'), { inputmode: 'numeric', placeholder: siteEscalate === '0' ? 'never' : siteEscalate }))),
+      row('Escalate to', tpl('escalateTo', 1, 'e.g. principal@school.org'), 'After that long with no decision, these people can also decide the step. Leave blank for no escalation. Days left blank use the site default.'),
       h('h4', { class: 'b-section' }, 'Due date'),
       row('Due by (formula giving a date)', fx('dueDate', "e.g. DATEADD(to_date, 21) — 3 weeks after the return date"),
         'Optional. Worked out when the step is reached. The person gets a heads-up 3 days before, and an overdue notice on the day if it is still not done.'),

@@ -91,6 +91,12 @@ public sealed class WorkflowEngine
     private readonly IReadOnlySet<DateTime>? _closedDays;
     public const int DefaultRemindDays = 2;
 
+    /// <summary>Reminder days for a step whose "Remind every" box is blank (site default on Admin → Settings, queue #36).</summary>
+    public int RemindDaysWhenBlank { get; init; } = DefaultRemindDays;
+
+    /// <summary>Escalation days for a step that names someone to escalate to but leaves the days blank (0 = never).</summary>
+    public int EscalateDaysWhenBlank { get; init; }
+
     public WorkflowEngine(IFreshserviceClient freshservice, Func<DateTime>? now = null, IApprovalDirectory? directory = null,
         IAttachmentStore? files = null, IReadOnlySet<DateTime>? closedDays = null)
     {
@@ -763,8 +769,8 @@ public sealed class WorkflowEngine
     {
         static int Days(string text, int whenBlank) =>
             string.IsNullOrWhiteSpace(text) ? whenBlank : int.TryParse(text.Trim(), out var n) ? Math.Clamp(n, 0, 60) : whenBlank;
-        approval.RemindDays = Days(node.Get("remindDays"), DefaultRemindDays);
-        approval.EscalateDays = Days(node.Get("escalateDays"), 0);
+        approval.RemindDays = Days(node.Get("remindDays"), RemindDaysWhenBlank);
+        approval.EscalateDays = Days(node.Get("escalateDays"), EscalateDaysWhenBlank);
         // People already asked are left out: escalating to someone who is ignoring it helps nobody.
         approval.EscalateTo = ResolveActingPeople(Template.RenderAddresses(node.Get("escalateTo"), NewScope(state)), Name(node)).Except(approval.Assignees).ToList();
         if (approval.EscalateTo.Count == 0) approval.EscalateDays = 0;

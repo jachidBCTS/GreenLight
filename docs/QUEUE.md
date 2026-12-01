@@ -7,24 +7,14 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- #35 Email redesign (Nov 30): restyle every email to match the approved mock-up
-  `docs/mockups/emails.html` — dark green header band with the Greenlight mark and the district
-  name, coloured status tag per email type, plain-language headline, details card (request, from,
-  sent, step), comments/instructions in a highlighted box, action-named button ("Review and decide",
-  "Edit and resubmit", "View request") with the address printed under it, footer saying why you got
-  it + "never asks for your password" + email settings link. Table-based HTML with inline styles
-  (Outlook/Gmail). Covers all 23 kinds incl. daily summary, DB alerts and the Settings test email.
-  **District name**: new admin setting (Settings page), shown in the email header/footer, so the app
-  can be shipped to other districts; blank = no name shown. Form answers in the email: **not now** (owner).
-- #36 Default email frequency (Nov 30): admin setting (Settings page) for the starting email choice
-  of people who have not picked one yet — "right away" or "once a day at <time>" (the per-person
-  choice on the Notifications page, NOTES "Daily summary email"). People can still change their own.
-  To confirm at batch start: apply only to people who never chose (not override existing choices);
-  and whether the owner also wants a default "remind every N school days" for new workflow steps
-  (today set per step in the builder, `RemindDays`).
+(none)
 
 ## Done
 
+- #35 Email redesign (Dec 1): every email in the new look (`Services/EmailLayout.cs`), district name on
+  Admin → Settings → "Emails and reminders". See NOTES "Dec 1, 2026 batch".
+- #36 Defaults (Dec 1): starting email choice for first-time sign-ins, and site-wide "Remind every" /
+  "Escalate after" days for steps whose boxes are blank (same Settings section).
 - #32 Freshservice allowance (Nov 30): site-wide cap of 60 Freshservice searches a minute, results
   remembered, allowance shown on System check (Growth plan).
 - #33 Lists (Nov 30): My Requests opens on the last 30 days (in-progress always shown) with a

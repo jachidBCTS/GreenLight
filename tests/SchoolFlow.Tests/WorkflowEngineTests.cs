@@ -296,6 +296,25 @@ public class WorkflowEngineTests
     }
 
     [Fact]
+    public async Task Approval_BlankFollowUpBoxes_UseTheSiteDefaults()
+    {
+        var flow = PurchaseFlow();
+        var approve = flow.Nodes.Single(n => n.Id == "approve");
+        approve.Config["escalateTo"] = "super@school.org";
+        var state = State(900);
+        await new WorkflowEngine(new SimulatedFreshserviceClient()) { RemindDaysWhenBlank = 4, EscalateDaysWhenBlank = 7 }.StartAsync(flow, state);
+        Assert.Equal(4, state.PendingApproval!.RemindDays);
+        Assert.Equal(7, state.PendingApproval.EscalateDays);
+
+        approve.Config["remindDays"] = "1";                                        // a step's own number wins
+        approve.Config["escalateDays"] = "0";
+        state = State(900);
+        await new WorkflowEngine(new SimulatedFreshserviceClient()) { RemindDaysWhenBlank = 4, EscalateDaysWhenBlank = 7 }.StartAsync(flow, state);
+        Assert.Equal(1, state.PendingApproval!.RemindDays);
+        Assert.Equal(0, state.PendingApproval.EscalateDays);
+    }
+
+    [Fact]
     public async Task DueDate_IsWorkedOutWhenTheStepIsReached_AndABadOneIsOnlyAWarning()
     {
         var flow = PurchaseFlow();

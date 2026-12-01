@@ -507,6 +507,8 @@ public class Notification
     public int EmailAttempts { get; set; }
     public string? EmailError { get; set; }
     public DateTime? EmailNextAttemptAt { get; set; }
+    /// <summary>How the email looks (queue #35): an <see cref="Services.EmailCard"/> as JSON; null for a plain one.</summary>
+    public string? Email { get; set; }
 }
 
 public static class Roles

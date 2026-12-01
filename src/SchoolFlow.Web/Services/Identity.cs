@@ -122,7 +122,8 @@ public sealed class RoleClaimsTransformation : IClaimsTransformation
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Email == email);
         if (user is null)
         {
-            user = new AppUser { Email = email, Name = name, Role = Roles.Staff };
+            // First sign-in: start with the site's default email choice (Admin → Settings, queue #36).
+            user = new AppUser { Email = email, Name = name, Role = Roles.Staff, DigestMinute = await SiteSettings.DefaultDigestMinuteAsync(_db) };
             _db.Users.Add(user);
         }
         user.LastSeenAt = DateTime.UtcNow;
