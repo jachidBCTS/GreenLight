@@ -201,6 +201,11 @@ The full design notes moved out of CLAUDE.md (Nov 22, 2026) to keep every sessio
   from this session (Update now loaded 1,034 places; the check was green). Test fixture: a trimmed copy of the real page
   (`tests/SchoolFlow.Tests/Fixtures/state-perdiem-sample.html`). Not verified: reaching it from the school's server
   (needs `allowances.state.gov` allowed outbound; deploy guide, step 1 and 6).
+  **Fix (Dec 1, 2026, after PR #6):** on the live site (SQL Server, retry on failure) "Update now", the monthly job and the
+  #41 upload all failed: a hand-started transaction is refused by SQL Server's retrying execution strategy.
+  `ForeignPerDiemStore.ReplaceAsync` now runs inside `Database.CreateExecutionStrategy()`; test
+  `ReplacingTheRates_WorksOnARetryingDatabaseConnection` reproduces it on SQLite. Rule: any future transaction must
+  do the same.
 - **Request title (queue #44, Dec 1, 2026):** optional, every form, no automatic title (owner's choices). `WorkflowRun.Title`
   (120), sent by the form page as `_title` next to the answers (never a field key; drafts keep it in their values; "start
   from a previous request" does not copy it), set on submit and resubmit (`CleanTitle`). `WorkflowRun.Label` =
