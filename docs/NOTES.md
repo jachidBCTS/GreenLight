@@ -602,3 +602,29 @@ Known gaps (not requested yet, worth raising):
      "no access" page.
   Found sound: the webhook, access checks on every page/API, files, XSS/CSP, CSRF, emails, formulas, CSV
   export, redirects, no secrets committed.
+
+## Dec 1, 2026 batch (queue #35–#36)
+
+- **#35 Email look** (owner approved the mock-up `docs/mockups/emails.html`): every email is drawn by
+  `Services/EmailLayout.cs` — dark green band with the ✓ mark and the district name, coloured tag, headline,
+  details card, highlighted notes, a button named for the action with the address printed under it, footer
+  (why you got it, "never asks for your password", email settings link). Tables + inline styles only (no
+  pictures, no SVG) for Outlook/Gmail; all text HTML-encoded, `**x**` in an intro becomes bold.
+  What an email says is an `EmailCard` stored as JSON in the new `Notification.Email` column (migration
+  `EmailCard`, both engines), passed as `card:` to `NotifyAsync`; `RunService.Card(...)` adds Request / From
+  (+department) / Sent rows. Null card = plain look (builders' "Notify" steps, emails queued before this).
+  Outside addresses get `External` = no button, no settings link. Test requests: tag "Test · …" plus a
+  "Would have gone to" row. Daily summary: `EmailLayout.Digest` (tag per item); one held item is sent as its
+  own email. DB down/back alerts and the Settings test email use the same look (`EmailLayout.Alert`); the
+  alert uses `SiteSettings.LastDistrictName` (read at start-up) because the database may be down.
+  Not checked in real Outlook/Gmail yet (rendered in Chromium only) — owner to send a test from Settings.
+  Owner: form answers in emails **not now** (sensitive fields).
+- **#36 + district name** — `Services/SiteSettings.cs`, rows in `AppSetting` (no migration):
+  `site.districtName` (blank = none), `email.defaultDigestMinute` (blank = right away), `followUp.remindDays`
+  (default 2), `followUp.escalateDays` (default 0 = never). Admin → Settings → "Emails and reminders" (audited
+  `settings.changed`). Owner's answers: the email default applies **only to people signing in for the first
+  time** (`Identity.TouchUserAsync`, and the Student Access page when it creates a person); people with no
+  account row yet get emails right away until they first sign in. Reminder defaults: the engine's
+  `RemindDaysWhenBlank`/`EscalateDaysWhenBlank`, used when a step's own box is blank (escalation still needs
+  an "Escalate to"); approvals already waiting keep their days. Builder shows the site default as the
+  placeholder (`data-remind-days`/`data-escalate-days` on `#builder`).

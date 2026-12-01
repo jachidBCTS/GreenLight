@@ -4,7 +4,7 @@
     ViewData["Title"] = "Builder";
     ViewData["Wide"] = true;
 }
-<div id="builder" data-workflow-id="@Model.Id" data-live="@(Model.IsLive ? "true" : "false")">
+<div id="builder" data-workflow-id="@Model.Id" data-live="@(Model.IsLive ? "true" : "false")" data-remind-days="@Model.Site?.RemindDays" data-escalate-days="@Model.Site?.EscalateDays">
     <div class="builder-loading">Loading builder…</div>
 </div>
 <script type="application/json" id="function-catalog">@Html.Raw(Model.CatalogJson)</script>

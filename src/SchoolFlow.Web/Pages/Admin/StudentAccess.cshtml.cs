@@ -78,7 +78,7 @@ public class StudentAccessModel : PageModel
         if (user is null)
         {
             // Someone who has not signed in yet: the flag is waiting for them when they do.
-            user = new AppUser { Email = email, Name = "", Role = Roles.Staff };
+            user = new AppUser { Email = email, Name = "", Role = Roles.Staff, DigestMinute = await SiteSettings.DefaultDigestMinuteAsync(_db) };
             _db.Users.Add(user);
         }
         if (user.StudentAccess) return Flash($"{email} already has access to student information. Change how far it reaches in the list below.", true);

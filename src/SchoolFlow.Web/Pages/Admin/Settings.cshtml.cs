@@ -47,6 +47,8 @@ public class SettingsModel : PageModel
     public EmailSettings Email => _email;
     public List<Notification> FailedEmails { get; private set; } = new();
     public int PendingEmails { get; private set; }
+    /// <summary>District name, default email choice and reminder defaults (queue #35/#36).</summary>
+    public SiteSettings.Values Site { get; private set; } = new("", null, 2, 0);
     public string? EmailTestResult { get; private set; }
     public bool EmailTestOk { get; private set; }
     public string? TestResult { get; private set; }
@@ -92,6 +94,28 @@ public class SettingsModel : PageModel
         FailedEmails = await _db.Notifications.AsNoTracking().Where(n => n.EmailStatus == EmailStatus.Failed)
             .OrderByDescending(n => n.Id).Take(8).ToListAsync();
         PendingEmails = await _db.Notifications.CountAsync(n => n.EmailStatus == EmailStatus.Pending);
+        Site = await SiteSettings.LoadAsync(_db);
+    }
+
+    /// <summary>Saves the district name, the email choice new people start with, and the reminder defaults.</summary>
+    public async Task<IActionResult> OnPostSiteAsync(string? districtName, string? defaultDigest, int? remindDays, int? escalateDays, CancellationToken ct)
+    {
+        var before = await SiteSettings.LoadAsync(_db, ct);
+        var after = new SiteSettings.Values((districtName ?? "").Trim(), SiteSettings.ParseDigest(defaultDigest),
+            Math.Clamp(remindDays ?? before.RemindDays, 0, 60), Math.Clamp(escalateDays ?? before.EscalateDays, 0, 60));
+        await SiteSettings.SaveAsync(_db, after, User.DisplayName(), ct);
+        after = await SiteSettings.LoadAsync(_db, ct);
+        if (after != before)
+        {
+            _audit.Record(User, "settings.changed", "Emails and reminders",
+                $"District name “{after.DistrictName}”, new people get emails {Describe(after.DefaultDigestMinute)}, " +
+                $"remind every {after.RemindDays} school day(s), escalate after {(after.EscalateDays == 0 ? "never" : after.EscalateDays + " school day(s)")}.");
+            await _db.SaveChangesAsync(ct);
+        }
+        TempData["Flash"] = "Saved. New emails use these settings.";
+        return RedirectToPage(null, null, "site");
+
+        static string Describe(int? minute) => minute is int m ? $"once a day at {DateTime.Today.AddMinutes(m):h:mm tt}" : "right away";
     }
 
     public async Task OnPostTestEmailAsync(CancellationToken ct)
@@ -105,8 +129,16 @@ public class SettingsModel : PageModel
         {
             try
             {
+                var card = new EmailCard
+                {
+                    Tag = "Test email", Tone = EmailTones.Green, Headline = "Greenlight can send email",
+                    Intro = "If you are reading this, Greenlight can send email through Microsoft 365. This is how every Greenlight email looks.",
+                    Rows = new() { new("Sent by", User.DisplayName()), new("Sent", Ui.Local(DateTime.UtcNow).ToString("ddd, MMM d 'at' h:mm tt")) },
+                    Button = "Open Greenlight", Preview = "Greenlight can send email through Microsoft 365.",
+                    Why = "You got this because you clicked “Send me a test email” on Admin → Settings.",
+                };
                 await _sender.SendAsync(to, "Greenlight test email",
-                    NotificationService.BuildHtml("Greenlight test email", "If you are reading this, Greenlight can send email through Microsoft 365.", _email.BaseUrl + "/"), ct);
+                    EmailLayout.Render(card, _email.BaseUrl + "/", _email.BaseUrl, await SiteSettings.DistrictNameAsync(_db, ct)), ct);
                 EmailTestResult = $"Sent a test email to {to}. Check the inbox (and junk folder).";
                 EmailTestOk = true;
             }

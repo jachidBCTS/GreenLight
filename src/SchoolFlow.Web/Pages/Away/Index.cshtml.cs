@@ -69,12 +69,24 @@ public class IndexModel : PageModel
                 _db.RunEvents.Add(new RunEventRow { RunId = run.Id, At = DateTime.UtcNow, NodeId = task.NodeId, Kind = "info", Message = $"{email} is away, so {to} can decide in their place." });
                 await _notifications.NotifyAsync(new[] { to }, $"Approval needed: {run.WorkflowName} #{run.Id}",
                     $"You are standing in for {User.DisplayName()}. {(string.IsNullOrEmpty(run.SubmitterName) ? "A request" : run.SubmitterName + "’s request")} is waiting for a decision: {task.Title}.",
-                    $"/Requests/Detail/{run.Id}", ct);
+                    $"/Requests/Detail/{run.Id}", ct, card: RunService.Card(run, "Approval needed", EmailTones.Blue, $"{run.WorkflowName} #{run.Id} needs your decision",
+                        $"You are standing in for **{User.DisplayName()}**, who is away. This request is waiting for a decision.", "Review and decide",
+                        $"You got this because {User.DisplayName()} named you as their stand-in.",
+                        new[] { new EmailRow("Step", RunService.StepText(task.Title, task.Position)), new EmailRow("Standing in for", User.DisplayName()) },
+                        new[] { new EmailNote("Instructions for this step", task.Instructions) }));
                 opened++;
             }
         }
         await _notifications.NotifyAsync(new[] { to }, $"You are {User.DisplayName()}’s stand-in",
-            $"{User.DisplayName()} has named you to approve requests in their place from {start:MMM d, yyyy} to {end:MMM d, yyyy}.", "/Away", ct);
+            $"{User.DisplayName()} has named you to approve requests in their place from {start:MMM d, yyyy} to {end:MMM d, yyyy}.", "/Away", ct,
+            card: new EmailCard
+            {
+                Tag = "Stand-in", Tone = EmailTones.Blue, Headline = $"You are {User.DisplayName()}’s stand-in",
+                Intro = $"**{User.DisplayName()}** has named you to approve requests in their place while they are away. Approvals that reach them in this time will also come to you.",
+                Rows = new() { new("From", start.ToString("dddd, MMM d, yyyy")), new("To", end.ToString("dddd, MMM d, yyyy")) },
+                Button = "Open Greenlight", Preview = $"{User.DisplayName()} named you to approve in their place from {start:MMM d} to {end:MMM d}.",
+                Why = $"You got this because {User.DisplayName()} named you on their Away page.",
+            });
         await _db.SaveChangesAsync(ct);
         TempData["Flash"] = $"{to} can approve for you from {start:MMM d} to {end:MMM d}." + (opened > 0 ? $" {opened} approval{(opened == 1 ? "" : "s")} already waiting on you {(opened == 1 ? "has" : "have")} been opened to them." : "");
         return RedirectToPage();

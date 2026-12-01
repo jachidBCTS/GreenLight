@@ -315,6 +315,13 @@ public sealed class RunServiceTests : IDisposable
             Assert.StartsWith("Approval needed: Field Trip Request", note.Title);
             Assert.Equal($"/Requests/Detail/{runId}", note.Link);
             Assert.Equal(EmailStatus.Pending, note.EmailStatus);
+            // The email's look (queue #35): tag, the request's details, the step, its instructions, an action button.
+            var card = EmailCard.FromJson(note.Email)!;
+            Assert.Equal("Approval needed", card.Tag);
+            Assert.Equal("Review and decide", card.Button);
+            Assert.Contains(card.Rows, r => r.Label == "Request" && r.Value == $"Field Trip Request #{runId}");
+            Assert.Contains(card.Rows, r => r.Label == "Your step" && r.Value.StartsWith("Team leader"));
+            Assert.Contains(card.Notes, n => n.Text.Contains("Science Museum"));
         }
 
         await DecideAsync(runId, "principal@example.org", expectOk: false); // not their step yet
@@ -441,7 +448,7 @@ public sealed class RunServiceTests : IDisposable
         Assert.Equal(1, await EmailOutboxWorker.ProcessDigestsAsync(db, sender, "https://flow.school.org", At(17, 9), none, default));
         var mail = sender.Sent.Single();
         Assert.Equal("a@school.org", mail.To);
-        Assert.Contains("2 notifications", mail.Subject);
+        Assert.Contains("Greenlight summary: 2 updates", mail.Subject);
         Assert.Contains("https://flow.school.org/Requests/Detail/1", mail.Html);
         Assert.Contains("Two &lt;b&gt;", mail.Html);
         Assert.All(await db.Notifications.ToListAsync(), n => Assert.Equal(EmailStatus.Sent, n.EmailStatus));
@@ -472,6 +479,54 @@ public sealed class RunServiceTests : IDisposable
         Assert.Equal(EmailStatus.Held, rows.Single(n => n.UserEmail == "a@school.org" && n.Title == "Approved").EmailStatus);
         Assert.Equal(EmailStatus.Pending, rows.Single(n => n.UserEmail == "b@school.org").EmailStatus);
         Assert.Equal(EmailStatus.Pending, rows.Single(n => n.Title == "Overdue").EmailStatus);
+    }
+
+    [Fact]
+    public async Task Outbox_DrawsTheCard_WithTheDistrictName()
+    {
+        await using var db = Db();
+        await SiteSettings.SaveAsync(db, new SiteSettings.Values("Northfield <Schools>", null, 2, 0), "Admin");
+        var card = new EmailCard
+        {
+            Tag = "Approval needed", Tone = EmailTones.Blue, Headline = "Trip <script>", Intro = "**Chris** is waiting <b>",
+            Rows = new() { new("Request", "Trip #5") }, Notes = new() { new("Instructions", "Bring <forms>") },
+            Button = "Review and decide", Why = "You got this because you approve.",
+        };
+        var now = new DateTime(2026, 11, 16, 12, 0, 0, DateTimeKind.Utc);
+        db.Notifications.AddRange(
+            new Notification { UserEmail = "a@school.org", Title = "Approval needed", Body = "x", Link = "/Requests/Detail/5", EmailStatus = EmailStatus.Pending, CreatedAt = now, Email = card.ToJson() },
+            new Notification { UserEmail = "parent@home.org", Title = "Approval needed", Body = "x", Link = "", EmailStatus = EmailStatus.Pending, CreatedAt = now, Email = (card with { External = true }).ToJson() });
+        await db.SaveChangesAsync();
+        var sender = new FakeSender();
+        Assert.Equal(2, await EmailOutboxWorker.ProcessBatchAsync(db, sender, "https://flow.school.org", now, default));
+
+        var staff = sender.Sent[0].Html;
+        Assert.Contains("Northfield &lt;Schools&gt;", staff);
+        Assert.Contains("Trip &lt;script&gt;", staff);
+        Assert.DoesNotContain("<script>", staff);
+        Assert.Contains("<b style=\"color:#0f1d16\">Chris</b> is waiting &lt;b&gt;", staff);
+        Assert.Contains("Bring &lt;forms&gt;", staff);
+        Assert.Contains("Review and decide", staff);
+        Assert.Contains("https://flow.school.org/Requests/Detail/5", staff);
+        Assert.Contains("https://flow.school.org/Notifications", staff);
+        Assert.Contains("never asks for your password", staff);
+
+        var outside = sender.Sent[1].Html;
+        Assert.DoesNotContain("Review and decide", outside);        // no button for someone who cannot sign in
+        Assert.DoesNotContain("/Notifications", outside);
+    }
+
+    [Fact]
+    public async Task SiteSettings_SaveAndLoad_KeepsValuesInRange()
+    {
+        await using var db = Db();
+        var fresh = await SiteSettings.LoadAsync(db);
+        Assert.Equal(("", (int?)null, WorkflowEngine.DefaultRemindDays, 0), (fresh.DistrictName, fresh.DefaultDigestMinute, fresh.RemindDays, fresh.EscalateDays));
+        await SiteSettings.SaveAsync(db, new SiteSettings.Values("  Northfield  ", 15 * 60, 99, 3), "Admin");
+        var saved = await SiteSettings.LoadAsync(db);
+        Assert.Equal(("Northfield", (int?)(15 * 60), 60, 3), (saved.DistrictName, saved.DefaultDigestMinute, saved.RemindDays, saved.EscalateDays));
+        Assert.Null(SiteSettings.ParseDigest("61"));                    // not one of the offered times
+        Assert.Null(SiteSettings.ParseDigest(""));
     }
 
     [Fact]

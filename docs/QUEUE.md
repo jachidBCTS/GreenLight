@@ -11,6 +11,10 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Done
 
+- #35 Email redesign (Dec 1): every email in the new look (`Services/EmailLayout.cs`), district name on
+  Admin → Settings → "Emails and reminders". See NOTES "Dec 1, 2026 batch".
+- #36 Defaults (Dec 1): starting email choice for first-time sign-ins, and site-wide "Remind every" /
+  "Escalate after" days for steps whose boxes are blank (same Settings section).
 - #32 Freshservice allowance (Nov 30): site-wide cap of 60 Freshservice searches a minute, results
   remembered, allowance shown on System check (Growth plan).
 - #33 Lists (Nov 30): My Requests opens on the last 30 days (in-progress always shown) with a

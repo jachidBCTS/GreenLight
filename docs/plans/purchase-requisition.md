@@ -47,9 +47,81 @@ everything committed here (owner's request: don't name the vendor in GitHub).
 - **Export**: downloaded by **Accounts Payable**; a **batch CSV** of approved requisitions in the budget system's import layout.
 - **Connection**: the IIS server can reach the budget system's cloud SQL; a read-only login is possible.
 
+## From the owner's sample PO (Nov 30, 2026)
+
+The budget system prints the PO; Greenlight collects what goes on it. Fields seen:
+- **Header** (filled by the budget system, not Greenlight): PO number (letters + digits), date
+  assigned, a **tracking number** like `U26-5515` with a version (`v2`), **vendor code**,
+  requisition date.
+- **Account distribution** box: a **P/F** column (meaning to confirm), account number
+  (segmented, e.g. `11.000.252.500.DT`), amount.
+- **Suggested vendor**: name, street, city/state/zip, phone, email.
+- **Lines**: quantity (may be blank for services), description (long, several paragraphs —
+  start dates, year-by-year totals, RFP/contract number), unit price, amount.
+- **Destination**: code + name (e.g. `DW - District Wide`); **Ship to**: address + delivery
+  instructions; **ATTN**: department/person.
+- **Total**. Fixed print text: bill-to address, "shipments prepaid", "tax exempt", "invalid unless
+  signed by the School Business Administrator", terms on a second page.
+
+Owner's answers (Nov 30, 2026):
+- Tracking number: from the district's current system — **ignore for now**.
+- **Destination**: a list admins keep in Greenlight (code + name + default ship-to address).
+  Choosing one fills **Ship to**; the requester may change it. **ATTN**: free text.
+- **Quote / RFP / contract number**: separate fields. Quotes are uploaded with the existing
+  attach-files button.
+- **Line description**: one multi-line box per item (a whole PC spec can be pasted into one item).
+  **Quantity optional**: blank = counted as 1 for the line total, left blank in the export.
+- **P/F** on the account box: **F** (full) when one account pays everything, **P** (partial) on each
+  row when it is split over several accounts. Worked out by Greenlight, never typed.
+
+## Import file layout (owner's document, Nov 30, 2026)
+
+**Not a CSV**: a plain text file of fixed-width records, every record exactly **80 characters**
+(numbers padded with leading zeros, text padded with trailing spaces). Three record types per PO,
+all carrying the **6-digit PO number**:
+
+| Rec | Field | Start/len | Notes |
+|---|---|---|---|
+| 1 header (one per PO) | type `1` | 1/1 | |
+| | PO number | 2/6 | must not already exist; **first digit = last digit of the budget year** (year starts July 1: a PO dated 2026-07-30 is budget year 2026/27 → `7`) |
+| | vendor code | 8/10 | must be a valid code in the budget system (4 characters in practice) |
+| | date | 18/8 | `YYYYMMDD` |
+| | PO description | 26/30 | short summary |
+| | department | 56/10 | text |
+| | ship-to location | 66/? | not in the document; system's vendor says it starts at 66 (to be checked) — rest is filler |
+| 2 account (one or more) | type `2`, PO number | 1/1, 2/6 | |
+| | amount | 8/10 | `0000000.00` (decimal point included) |
+| | account | 18/36 | text |
+| | filler | 54/27 | |
+| 3 line (one or more) | type `3`, PO number | 1/1, 2/6 | |
+| | description | 8/40 | **40 characters max**: longer text continues on extra lines with quantity 0 and amount 0 |
+| | quantity | 48/6 | |
+| | unit | 54/4 | e.g. `Each` |
+| | dollar amount | 58/10 | `0000000.00` |
+| | filler | 68/13 | |
+
+Consequences:
+- **Greenlight must supply the PO number** (the file carries it), so the PO number is known
+  without reading it back. Needs a safe numbering scheme (see waiting list).
+- Line descriptions are word-wrapped into 40-character lines; continuation lines get quantity 0 and
+  amount 0. A blank quantity must therefore be exported as 1 (0 means "description only").
+- New vendors can't be exported until Purchasing enters their vendor code.
+- Multiple accounts per PO: separate type-2 records; the budget system's vendor believes it works
+  (to verify with a test import). No P/F in the file (the budget system works it out).
+- Text limited to plain characters (curly quotes, accents, line breaks converted).
+
+Owner's answers on the layout (Nov 30, 2026):
+- PO numbers: the budget system's screen suggests POs are created when the file is imported; owner
+  asking the system's vendor how numbers work (not tested yet).
+- **Short title** box on the form, required, 30 characters max → header "PO description".
+- Header **department** = department name (English, Science, Technology…), 10 characters max.
+- Header **date** = requisition (submitted) date.
+- Line **dollar amount** = line total (owner confirming with the vendor).
+- **Unit**: always `EA`. **Quantity**: whole numbers only.
+- **Test imports**: the system's vendor can import a test file and delete it afterwards.
+
 ## Waiting on the owner
 
-- PDF of the current purchase order (fields/layout).
 - Budget system import file layout (Monday).
 - Business office: parallel vendor check OK?
 - After a send-back to an earlier step: do all later steps approve again, or jump back to the

@@ -3,7 +3,7 @@
 @{
     ViewData["Title"] = "Settings";
 }
-<div class="page-head"><div><h1>Settings</h1><p class="sub" data-tip>Freshservice connection, webhooks and who can build workflows.</p></div></div>
+<div class="page-head"><div><h1>Settings</h1><p class="sub" data-tip>Freshservice connection, emails and reminders, webhooks and who can build workflows.</p></div></div>
 
 <section class="panel">
     <h2>Freshservice connection</h2>
@@ -55,6 +55,26 @@
     {
         <p class="small"><strong>Ticket statuses</strong> <span class="muted">(number · name, as Greenlight shows them)</span>: @string.Join(" · ", statuses.Select(s => s.Value + " " + s.Label))</p>
     }
+</section>
+
+<section class="panel" id="site">
+    <h2>Emails and reminders</h2>
+    <p class="muted small" data-tip>The district name shows at the top and bottom of every email, so people can tell it is really from you (leave it blank to show none). New people start with the email choice below the first time they sign in; anyone can change their own on the Notifications page, and people who have already signed in keep what they have. The reminder days are used by every workflow step whose own "Remind every" and "Escalate after" boxes are blank; a step with its own number keeps it.</p>
+    <form method="post" asp-page-handler="Site" class="dept-form">
+        <div><label class="lbl" for="s-district">District name</label><input id="s-district" name="districtName" maxlength="@SiteSettings.MaxDistrictName" value="@Model.Site.DistrictName" placeholder="e.g. Northfield Public Schools" /></div>
+        <div><label class="lbl" for="s-digest">Emails for new people</label>
+            <select id="s-digest" name="defaultDigest">
+                <option value="" selected="@(Model.Site.DefaultDigestMinute is null)">Right away, one email each</option>
+                @foreach (var m in SiteSettings.DigestMinutes)
+                {
+                    <option value="@m" selected="@(Model.Site.DefaultDigestMinute == m)">Once a day at @DateTime.Today.AddMinutes(m).ToString("h:mm tt")</option>
+                }
+            </select></div>
+        <div><label class="lbl" for="s-remind">Remind every <span class="muted">(days)</span></label><input id="s-remind" name="remindDays" type="number" min="0" max="60" inputmode="numeric" value="@Model.Site.RemindDays" required /></div>
+        <div><label class="lbl" for="s-escalate">Escalate after <span class="muted">(days)</span></label><input id="s-escalate" name="escalateDays" type="number" min="0" max="60" inputmode="numeric" value="@Model.Site.EscalateDays" required /></div>
+        <div class="dept-save"><button class="btn primary">Save</button></div>
+    </form>
+    <p class="muted small" data-tip>Reminder and escalation days are school days; 0 means never. Escalation only happens on steps that name someone in "Escalate to". Changes apply to approvals and tasks asked from now on; ones already waiting keep the days they started with.</p>
 </section>
 
 <section class="panel">
