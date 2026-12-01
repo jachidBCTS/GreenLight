@@ -10,6 +10,10 @@ Ask clarifying questions for unclear items in ONE message before starting.
 - #47 Builder wording (Dec 1): the per diem field's help text in the builder (`builder.js`, "Destination outside the US
   field") still says to "upload them each month under Admin → Rates"; say the rates update automatically each month
   (upload is the backup). Check the "Suggest international per diem places" help too.
+- #48 Side-by-side fields (Dec 1): on the travel form, when School/Department shows its note under the box ("This
+  department has no final approver set yet…", `.sf-listed` from #42), the field next to it in the same row (# of
+  Students) drops down to the middle instead of staying level with School/Department. Keep neighbours top-aligned
+  (label and box level with the department's), whatever notes sit under either box. Owner's screenshot, Dec 1.
 
 ## Done
 
