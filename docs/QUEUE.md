@@ -7,18 +7,13 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- #45 Automatic international per diem (Dec 1): owner found the official page with today's data:
-  https://allowances.state.gov/web920/per_diem_action.asp . Have the server fetch it each month (on/after the 1st)
-  and replace the foreign rates, keeping the Admin → Rates upload as the backup. It is likely an HTML results page,
-  not a file: first look at it from a session that can reach allowances.state.gov (environment "legendary-octo-umbrella";
-  this one cannot), see whether it needs form parameters, and read its table. Also let the upload accept the page saved
-  as .html. The live server must be allowed to reach allowances.state.gov (note in DEPLOY-IIS / System check).
-- #46 System check light for the State Dept per diem page (Dec 1): Admin → System check gets a test that the server can
-  reach https://allowances.state.gov/web920/per_diem_action.asp and read rates from it (like the GSA check), plus
-  when the international rates were last updated (warn if before this month). Do with #45.
 
 ## Done
 
+- #45 Automatic international per diem (Dec 1): fetched from allowances.state.gov (POST, "All Locations") on or after the
+  1st, every 6 hours until the new month's rates are in; "Update now" on Admin → Rates; upload (now also .html) stays the backup.
+- #46 System check light for the State Dept page (Dec 1): reads the page and shows when the rates in use were last updated.
+  See NOTES "International per diem, automatic".
 - #41 International per diem (Dec 1): State Dept rates uploaded monthly on Admin → Rates (instructions on the page);
   "Outside the US" + city on the travel form. Official feed not testable from here (network) — see NOTES.
 - #42 Department label (Dec 1): the "Final approval" line sits under the box; label stays level (`.sf-listed`).

@@ -16,4 +16,7 @@
     <ProjectReference Include="..\..\src\SchoolFlow.Core\SchoolFlow.Core.csproj" />
     <ProjectReference Include="..\..\src\SchoolFlow.Web\SchoolFlow.Web.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

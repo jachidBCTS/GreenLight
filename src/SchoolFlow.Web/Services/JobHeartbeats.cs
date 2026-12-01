@@ -11,7 +11,7 @@ public sealed class JobHeartbeats
 {
     public sealed record Job(string Key, string Name, string What, TimeSpan Every, TimeSpan FirstAfter);
 
-    public const string Tickets = "tickets", FollowUp = "followup", Email = "email", Retention = "retention", Uploads = "uploads";
+    public const string Tickets = "tickets", FollowUp = "followup", Email = "email", Retention = "retention", Uploads = "uploads", ForeignRates = "foreign-rates";
 
     public static readonly IReadOnlyList<Job> Jobs = new[]
     {
@@ -20,6 +20,7 @@ public sealed class JobHeartbeats
         new Job(Email, "Email sending", "Sends queued emails and the daily summaries.", TimeSpan.FromSeconds(15), TimeSpan.Zero),
         new Job(Retention, "Clean-up of old and test requests", "Deletes requests past the retention period and test requests after 7 days.", TimeSpan.FromHours(24), TimeSpan.FromMinutes(20)),
         new Job(Uploads, "Clean-up of unused uploads", "Deletes files uploaded to forms that were never sent or saved (after 30 days).", TimeSpan.FromHours(24), TimeSpan.FromMinutes(10)),
+        new Job(ForeignRates, "International per diem rates", "On or after the 1st of each month, fetches the State Department's new foreign per diem rates (allowances.state.gov).", TimeSpan.FromHours(6), TimeSpan.FromMinutes(5)),
     };
 
     public sealed record Beat(DateTime AtUtc, bool Ok, string Summary);

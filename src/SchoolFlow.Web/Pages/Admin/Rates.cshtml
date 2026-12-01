@@ -46,7 +46,7 @@ else
         else { <span class="pill muted">@Model.ForeignPlaces.ToString("N0") places in @Model.ForeignCountries.ToString("N0") countries</span> }
     </span></summary>
     <div class="team-body">
-    <p class="muted small" data-tip>For travel outside the US, the travel form uses the U.S. State Department's foreign per diem rates (meals &amp; incidentals and the hotel limit). GSA has no lookup for other countries, so the rates are kept here and updated each month by uploading the State Department's file.</p>
+    <p class="muted small" data-tip>For travel outside the US, the travel form uses the U.S. State Department's foreign per diem rates (meals &amp; incidentals and the hotel limit). GSA has no lookup for other countries, so the rates are kept here. @(Model.ForeignAutoUpdate ? "Greenlight fetches the new rates from the State Department's website on or after the 1st of each month (checked every 6 hours); uploading them yourself is the backup." : "Automatic updates are off on this site (ForeignPerDiem:AutoUpdate), so upload the rates each month.")</p>
     @if (Model.ForeignPlaces == 0)
     {
         <div class="flash warn">No international rates are loaded yet. Travel requests for a destination outside the US cannot be submitted until they are. Follow the steps below.</div>
@@ -55,11 +55,11 @@ else
     {
         if (Model.ForeignOutOfDate)
         {
-            <div class="flash warn">These rates are from before this month. The State Department publishes new rates on the 1st of each month: please upload this month's file.</div>
+            <div class="flash warn">These rates are from before this month. The State Department publishes new rates on the 1st of each month: @(Model.ForeignAutoUpdate ? "Greenlight tries again every 6 hours; select “Update now”, or upload this month's rates, if it keeps failing (Admin → System check says why)." : "please upload this month's rates.")</div>
         }
         if (Model.ForeignUpload is { } up)
         {
-            <p>Loaded: <strong>@up.Value</strong> <span class="muted small">Uploaded @Ui.Local(up.UpdatedAt).ToString("MMM d, yyyy") by @up.UpdatedBy.</span></p>
+            <p>Loaded: <strong>@up.Value</strong> <span class="muted small">@(up.UpdatedBy == "system" ? "Fetched automatically" : "Updated by " + up.UpdatedBy) on @Ui.Local(up.UpdatedAt).ToString("MMM d, yyyy").</span></p>
         }
         else
         {
@@ -67,15 +67,21 @@ else
         }
     }
 
-    <h3>How to update the rates (once a month, on or after the 1st)</h3>
+    <form method="post" asp-page-handler="Fetch" class="dept-form">
+        <div class="dept-save"><button class="btn">Update now</button></div>
+    </form>
+    <p class="muted small" data-tip>“Update now” fetches the rates from the State Department's website straight away (it takes a few seconds). If the website cannot be reached or read, nothing changes and the rates in use stay.</p>
+
+    <h3>Backup: upload the rates yourself</h3>
     <ol class="foreign-steps">
-        <li>Open the State Department's <a href="https://aoprals.state.gov/web920/per_diem.asp" target="_blank" rel="noopener">Foreign Per Diem Rates page</a> (Office of Allowances).</li>
-        <li>Download the <strong>full table of rates for all countries</strong>. Choose Excel (.xlsx) if it is offered; CSV and XML files also work. Do not download a single country.</li>
-        <li>Below, choose the downloaded file and select <strong>Upload rates</strong>.</li>
-        <li>Check the message at the top of the page: it should list well over 100 countries. If it says the file could not be read, nothing was changed and last month's rates stay in use. Try another format (Excel, CSV or XML) of the same table.</li>
+        <li>Open the State Department's <a href="https://allowances.state.gov/web920/per_diem.asp" target="_blank" rel="noopener">Foreign Per Diem Rates page</a> (Office of Allowances).</li>
+        <li>Under <strong>Country</strong>, choose <strong>*All Locations*</strong> (top of the list) and select <strong>Go</strong>. A long table of every country appears.</li>
+        <li>Save that page: press <strong>Ctrl+S</strong> and save it as <strong>Webpage, HTML only</strong> (.html). An Excel, CSV or XML file of the full table also works.</li>
+        <li>Below, choose the saved file and select <strong>Upload rates</strong>.</li>
+        <li>Check the message at the top of the page: it should list well over 100 countries. If it says the file could not be read, nothing was changed and the rates in use stay.</li>
     </ol>
     <form method="post" asp-page-handler="Foreign" enctype="multipart/form-data" class="dept-form">
-        <div><label class="lbl" for="f-file">State Department rates file</label><input id="f-file" type="file" name="file" required accept=".xlsx,.csv,.xml,.txt" /></div>
+        <div><label class="lbl" for="f-file">State Department rates file</label><input id="f-file" type="file" name="file" required accept=".html,.htm,.xlsx,.csv,.xml,.txt" /></div>
         <div class="dept-save"><button class="btn primary">Upload rates</button></div>
     </form>
     <p class="muted small" data-tip>The file needs columns for country, post (city), season start and end, lodging and M&amp;IE (meals and incidentals); their exact order does not matter. Uploading replaces all international rates at once. Requests already submitted keep the rates they were submitted with.</p>

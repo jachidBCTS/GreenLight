@@ -32,7 +32,7 @@
     <div class="check-row">
         <span class="light @light.State" role="img" aria-label="@Word(light.State)"></span>
         <div class="grow">
-            <strong>@job.Name</strong> <span class="muted small">· every @(job.Every.TotalHours >= 1 ? (job.Every.TotalHours >= 24 ? "day" : "hour") : job.Every.TotalMinutes >= 1 ? job.Every.TotalMinutes + " minutes" : job.Every.TotalSeconds + " seconds")</span>
+            <strong>@job.Name</strong> <span class="muted small">· every @(job.Every.TotalHours >= 1 ? (job.Every.TotalHours >= 24 ? "day" : job.Every.TotalHours > 1 ? job.Every.TotalHours + " hours" : "hour") : job.Every.TotalMinutes >= 1 ? job.Every.TotalMinutes + " minutes" : job.Every.TotalSeconds + " seconds")</span>
             <div class="small">@light.Text</div>
             <div class="small muted">@job.What @(last is null ? "" : "Last ran " + Ui.When(last.AtUtc) + ".")</div>
             @if (light.Fix is not null) { <div class="small muted">What to do: @light.Fix</div> }
