@@ -13,6 +13,9 @@ Ask clarifying questions for unclear items in ONE message before starting.
   not a file: first look at it from a session that can reach allowances.state.gov (environment "legendary-octo-umbrella";
   this one cannot), see whether it needs form parameters, and read its table. Also let the upload accept the page saved
   as .html. The live server must be allowed to reach allowances.state.gov (note in DEPLOY-IIS / System check).
+- #46 System check light for the State Dept per diem page (Dec 1): Admin → System check gets a test that the server can
+  reach https://allowances.state.gov/web920/per_diem_action.asp and read rates from it (like the GSA check), plus
+  when the international rates were last updated (warn if before this month). Do with #45.
 
 ## Done
 
