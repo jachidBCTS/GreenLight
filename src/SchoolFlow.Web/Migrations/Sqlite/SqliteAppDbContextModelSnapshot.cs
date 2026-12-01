@@ -458,6 +458,46 @@ namespace SchoolFlow.Web.Migrations.Sqlite
                     b.ToTable("DirectoryGroups");
                 });
 
+            modelBuilder.Entity("SchoolFlow.Web.Data.ForeignPerDiemRate", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Country")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("EffectiveDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Location")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("Lodging")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("Meals")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SeasonEnd")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SeasonStart")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Country");
+
+                    b.ToTable("ForeignPerDiemRates");
+                });
+
             modelBuilder.Entity("SchoolFlow.Web.Data.FormDraft", b =>
                 {
                     b.Property<int>("Id")
@@ -989,6 +1029,13 @@ namespace SchoolFlow.Web.Migrations.Sqlite
 
                     b.Property<long?>("TicketId")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("");
 
                     b.Property<long?>("TriggerTicketId")
                         .HasColumnType("INTEGER");

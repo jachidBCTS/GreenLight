@@ -21,6 +21,7 @@
       definition,
       workflowId,
       test,
+      requestTitle: true,
       initialValues,
       draftAlreadySaved: draftId !== null,
       evaluate: (values, init) => api('POST', '/api/forms/evaluate', { workflowId, values, init, test }),

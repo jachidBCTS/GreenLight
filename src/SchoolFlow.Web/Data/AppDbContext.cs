@@ -89,8 +89,28 @@ public class WorkflowRun
         Status = r.Status, CurrentNodeId = r.CurrentNodeId, SubmitterEmail = r.SubmitterEmail, SubmitterName = r.SubmitterName,
         WaitingTicketId = r.WaitingTicketId, TicketId = r.TicketId, TriggerTicketId = r.TriggerTicketId, Error = r.Error,
         DepartmentId = r.DepartmentId, DepartmentName = r.DepartmentName, CreatedAt = r.CreatedAt, UpdatedAt = r.UpdatedAt,
-        Version = r.Version, LastPolledAt = r.LastPolledAt, IsTest = r.IsTest,
+        Version = r.Version, LastPolledAt = r.LastPolledAt, IsTest = r.IsTest, Title = r.Title,
     };
+    /// <summary>
+    /// The submitter's own short name for this request (queue #44), e.g. "NYC conference – March", so several
+    /// requests of the same form can be told apart in emails and lists. Optional; blank shows just the form name.
+    /// </summary>
+    public string Title { get; set; } = "";
+    /// <summary>How emails and messages name the request: "NYC conference – March (Request for Work Related Travel #12)", or "Request for Work Related Travel #12" without a title.</summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public string Label => Title.Length > 0 ? $"{Title} ({WorkflowName} #{Id})" : $"{WorkflowName} #{Id}";
+
+    /// <summary>A request title as typed: one line, no control characters, at most 120 characters (queue #44).</summary>
+    public static string CleanTitle(object? raw)
+    {
+        var text = raw as string ?? "";
+        text = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        text = new string(text.Where(c => !char.IsControl(c)).ToArray());
+        return text.Length > 120 ? text[..120].TrimEnd() : text;
+    }
+
+    /// <summary>The key the form page sends the request title under, next to the answers (never a field key).</summary>
+    public const string TitleKey = "_title";
     public string Status { get; set; } = "";
     public string? CurrentNodeId { get; set; }
     public string ContextJson { get; set; } = "{}";
@@ -453,6 +473,22 @@ public class WorkflowVersion
     public string PublishedBy { get; set; } = "";
 }
 
+/// <summary>
+/// One season of the State Department's foreign per diem rates for a place (queue #41), from the monthly file an
+/// admin uploads under Admin → Rates. Uploading replaces the whole table. Season start/end are MMDD numbers.
+/// </summary>
+public class ForeignPerDiemRate
+{
+    public int Id { get; set; }
+    public string Country { get; set; } = "";
+    public string Location { get; set; } = "";
+    public int SeasonStart { get; set; }
+    public int SeasonEnd { get; set; }
+    public decimal Lodging { get; set; }
+    public decimal Meals { get; set; }
+    public DateTime? EffectiveDate { get; set; }
+}
+
 /// <summary>A fixed amount kept by admins (mileage rate, meal rates…); forms read it as <c>rates.key</c>.</summary>
 public class Rate
 {
@@ -540,6 +576,7 @@ public class AppDbContext : DbContext
     public DbSet<RunComment> RunComments => Set<RunComment>();
     public DbSet<ClosedDay> ClosedDays => Set<ClosedDay>();
     public DbSet<Rate> Rates => Set<Rate>();
+    public DbSet<ForeignPerDiemRate> ForeignPerDiemRates => Set<ForeignPerDiemRate>();
     public DbSet<Team> Teams => Set<Team>();
     public DbSet<WorkflowCategory> Categories => Set<WorkflowCategory>();
     public DbSet<FormImage> FormImages => Set<FormImage>();
@@ -587,6 +624,7 @@ public class AppDbContext : DbContext
             e.Property(x => x.SubmitterEmail).HasMaxLength(320);
             e.Property(x => x.SubmitterName).HasMaxLength(300);
             e.Property(x => x.DepartmentName).HasMaxLength(200);
+            e.Property(x => x.Title).HasMaxLength(120).HasDefaultValue("");
             e.HasIndex(x => x.DepartmentId);
             e.HasIndex(x => x.SubmitterEmail);
             e.HasIndex(x => x.CreatedAt);                       // reports by date
@@ -680,6 +718,14 @@ public class AppDbContext : DbContext
             e.HasIndex(x => x.Name).IsUnique();
         });
         b.Entity<ApprovalTask>().Property(x => x.Kind).HasMaxLength(20).HasDefaultValue(TaskKinds.Approval);
+        b.Entity<ForeignPerDiemRate>(e =>
+        {
+            e.Property(x => x.Country).HasMaxLength(100);
+            e.Property(x => x.Location).HasMaxLength(150);
+            e.Property(x => x.Lodging).HasPrecision(18, 2);
+            e.Property(x => x.Meals).HasPrecision(18, 2);
+            e.HasIndex(x => x.Country);
+        });
         b.Entity<Rate>(e =>
         {
             e.Property(x => x.Key).HasMaxLength(60);

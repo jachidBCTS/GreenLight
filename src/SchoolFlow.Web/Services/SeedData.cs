@@ -61,6 +61,25 @@ public static class SeedData
         db.SaveChanges();
     }
 
+    /// <summary>
+    /// A development site starts with a few example international per diem rates (queue #41), so the travel form's
+    /// "Outside the US" choice can be tried. Made-up amounts; a real site uploads the State Department's file.
+    /// </summary>
+    public static void EnsureExampleForeignRates(AppDbContext db)
+    {
+        if (db.ForeignPerDiemRates.Any()) return;
+        var effective = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+        ForeignPerDiemRate Row(string country, string location, int start, int end, decimal lodging, decimal meals) => new()
+            { Country = country, Location = location, SeasonStart = start, SeasonEnd = end, Lodging = lodging, Meals = meals, EffectiveDate = effective };
+        db.ForeignPerDiemRates.AddRange(
+            Row("FRANCE", "Paris", 101, 331, 300m, 150m), Row("FRANCE", "Paris", 401, 1031, 380m, 160m), Row("FRANCE", "Paris", 1101, 1231, 300m, 150m),
+            Row("FRANCE", "[Other]", 101, 1231, 160m, 110m),
+            Row("UNITED KINGDOM", "London", 101, 1231, 330m, 140m), Row("UNITED KINGDOM", "[Other]", 101, 1231, 170m, 105m),
+            Row("CANADA", "Toronto, Ontario", 101, 1231, 250m, 120m), Row("CANADA", "[Other]", 101, 1231, 150m, 95m),
+            Row("JAPAN", "Tokyo", 101, 1231, 280m, 145m), Row("JAPAN", "[Other]", 101, 1231, 140m, 100m));
+        db.SaveChanges();
+    }
+
     /// <summary>The teams the starter forms name, with the development sign-in's example person for each.</summary>
     public static readonly (string Name, string Example)[] StarterTeams =
     {
@@ -300,7 +319,12 @@ public static class SeedData
           { "key": "students", "label": "# of Students", "type": "number", "min": 0, "decimals": 0, "width": "half" },
           { "key": "event_title", "label": "Meeting/Conference Title", "type": "text", "required": true },
           { "key": "location", "label": "Location (full address)", "type": "textarea", "required": true },
+          { "key": "dest_where", "label": "Destination", "type": "radio", "options": ["In the US", "Outside the US"], "default": "'In the US'" },
+          { "key": "dest_place", "label": "Destination city and country", "type": "text", "suggest": "foreign_place", "required": true, "placeholder": "e.g. Paris, France",
+            "visibleWhen": "dest_where = 'Outside the US'",
+            "help": "Start typing the city and pick it from the list. Used to look up the U.S. State Department's meal rates and hotel limit. A city that is not listed gets the rate for other places in that country (pick “Country (other places)”)." },
           { "key": "dest_zip", "label": "Destination ZIP code", "type": "text", "required": true, "width": "half", "placeholder": "e.g. 08540",
+            "visibleWhen": "dest_where <> 'Outside the US'",
             "help": "Used to look up the GSA meal rates and hotel limit for where you are going.",
             "rules": [ { "check": "MATCHES(TRIM(dest_zip), '^[0-9]{5}(-[0-9]{4})?$')", "message": "Enter a 5-digit US ZIP code." } ] },
           { "key": "from_date", "label": "From date", "type": "date", "required": true, "width": "half", "noCopy": true },
@@ -308,9 +332,9 @@ public static class SeedData
           { "key": "to_date", "label": "To date", "type": "date", "required": true, "width": "half", "noCopy": true,
             "rules": [ { "check": "to_date >= from_date", "message": "The return date is before the start date." } ] },
           { "key": "to_time", "label": "To time", "type": "time", "width": "half", "noCopy": true },
-          { "key": "gsa", "label": "GSA per diem rates", "type": "perdiem", "perDiem": { "zip": "dest_zip", "from": "from_date", "to": "to_date" },
+          { "key": "gsa", "label": "Per diem rates", "type": "perdiem", "perDiem": { "zip": "dest_zip", "place": "dest_place", "from": "from_date", "to": "to_date" },
             "requiredWhen": "meal_first_people > 0 || meal_days > 0 || meal_last_people > 0 || lodging_nights > 0 || lodging2_nights > 0",
-            "help": "Looked up from gsa.gov for the destination ZIP code and your dates. The meal rates below come from here, and the hotel rate cannot be more than the limit unless it is the conference hotel." },
+            "help": "Looked up for your destination and dates: from gsa.gov in the US (by ZIP code), from the U.S. State Department outside the US. The meal rates below come from here, and the hotel rate cannot be more than the limit unless it is the conference hotel." },
           { "key": "paid_by", "label": "Cost to be paid by", "type": "multiselect", "options": ["BOE", "Students", "Sponsor"], "required": true, "width": "half" },
           { "key": "sponsor_name", "label": "Name of Sponsor", "type": "text", "visibleWhen": "CONTAINS(paid_by, 'Sponsor')", "required": true, "width": "half" },
           { "key": "other_staff", "label": "1. List names of other staff attending the event", "type": "textarea",
@@ -337,8 +361,9 @@ public static class SeedData
               { "number": "4.", "item": "Meal Allowance", "description": "1st Day of Meeting/Convention Rate: {meal_first_rate} x {meal_first_people} person(s)", "cost": "meal_first" },
               { "description": "# of Full Meeting Days: {meal_days} x {meal_day_rate} / day x {meal_day_people} person(s)", "cost": "meal_full" },
               { "description": "Last Day Meeting/Convention Rate: {meal_last_rate} x {meal_last_people} person(s)", "cost": "meal_last" },
-              { "number": "5.", "item": "Lodging", "description": "# of Nights at Hotel: {lodging_nights} x {lodging_rate} / night (GSA limit {gsa_hotel_limit}) x {lodging_rooms} room(s)", "cost": "lodging" },
+              { "number": "5.", "item": "Lodging", "description": "# of Nights at Hotel: {lodging_nights} x {lodging_rate} / night (limit {gsa_hotel_limit}) x {lodging_rooms} room(s)", "cost": "lodging" },
               { "item": "Additional Lodging", "description": "# of Nights at Hotel: {lodging2_nights} x {lodging2_rate} / night x {lodging2_rooms} room(s)", "cost": "lodging2" },
+              { "description": "{conference_hotel}" },
               { "number": "6.", "item": "Per Diem Rate", "description": "{per_diem_rate} x {per_diem_days} day(s)", "cost": "per_diem" },
               { "number": "7.", "item": "Overnight Stipend", "description": "{stipend_rate} x {stipend_nights} night(s)", "cost": "stipend" },
               { "number": "8.", "item": "Miscellaneous Expenses (be specific)", "description": "{misc_description}", "cost": "misc" },
@@ -357,30 +382,30 @@ public static class SeedData
           { "key": "taxi", "label": "Taxi", "type": "currency", "min": 0 },
           { "key": "meal_first_rate", "label": "Meals, first day: rate", "type": "calculated", "format": "currency", "decimals": 2, "formula": "gsa.first_last_day" },
           { "key": "meal_first_people", "label": "Meals, first day: persons", "type": "number", "min": 0, "decimals": 0,
-            "rules": [ { "check": "meal_first_people = 0 || gsa.meals > 0", "message": "The meal rate is not known yet: enter the destination ZIP code and travel dates above." } ] },
+            "rules": [ { "check": "meal_first_people = 0 || gsa.meals > 0", "message": "The meal rate is not known yet: enter the destination and travel dates above." } ] },
           { "key": "meal_first", "label": "Meals, first day", "type": "calculated", "format": "currency", "decimals": 2, "formula": "ROUND(meal_first_rate * meal_first_people, 2)" },
           { "key": "meal_days", "label": "Meals, full days: number of days", "type": "number", "min": 0, "decimals": 0,
-            "rules": [ { "check": "meal_days = 0 || gsa.meals > 0", "message": "The meal rate is not known yet: enter the destination ZIP code and travel dates above." } ] },
+            "rules": [ { "check": "meal_days = 0 || gsa.meals > 0", "message": "The meal rate is not known yet: enter the destination and travel dates above." } ] },
           { "key": "meal_day_rate", "label": "Meals, full days: rate per day", "type": "calculated", "format": "currency", "decimals": 2, "formula": "gsa.meals" },
           { "key": "meal_day_people", "label": "Meals, full days: persons", "type": "number", "min": 0, "decimals": 0, "default": "1" },
           { "key": "meal_full", "label": "Meals, full days", "type": "calculated", "format": "currency", "decimals": 2, "formula": "ROUND(meal_days * meal_day_rate * meal_day_people, 2)" },
           { "key": "meal_last_rate", "label": "Meals, last day: rate", "type": "calculated", "format": "currency", "decimals": 2, "formula": "gsa.first_last_day" },
           { "key": "meal_last_people", "label": "Meals, last day: persons", "type": "number", "min": 0, "decimals": 0,
-            "rules": [ { "check": "meal_last_people = 0 || gsa.meals > 0", "message": "The meal rate is not known yet: enter the destination ZIP code and travel dates above." } ] },
+            "rules": [ { "check": "meal_last_people = 0 || gsa.meals > 0", "message": "The meal rate is not known yet: enter the destination and travel dates above." } ] },
           { "key": "meal_last", "label": "Meals, last day", "type": "calculated", "format": "currency", "decimals": 2, "formula": "ROUND(meal_last_rate * meal_last_people, 2)" },
           { "key": "lodging_nights", "label": "Lodging: nights", "type": "number", "min": 0, "decimals": 0 },
-          { "key": "gsa_hotel_limit", "label": "GSA hotel limit a night", "type": "calculated", "format": "currency", "decimals": 2, "formula": "gsa.lodging" },
+          { "key": "gsa_hotel_limit", "label": "Per diem hotel limit a night", "type": "calculated", "format": "currency", "decimals": 2, "formula": "gsa.lodging" },
           { "key": "lodging_rate", "label": "Lodging: rate per night", "type": "currency", "min": 0,
-            "rules": [ { "check": "conference_hotel || ISBLANK(gsa) || NOT(gsa.lodging > 0) || lodging_rate <= gsa.lodging", "message": "This is more than the GSA hotel limit for this destination and these dates. Lower it, or tick “conference hotel” below if it is the conference hotel." } ] },
+            "rules": [ { "check": "conference_hotel || ISBLANK(gsa) || NOT(gsa.lodging > 0) || lodging_rate <= gsa.lodging", "message": "This is more than the per diem hotel limit for this destination and these dates. Lower it, or tick “conference hotel” below if it is the conference hotel." } ] },
           { "key": "lodging_rooms", "label": "Lodging: rooms", "type": "number", "min": 0, "decimals": 0, "default": "1" },
           { "key": "lodging", "label": "Lodging", "type": "calculated", "format": "currency", "decimals": 2, "formula": "ROUND(lodging_nights * lodging_rate * lodging_rooms, 2)" },
           { "key": "lodging2_nights", "label": "Additional lodging: nights", "type": "number", "min": 0, "decimals": 0 },
           { "key": "lodging2_rate", "label": "Additional lodging: rate per night", "type": "currency", "min": 0,
-            "rules": [ { "check": "conference_hotel || ISBLANK(gsa) || NOT(gsa.lodging > 0) || lodging2_rate <= gsa.lodging", "message": "This is more than the GSA hotel limit for this destination and these dates. Lower it, or tick “conference hotel” below if it is the conference hotel." } ] },
+            "rules": [ { "check": "conference_hotel || ISBLANK(gsa) || NOT(gsa.lodging > 0) || lodging2_rate <= gsa.lodging", "message": "This is more than the per diem hotel limit for this destination and these dates. Lower it, or tick “conference hotel” below if it is the conference hotel." } ] },
           { "key": "lodging2_rooms", "label": "Additional lodging: rooms", "type": "number", "min": 0, "decimals": 0 },
           { "key": "lodging2", "label": "Additional lodging", "type": "calculated", "format": "currency", "decimals": 2, "formula": "ROUND(lodging2_nights * lodging2_rate * lodging2_rooms, 2)" },
           { "key": "conference_hotel", "label": "My hotel is the conference hotel (or a similar hotel at no more than its rate)", "type": "checkbox",
-            "help": "District rules allow the conference hotel's rate even when it is above the GSA limit. Attach documentation of the rate below." },
+            "help": "District rules allow the conference hotel's rate even when it is above the per diem limit. Attach documentation of the rate below." },
           { "key": "per_diem_rate", "label": "Per diem: rate", "type": "currency", "min": 0 },
           { "key": "per_diem_days", "label": "Per diem: days", "type": "number", "min": 0, "decimals": 0 },
           { "key": "per_diem", "label": "Per diem", "type": "calculated", "format": "currency", "decimals": 2, "formula": "ROUND(per_diem_rate * per_diem_days, 2)" },
@@ -395,7 +420,7 @@ public static class SeedData
           { "key": "documents", "label": "Supporting documents", "type": "attachments", "maxFiles": 10, "requiredWhen": "conference_hotel",
             "help": "For example the event flyer or agenda, the list of staff attending, and hotel rate documentation." },
           { "key": "notes", "label": "Notes", "type": "section",
-            "help": "Meal rates and the hotel limit follow the Federal OMB (GSA) per diem rates for the destination, which this form looks up from gsa.gov for the ZIP code and dates you enter. Each state and city has a different lodging and M&IE rate; the first and last day of travel are paid at 75% of the daily meals rate. Lodging expenses may exceed the federal per diem rate if the hotel is the site of the conference, seminar, or meeting. If the “conference hotel” is not available, lodging may be paid for similar accommodations at a rate not to exceed the “conference hotel” rate. Kindly attach documentation.\n\nUpon returning from the trip AND in order to be eligible for reimbursement, all employees must file a Professional Development Report with their reimbursement claim. Include key issues that were addressed at the event and its relevance to improving instruction or the operation of the district.\n\nStaff member must reconcile this worksheet with actual expenditures with the Business Office. The reconciled Travel Request Form must be submitted to the Business Office within 3 weeks of the travel. All expenditures must be documented with original itemized receipts to be reimbursed. The Board of Education will only reimburse expenditures up to the maximum permitted by Federal OMB Guidelines." }
+            "help": "Meal rates and the hotel limit follow the Federal OMB (GSA) per diem rates for the destination, which this form looks up from gsa.gov for the ZIP code and dates you enter (outside the US: the U.S. State Department's foreign per diem rates for the city). Each state and city has a different lodging and M&IE rate; the first and last day of travel are paid at 75% of the daily meals rate. Lodging expenses may exceed the federal per diem rate if the hotel is the site of the conference, seminar, or meeting. If the “conference hotel” is not available, lodging may be paid for similar accommodations at a rate not to exceed the “conference hotel” rate. Kindly attach documentation.\n\nUpon returning from the trip AND in order to be eligible for reimbursement, all employees must file a Professional Development Report with their reimbursement claim. Include key issues that were addressed at the event and its relevance to improving instruction or the operation of the district.\n\nStaff member must reconcile this worksheet with actual expenditures with the Business Office. The reconciled Travel Request Form must be submitted to the Business Office within 3 weeks of the travel. All expenditures must be documented with original itemized receipts to be reimbursed. The Board of Education will only reimburse expenditures up to the maximum permitted by Federal OMB Guidelines." }
         ]
       },
       "flow": {

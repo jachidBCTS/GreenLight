@@ -20,7 +20,7 @@
     </div>
     @if (Model.LetterheadUrl is string letterhead) { <img class="letterhead print-letterhead" src="@letterhead" alt="@Model.Run.WorkflowName letterhead" /> }
     <div class="print-head">
-        <div><h1>@Model.Run.WorkflowName</h1><div class="muted">Request #@Model.Run.Id</div></div>
+        <div><h1>@Model.Run.WorkflowName</h1><div class="muted">Request #@Model.Run.Id@(Model.Run.Title.Length > 0 ? " · " + Model.Run.Title : "")</div></div>
         <div><strong>@label</strong></div>
     </div>
     <dl class="print-meta">

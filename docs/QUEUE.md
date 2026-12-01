@@ -7,25 +7,15 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- #41 International per diem (Dec 1): GSA's API is continental US only. Keep our own monthly table of
-  foreign rates (State Dept Office of Allowances; Alaska/Hawaii/territories from DTMO) and look up
-  country + city on the Work Related Travel form like the GSA lookup. First test whether State's
-  official feed (Data.gov "Foreign Per Diem Rates by Location", aoprals.state.gov) still works → scheduled
-  monthly refresh; if not, admin uploads the monthly file. No paid third-party API.
-- #42 Label shifts when a department is picked (Dec 1, Work Related Travel form): "School/Department"
-  label drops down when the "Final approval: …" line appears under the dropdown; keep the label lined
-  up with the box (top-align label to the field, not centered on field + note).
-- #43 Conference-hotel checkbox placement (Dec 1, Work Related Travel form): move "My hotel is the
-  conference hotel (or a similar hotel at no more than its rate)" from below the expenses table to just
-  below the Additional Lodging line (inside the table, right after it), since it affects lodging.
-- #44 Request title/subject (Dec 1): let the submitter give a request its own short title (e.g. "NYC
-  conference – March") so several requests of the same form (e.g. Work Related Travel) can be told
-  apart. Show it in the redesigned emails (subject line + header, with the form name kept) and likely
-  in request lists/page. Clarify at batch start: optional or required, per form or every form, and
-  whether a builder can fill it from a field (e.g. destination + dates).
+(none)
 
 ## Done
 
+- #41 International per diem (Dec 1): State Dept rates uploaded monthly on Admin → Rates (instructions on the page);
+  "Outside the US" + city on the travel form. Official feed not testable from here (network) — see NOTES.
+- #42 Department label (Dec 1): the "Final approval" line sits under the box; label stays level (`.sf-listed`).
+- #43 Conference-hotel tick box (Dec 1): its own worksheet row under Additional Lodging (tick boxes now allowed in worksheets).
+- #44 Request title (Dec 1): optional box on every form; in email subjects, the email card, lists, request page, printout.
 - #37 Test requests (Dec 1): only the tester can open, decide or work on them (security review fix).
 - #38 View As (Dec 1): forms' live checking allowed, so forms look right; saving still blocked.
 - #39 Go live (Dec 1): keeping requests keeps the signature pictures they use.

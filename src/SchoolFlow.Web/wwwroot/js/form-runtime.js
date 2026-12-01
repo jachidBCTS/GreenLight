@@ -44,7 +44,7 @@
   /**
    * @param root      element to render into
    * @param options   { definition, evaluate(values, init) → Promise<state>, submit(values) → Promise<{ok, state, runId}>,
-   *                    onSuccess(runId), preview, initialValues (answers to prefill, e.g. from a previous request),
+   *                    onSuccess(runId), preview, requestTitle (show the optional "Request title" box), initialValues (answers to prefill, e.g. from a previous request),
  *                    previousDisplay ({ key: text } — how answers read before, for "Was: …" when one is changed),
    *                    saveDraft(values) → Promise<{savedAt}> (adds a "Save for later" button; after the first
    *                    save, later changes are saved automatically) }
@@ -114,6 +114,7 @@
     function showPage(n, scroll) {
       page = Math.max(0, Math.min(pageCount - 1, n));
       for (const field of fields) controls[field.key].wrap.classList.toggle('sf-off-page', pageOf[field.key] !== page);
+      if (titleWrap) titleWrap.classList.toggle('sf-off-page', page !== 0);
       if (pageCount < 2) return;
       backButton.hidden = page === 0;
       nextButton.hidden = page === pageCount - 1;
@@ -177,6 +178,21 @@
       if (row.cost) keys.push(row.cost);
       return keys.map((k) => byKey[k.trim().toLowerCase()]).filter(Boolean);
     };
+    // Queue #44: the request's own short title (optional), so emails and lists can tell requests of the same form
+    // apart. Sent next to the answers as _title; the server keeps it on the request, not with the answers.
+    let titleWrap = null;
+    if (options.requestTitle) {
+      const titleId = 'sf-' + (++uid);
+      const titleBox = h('input', { id: titleId, type: 'text', maxlength: 120, autocomplete: 'off', placeholder: 'e.g. NYC conference – March' });
+      titleBox.value = String((options.initialValues || {})._title || '');
+      values._title = titleBox.value;
+      titleBox.addEventListener('input', () => { values._title = titleBox.value; autosave(); });
+      titleWrap = h('div', { class: 'sf-field sf-title' },
+        h('label', { class: 'sf-label', for: titleId }, 'Request title ', h('span', { class: 'sf-optional' }, '(optional)')),
+        titleBox,
+        h('p', { class: 'sf-help' }, 'A short name for this request, shown in emails and lists so you can tell your requests apart. Leave it blank to use the form’s name.'));
+      grid.appendChild(titleWrap);
+    }
     const held = new Set();
     fields.forEach((f) => { if (f.type === 'worksheet') (f.rows || []).forEach((row) => rowKeys(row).forEach((x) => held.add(x.key))); });
     for (const field of fields) if (field.type !== 'worksheet') controls[field.key] = buildField(field, held.has(field.key));
@@ -483,7 +499,21 @@
             box.textContent = '';
             box.classList.toggle('is-fallback', !!value && value.source === 'fallback');
             if (!value) {
-              box.appendChild(h('span', { class: 'muted' }, 'Enter the destination ZIP code and travel dates to look up the GSA rates.'));
+              box.appendChild(h('span', { class: 'muted' }, 'Enter the destination and travel dates to look up the per diem rates.'));
+              return;
+            }
+            if (value.source === 'not_found') {
+              box.classList.add('is-fallback');
+              box.append(h('strong', null, 'Rates not found'), h('span', { class: 'muted small' }, value.note));
+              return;
+            }
+            if (value.source === 'state') {
+              box.append(
+                h('strong', null, (value.city ? value.city + ', ' : '') + value.country + (value.city ? '' : ' (other places)')),
+                h('span', null, 'Meals & incidentals: up to ' + money(value.meals) + ' a day, ' + money(value.first_last_day) + ' on the first and last day'),
+                h('span', null, 'Hotel: up to ' + money(value.lodging) + ' a night'),
+                h('span', { class: 'muted small' }, (value.note ? value.note + ' ' : '') + 'U.S. State Department foreign per diem rates'
+                  + (value.rates_effective ? ', effective ' + value.rates_effective : '') + '.'));
               return;
             }
             const place = [value.city, value.county ? value.county + ' County' : '', value.state].filter(Boolean).join(', ');
@@ -503,7 +533,8 @@
           break;
         default:
           body = input(h('input', { id, type: 'text', placeholder: field.placeholder || null, maxlength: 10000 }), field.key, control);
-          if (field.type === 'text' && field.suggest === 'address' && !compact) body = addressSuggestions(body);
+          if (field.type === 'text' && field.suggest === 'address' && !compact) body = addressSuggestions(body, '/api/addresses?q=', 3);
+          if (field.type === 'text' && field.suggest === 'foreign_place' && !compact) body = addressSuggestions(body, '/api/perdiem/places?q=', 2);
       }
 
       if (compact) {
@@ -556,7 +587,8 @@
 
     // Text fields with "Suggest addresses": matching addresses appear under the box as people type; picking one
     // fills the box. The answer stays plain text, so a typed address that is not in the list is fine too.
-    function addressSuggestions(box) {
+    // Also used for places with State Department per diem rates ("foreign_place", queue #41).
+    function addressSuggestions(box, url, minLength) {
       box.setAttribute('autocomplete', 'off');
       box.setAttribute('role', 'combobox');
       box.setAttribute('aria-autocomplete', 'list');
@@ -567,9 +599,9 @@
       const search = debounce(async () => {
         const query = box.value.trim();
         const mine = ++latest;
-        if (query.length < 3) { close(); return; }
+        if (query.length < minLength) { close(); return; }
         let data;
-        try { data = await api('GET', '/api/addresses?q=' + encodeURIComponent(query)); } catch (e) {
+        try { data = await api('GET', url + encodeURIComponent(query)); } catch (e) {
           // Queue #27: too many searches gets a word in the list; anything else just closes it (typing still works).
           if (!/too many/i.test(e.message || '') || mine !== latest) { close(); return; }
           list.textContent = '';
@@ -717,7 +749,7 @@
         control.error.textContent = e.message;
         control.error.hidden = false;
       });
-      return h('div', null, select, hint);
+      return h('div', { class: 'sf-listed' }, select, hint);
     }
 
     function buildAttachments(field, id, control) {

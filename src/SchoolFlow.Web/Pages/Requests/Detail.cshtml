@@ -1,7 +1,7 @@
 @page "/Requests/Detail/{id:int}"
 @model SchoolFlow.Web.Pages.Requests.DetailModel
 @{
-    ViewData["Title"] = $"{Model.Run.WorkflowName} #{Model.Run.Id}";
+    ViewData["Title"] = Model.Run.Label;
     var (label, css) = Ui.Status(Model.Run);
 }
 @section Hero {
@@ -19,6 +19,7 @@
     }
     <div>
         <h1>@Model.Run.WorkflowName <span class="muted">#@Model.Run.Id</span></h1>
+        @if (Model.Run.Title.Length > 0) { <p class="req-title-line">@Model.Run.Title</p> }
         @if (heroNow is not null)
         {
             <p class="hero-now">@(heroNow.State == "returned" ? "Sent back: " : "Now: ")@heroNow.Title@(heroNow.Who is null ? "" : " · " + (heroNow.State == "current" ? "waiting on " : "") + heroNow.Who)</p>

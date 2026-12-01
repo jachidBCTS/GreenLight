@@ -479,6 +479,48 @@ namespace SchoolFlow.Web.Migrations.SqlServer
                     b.ToTable("DirectoryGroups");
                 });
 
+            modelBuilder.Entity("SchoolFlow.Web.Data.ForeignPerDiemRate", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Country")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("EffectiveDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Location")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<decimal>("Lodging")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("Meals")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("SeasonEnd")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SeasonStart")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Country");
+
+                    b.ToTable("ForeignPerDiemRates");
+                });
+
             modelBuilder.Entity("SchoolFlow.Web.Data.FormDraft", b =>
                 {
                     b.Property<int>("Id")
@@ -1036,6 +1078,13 @@ namespace SchoolFlow.Web.Migrations.SqlServer
 
                     b.Property<long?>("TicketId")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)")
+                        .HasDefaultValue("");
 
                     b.Property<long?>("TriggerTicketId")
                         .HasColumnType("bigint");

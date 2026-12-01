@@ -85,7 +85,7 @@ else
             {
                 var (label, css) = Ui.Status(r);
                 <tr>
-                    <td><a href="/Requests/Detail/@r.Id"><strong>@r.WorkflowName</strong></a> <span class="muted">#@r.Id</span>@if (r.IsTest) { <span class="pill test">Test</span> }</td>
+                    <td><a href="/Requests/Detail/@r.Id"><strong>@r.WorkflowName</strong></a> <span class="muted">#@r.Id</span>@if (r.IsTest) { <span class="pill test">Test</span> }@if (r.Title.Length > 0) { <span class="req-title">@r.Title</span> }</td>
                     @if (Model.ShowsOthers) { <td data-label="Submitted by">@r.SubmitterName</td> }
                     <td data-label="Department">@(r.DepartmentName.Length > 0 ? r.DepartmentName : "—")</td>
                     <td data-label="Status"><span class="pill @css">@label</span>

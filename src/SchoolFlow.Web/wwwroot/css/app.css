@@ -679,6 +679,7 @@ html.a11y .pal-group > summary::after { transition: none; }
 .ws-item, .ws-no { font-weight: 600; }
 .ws-desc { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; }
 .ws-desc .sf-error { flex-basis: 100%; margin-top: 2px; }
+.ws-desc > .sf-field { margin: 0; padding: 0; flex: 1 1 100%; }   /* a tick box with a worksheet row of its own (queue #43) */
 .ws-cost { text-align: right; display: flex; justify-content: flex-end; align-items: center; }
 .ws-row.is-sum { border-top: 2px solid var(--ink-2); font-weight: 700; }
 .ws-row.is-sum .ws-desc { justify-content: flex-end; }
@@ -724,6 +725,9 @@ html.a11y .pal-group > summary::after { transition: none; }
   .sf-paper .sf-field:not(.sf-stack):not(.sf-section):not(.sf-worksheet) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: end; }
   .sf-paper .sf-field:not(.sf-stack) > .sf-label { margin-bottom: 3px; white-space: nowrap; }
   .sf-paper .sf-field:not(.sf-stack) > .sf-help, .sf-paper .sf-field:not(.sf-stack) > .sf-error { grid-column: 1 / -1; }
+  /* A department's "Final approval: …" line goes under the box, so the label stays level with the box (queue #42). */
+  .sf-paper .sf-field:not(.sf-stack) > .sf-listed { display: contents; }
+  .sf-paper .sf-field:not(.sf-stack) > .sf-listed > .sf-help { grid-column: 2; margin-top: 2px; }
 }
 .form-shell:has(.sf-paper), .form-shell:has(.sf-worksheet) { max-width: 920px; }
 
@@ -1248,3 +1252,12 @@ body.outage { background: var(--bg, #f4f7f5); }
 
 /* #33 "Needs action" switch beside the request filters */
 .filter-check { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; padding: 0 4px; white-space: nowrap; }
+
+/* ---- request title (queue #44) ---- */
+.req-title { display: block; font-size: 13px; color: var(--ink-2, #555); font-weight: 600; overflow-wrap: anywhere; }
+.req-title-line { margin: 2px 0 0; font-weight: 600; font-size: 16px; overflow-wrap: anywhere; }
+.sf-optional { font-weight: 400; color: var(--muted, #6b7280); font-size: 13px; }
+.sf-title { grid-column: 1 / -1; }
+.team-body > h3 { margin: 14px 0 6px; font-size: 15px; }
+.foreign-steps { margin: 0 0 12px; padding-left: 22px; }
+.foreign-steps li { margin: 4px 0; }
