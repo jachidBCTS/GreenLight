@@ -14,9 +14,29 @@ public sealed record PerDiemArea(string City, string County, string State, decim
 /// with null for a lookup that failed, and the standard rate the district keeps for when GSA cannot answer.
 /// Built by the web app before the form is evaluated, so evaluating stays free of network calls.
 /// </summary>
+/// <summary>
+/// The State Department's foreign per diem rates for one place (queue #41): a country and a post (city), or the
+/// country's "Other" rate for anywhere else in it. Seasons are month/day ranges (MMDD numbers, e.g. 0101–1231).
+/// </summary>
+public sealed record ForeignPlace(string Country, string Location, bool IsOther, IReadOnlyList<ForeignSeason> Seasons, DateTime? Effective);
+
+public sealed record ForeignSeason(int Start, int End, decimal Lodging, decimal Meals)
+{
+    /// <summary>Whether a day falls in this season (a season may run over New Year, e.g. 1101–0331).</summary>
+    public bool Covers(DateTime day)
+    {
+        var md = day.Month * 100 + day.Day;
+        return Start <= End ? md >= Start && md <= End : md >= Start || md <= End;
+    }
+}
+
 public sealed class PerDiemDirectory
 {
     public Dictionary<(string Zip, int FiscalYear), PerDiemArea?> Areas { get; } = new();
+    /// <summary>Foreign destinations as typed ("Paris, France", trimmed and lower-cased) → the rates found, or null when unknown.</summary>
+    public Dictionary<string, ForeignPlace?> Foreign { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Whether any foreign rates have been loaded on this site at all.</summary>
+    public bool ForeignLoaded { get; init; }
     public decimal StandardMeals { get; init; }
     public decimal StandardLodging { get; init; }
     /// <summary>"gsa", or "simulated" when example rates stand in for GSA (development only).</summary>
@@ -94,6 +114,52 @@ public sealed class PerDiemDirectory
                 + $"the fiscal year {ratesYear} rates are shown for reference. A request that needs these rates (meals or a hotel) can be submitted once GSA publishes them, usually in August."
                 + (Source == "simulated" ? " (Example rates: GSA is not connected on this test site.)" : "");
         }
+        return record;
+    }
+
+    /// <summary>The key a typed foreign destination is filed under.</summary>
+    public static string PlaceKey(object? raw) => string.Join(' ', Values.ToText(raw).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
+
+    /// <summary>
+    /// The answer stored for a per diem field with a destination outside the US (queue #41): the State Department's
+    /// meals and incidentals rate (75% for the first and last day) and the highest nightly hotel limit over the stay.
+    /// The keys match a GSA answer, so the same formulas (gsa.meals, gsa.lodging) work for both.
+    /// </summary>
+    public Dictionary<string, object?> QuoteForeign(string place, DateTime from, DateTime? to)
+    {
+        var record = Values.NewDict();
+        record["zip"] = "";
+        record["place"] = place.Trim();
+        record["fiscal_year"] = (decimal)FiscalYear(from);
+        record["county"] = "";
+        Foreign.TryGetValue(PlaceKey(place), out var found);
+        if (found is null)
+        {
+            record["meals"] = 0m; record["first_last_day"] = 0m; record["lodging"] = 0m;
+            record["city"] = ""; record["state"] = ""; record["country"] = "";
+            record["standard"] = false;
+            record["source"] = "not_found";
+            record["note"] = ForeignLoaded
+                ? "This place is not in the State Department's list. Type the city and pick it from the list, for example “Paris, France”."
+                : "The State Department's international rates have not been loaded on this site yet. Please ask an administrator (Admin → Rates).";
+            return record;
+        }
+        decimal meals = 0, lodging = 0;
+        foreach (var night in Nights(from, to))
+            foreach (var season in found.Seasons.Where(s => s.Covers(night))) lodging = Math.Max(lodging, season.Lodging);
+        var lastDay = to is DateTime t && t.Date > from.Date ? t.Date : from.Date;
+        for (var day = from.Date; day <= lastDay && day < from.Date.AddDays(400); day = day.AddDays(1))
+            foreach (var season in found.Seasons.Where(s => s.Covers(day))) meals = Math.Max(meals, season.Meals);
+        record["meals"] = meals;
+        record["first_last_day"] = Math.Round(meals * 0.75m, 2);
+        record["lodging"] = lodging;
+        record["city"] = found.IsOther ? "" : found.Location;
+        record["state"] = found.Country;
+        record["country"] = found.Country;
+        record["standard"] = found.IsOther;
+        record["source"] = "state";
+        record["rates_effective"] = found.Effective is DateTime e ? e.ToString("yyyy-MM-dd") : "";
+        record["note"] = found.IsOther ? $"{found.Country} has no separate rate for this city, so the rate for other places in {found.Country} is used." : "";
         return record;
     }
 }

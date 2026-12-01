@@ -115,10 +115,12 @@ public sealed class PerDiemService
     private readonly IMemoryCache _cache;
     private readonly SchoolCalendar _calendar;
     private readonly ILogger<PerDiemService> _log;
+    private readonly ForeignPerDiemStore _foreign;
 
-    public PerDiemService(IMemoryCache cache, SchoolCalendar calendar, ILogger<PerDiemService> log, IPerDiemSource? source = null)
+    public PerDiemService(IMemoryCache cache, SchoolCalendar calendar, ILogger<PerDiemService> log, ForeignPerDiemStore foreign, IPerDiemSource? source = null)
     {
         _source = source;
+        _foreign = foreign;
         _cache = cache;
         _calendar = calendar;
         _log = log;
@@ -132,6 +134,10 @@ public sealed class PerDiemService
         var fields = form.Fields.Where(f => f.Type == FieldTypes.PerDiem && f.PerDiem is not null).ToList();
         if (fields.Count == 0) return null;
         var rates = await _calendar.RatesAsync(ct);
+        object? Raw(string? key) => !string.IsNullOrWhiteSpace(key) && input.TryGetValue(key.Trim(), out var v) ? v : null;
+        // Destinations outside the US (queue #41): the State Department's rates an admin uploaded.
+        var places = fields.Select(f => Values.ToText(Raw(f.PerDiem!.Place)).Trim()).Where(p => p.Length > 0).ToList();
+        var foreign = places.Count > 0 ? await _foreign.LoadAsync(ct) : null;
         decimal Rate(string key) => rates.TryGetValue(key, out var v) && Values.TryToNumber(v, out var d) ? d : 0m;
         var directory = new PerDiemDirectory
         {
@@ -139,12 +145,15 @@ public sealed class PerDiemService
             StandardLodging = Rate(StandardLodgingKey),
             Source = _source?.Source ?? "gsa",
             Problem = _source is null ? "GSA is not set up on this site (no API key)" : null,
+            ForeignLoaded = foreign?.Loaded == true,
         };
+        if (foreign is not null)
+            foreach (var place in places) directory.Foreign[PerDiemDirectory.PlaceKey(place)] = foreign.Find(place);
         if (_source is null) return directory;
 
-        object? Raw(string? key) => !string.IsNullOrWhiteSpace(key) && input.TryGetValue(key.Trim(), out var v) ? v : null;
         foreach (var field in fields)
         {
+            if (Values.ToText(Raw(field.PerDiem!.Place)).Trim().Length > 0) continue;
             var zip = PerDiemDirectory.CleanZip(Raw(field.PerDiem!.Zip));
             if (zip is null || !Values.TryToDate(Raw(field.PerDiem.From), out var from)) continue;
             DateTime? to = Values.TryToDate(Raw(field.PerDiem.To), out var end) ? end : null;

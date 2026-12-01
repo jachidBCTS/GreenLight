@@ -16,7 +16,7 @@
     {
         <div class="copy-bar filled"><span class="grow"><strong>Changes asked for@(Model.Asked.DecidedBy is null ? "" : " by " + Model.Asked.DecidedBy):</strong> <span class="pre">@Model.Asked.Comment</span></span></div>
     }
-    <div id="form-root" data-run-id="@Model.Run.Id" data-workflow-id="@Model.Run.WorkflowId"></div>
+    <div id="form-root" data-run-id="@Model.Run.Id" data-workflow-id="@Model.Run.WorkflowId" data-title="@Model.Run.Title"></div>
     <script type="application/json" id="form-definition">@Html.Raw(Model.FormJson)</script>
     <script type="application/json" id="form-values">@Html.Raw(Model.ValuesJson)</script>
     <script type="application/json" id="form-previous">@Html.Raw(Model.PreviousJson)</script>

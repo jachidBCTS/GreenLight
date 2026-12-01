@@ -38,6 +38,51 @@ else
 <p class="muted small" data-tip="page">A change applies to requests submitted from now on. Requests already submitted keep the amounts they were submitted with. Every change is recorded in the audit log.</p>
 <p class="muted small" data-tip="page">Meal rates and hotel limits on the travel form come from gsa.gov, looked up for each trip's ZIP code and dates. The two “GSA fallback” amounts are used only when gsa.gov cannot be reached (the request is then marked for the business office to check). Set them to GSA's standard rate for the current year, which GSA publishes each October.</p>
 
+<details class="panel team-card" id="foreign" open="@(Model.ForeignPlaces == 0 || Model.ForeignOutOfDate ? "open" : null)">
+    <summary><span class="team-head">
+        <span class="team-name">International per diem rates</span>
+        @if (Model.ForeignPlaces == 0) { <span class="pill bad">Not loaded yet</span> }
+        else if (Model.ForeignOutOfDate) { <span class="pill warn">Out of date</span> }
+        else { <span class="pill muted">@Model.ForeignPlaces.ToString("N0") places in @Model.ForeignCountries.ToString("N0") countries</span> }
+    </span></summary>
+    <div class="team-body">
+    <p class="muted small" data-tip>For travel outside the US, the travel form uses the U.S. State Department's foreign per diem rates (meals &amp; incidentals and the hotel limit). GSA has no lookup for other countries, so the rates are kept here and updated each month by uploading the State Department's file.</p>
+    @if (Model.ForeignPlaces == 0)
+    {
+        <div class="flash warn">No international rates are loaded yet. Travel requests for a destination outside the US cannot be submitted until they are. Follow the steps below.</div>
+    }
+    else
+    {
+        if (Model.ForeignOutOfDate)
+        {
+            <div class="flash warn">These rates are from before this month. The State Department publishes new rates on the 1st of each month: please upload this month's file.</div>
+        }
+        if (Model.ForeignUpload is { } up)
+        {
+            <p>Loaded: <strong>@up.Value</strong> <span class="muted small">Uploaded @Ui.Local(up.UpdatedAt).ToString("MMM d, yyyy") by @up.UpdatedBy.</span></p>
+        }
+        else
+        {
+            <p>Loaded: <strong>@Model.ForeignPlaces.ToString("N0") places in @Model.ForeignCountries.ToString("N0") countries</strong> <span class="muted small">Made-up example rates on this test site; upload the State Department's file to replace them.</span></p>
+        }
+    }
+
+    <h3>How to update the rates (once a month, on or after the 1st)</h3>
+    <ol class="foreign-steps">
+        <li>Open the State Department's <a href="https://aoprals.state.gov/web920/per_diem.asp" target="_blank" rel="noopener">Foreign Per Diem Rates page</a> (Office of Allowances).</li>
+        <li>Download the <strong>full table of rates for all countries</strong>. Choose Excel (.xlsx) if it is offered; CSV and XML files also work. Do not download a single country.</li>
+        <li>Below, choose the downloaded file and select <strong>Upload rates</strong>.</li>
+        <li>Check the message at the top of the page: it should list well over 100 countries. If it says the file could not be read, nothing was changed and last month's rates stay in use. Try another format (Excel, CSV or XML) of the same table.</li>
+    </ol>
+    <form method="post" asp-page-handler="Foreign" enctype="multipart/form-data" class="dept-form">
+        <div><label class="lbl" for="f-file">State Department rates file</label><input id="f-file" type="file" name="file" required accept=".xlsx,.csv,.xml,.txt" /></div>
+        <div class="dept-save"><button class="btn primary">Upload rates</button></div>
+    </form>
+    <p class="muted small" data-tip>The file needs columns for country, post (city), season start and end, lodging and M&amp;IE (meals and incidentals); their exact order does not matter. Uploading replaces all international rates at once. Requests already submitted keep the rates they were submitted with.</p>
+    <p class="muted small" data-tip>On the form, the traveller picks “Outside the US” and types the city, then picks it from the list. A city the State Department does not list separately gets that country's “other places” rate. The first and last day of travel get 75% of the meals rate, as for GSA. Alaska, Hawaii and US territories are not in this list (the Defense Department sets those rates); enter their ZIP code as usual.</p>
+    </div>
+</details>
+
 <section class="panel">
     <h2>Add a rate</h2>
     <form method="post" asp-page-handler="Add" class="dept-form">

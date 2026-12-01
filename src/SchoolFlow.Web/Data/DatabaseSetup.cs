@@ -53,6 +53,7 @@ public static class DatabaseSetup
         // Once, after the update that shared definitions between runs: move older runs' own copies over.
         SchoolFlow.Web.Services.DefinitionStore.MoveLegacy(db, log);
         SchoolFlow.Web.Services.SeedData.EnsureStarterWorkflows(db, sampleDepartments: sp.GetRequiredService<IWebHostEnvironment>().IsDevelopment());
+        if (sp.GetRequiredService<IWebHostEnvironment>().IsDevelopment()) SchoolFlow.Web.Services.SeedData.EnsureExampleForeignRates(db);
         SchoolFlow.Web.Services.Categories.EnsureFromWorkflows(db);
         // Remember the district name for alert emails sent while the database is down.
         SchoolFlow.Web.Services.SiteSettings.LoadAsync(db).GetAwaiter().GetResult();

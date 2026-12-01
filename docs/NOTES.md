@@ -170,6 +170,29 @@ The full design notes moved out of CLAUDE.md (Nov 22, 2026) to keep every sessio
   district-kept now; the old `meal_*` rates are no longer seeded. **Not verified against the real GSA
   API** (the reply shape in `GsaPerDiemClient.Parse` follows GSA's documentation; this workspace cannot
   reach api.gsa.gov). An existing site keeps its old Travel workflow until the new one is imported.
+- **International per diem (queue #41, Dec 1, 2026):** GSA's API is continental US only. Foreign rates (State Dept
+  Office of Allowances, DSSR 925, new each month on the 1st) live in `ForeignPerDiemRate` (one row per season), replaced
+  as a whole by an admin's upload on Admin → Rates (`ForeignPerDiemFile`: .xlsx/.csv/.xml, columns found by heading —
+  country, post/location, season start/end, lodging, M&IE or meals+incidentals, effective date; fewer than 20 countries
+  is refused; setting `foreignPerDiem.uploaded`; audited). `ForeignPerDiemStore` caches the table 1 h. A per diem field's
+  optional `perDiem.place` (text field, `suggest: "foreign_place"` → `GET api/perdiem/places?q=`) wins over the ZIP when
+  answered: `PerDiemDirectory.QuoteForeign` → same keys as GSA (meals = highest M&IE over the travel days, 75% first/last,
+  lodging = highest season over the nights, `country`, `source: "state"`, `rates_effective`); a city not listed → the
+  country's "[Other]" row; unknown place / nothing uploaded → `source: "not_found"`, an error when the field is required.
+  Travel template: `dest_where` radio (In the US / Outside the US, not required so old drafts work), `dest_place`.
+  Development seeds 8 made-up places (`SeedData.EnsureExampleForeignRates`). **Not verified:** the State Dept's real file
+  layout and download link (this workspace's network blocks state.gov; a personal environment
+  "legendary-octo-umbrella" allowing aoprals.state.gov, allowances.state.gov and catalog.data.gov was created Dec 1 for a
+  later session to check the official feed and a real file). No automatic monthly download yet — upload only (owner OK'd
+  the fallback). Alaska/Hawaii/territories (DTMO rates) are not covered: they still go by ZIP through GSA.
+- **Request title (queue #44, Dec 1, 2026):** optional, every form, no automatic title (owner's choices). `WorkflowRun.Title`
+  (120), sent by the form page as `_title` next to the answers (never a field key; drafts keep it in their values; "start
+  from a previous request" does not copy it), set on submit and resubmit (`CleanTitle`). `WorkflowRun.Label` =
+  "Title (Form #id)" or "Form #id" is used for email subjects and the email card's Request row; lists, the request page and
+  printout show it; flow steps can use `run.title`.
+- **Travel import file** (Dec 1, 2026): `deploy/templates/Request for Work Related Travel (import in Workflows).json` is the
+  current travel template for a site that already has an older travel form (import → new draft → publish, retire the old
+  one). A test keeps it equal to `SeedData.Travel`: regenerate it whenever the template changes.
 - **Performance (Nov 19, 2026, measured with ~6,000 runs / 7,500 approvals / 18,000 notifications):** every
   page 4–14 ms, Reports 40 ms, CSV export of 5,000 runs 0.43 s (was 1.2 s), ≤ 9 queries a page. Keep:
   list pages read `WorkflowRun.ListColumns` (no answers); department/location lists are cached 30 s in

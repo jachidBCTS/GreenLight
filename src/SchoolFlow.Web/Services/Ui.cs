@@ -76,6 +76,10 @@ public static class Ui
         var source = T("source");
         var place = string.Join(", ", new[] { T("city"), T("county").Length > 0 ? T("county") + " County" : "", T("state") }.Where(p => p.Length > 0));
         var rates = $"Meals & incidentals {Money("meals")}/day ({Money("first_last_day")} first and last day) · Hotel up to {Money("lodging")}/night";
+        if (source == "not_found") return "Rates not found — " + T("note");
+        if (source == "state")
+            return $"{(T("city").Length > 0 ? T("city") + ", " + T("country") : T("country") + " (other places)")} · {rates} · U.S. State Department rates"
+                + (T("rates_effective").Length > 0 ? $" effective {T("rates_effective")}" : "");
         return source switch
         {
             "fallback" => $"Standard rate used — {T("note")} · ZIP {T("zip")} · {rates}",

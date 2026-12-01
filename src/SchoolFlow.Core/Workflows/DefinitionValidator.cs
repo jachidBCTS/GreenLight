@@ -62,7 +62,7 @@ public static class DefinitionValidator
             foreach (var key in sheet.Rows.SelectMany(r => r.FieldKeys()))
             {
                 if (!byKey.TryGetValue(key, out var field)) Error($"a row mentions '{key}', which is not a field on this form.");
-                else if (Array.IndexOf(FieldTypes.InWorksheet, field.Type) < 0) Error($"'{key}' cannot go inside a worksheet. Use text, number, currency, date, time, dropdown or calculated fields.");
+                else if (Array.IndexOf(FieldTypes.InWorksheet, field.Type) < 0) Error($"'{key}' cannot go inside a worksheet. Use text, number, currency, date, time, dropdown, tick box or calculated fields.");
                 else if (!used.Add(key)) Error($"'{key}' is used more than once in a worksheet. Each field can appear in one place.");
             }
         }
@@ -145,6 +145,7 @@ public static class DefinitionValidator
                     else if (Array.IndexOf(allowed, type) < 0) Error($"'{key}' ({what}) must be a {string.Join(" or ", allowed)} field.");
                 }
                 Needs(f.PerDiem?.Zip, "the destination ZIP code", new[] { FieldTypes.Text, FieldTypes.Number }, true);
+                Needs(f.PerDiem?.Place, "a destination outside the US", new[] { FieldTypes.Text }, false);
                 Needs(f.PerDiem?.From, "the first day of travel", new[] { FieldTypes.Date }, true);
                 Needs(f.PerDiem?.To, "the last day of travel", new[] { FieldTypes.Date }, false);
             }
@@ -169,7 +170,7 @@ public static class DefinitionValidator
                 if (!string.IsNullOrWhiteSpace(src) && Formula.TryParse(src, out var parsed, out _)) refs.UnionWith(parsed!.References);
             // A per diem field reads its ZIP code and date fields (as the form evaluator orders it).
             if (f.Type == FieldTypes.PerDiem && f.PerDiem is { } perDiem)
-                foreach (var key in new[] { perDiem.Zip, perDiem.From, perDiem.To })
+                foreach (var key in new[] { perDiem.Zip, perDiem.Place, perDiem.From, perDiem.To })
                     if (!string.IsNullOrWhiteSpace(key)) refs.Add(key.Trim());
             if (!string.IsNullOrWhiteSpace(f.DistrictField)) refs.Add(f.DistrictField.Trim());
             return refs.Where(keys.Contains);

@@ -15,16 +15,64 @@ public class RatesModel : PageModel
     private readonly SchoolCalendar _reference;
     private readonly AuditService _audit;
 
-    public RatesModel(AppDbContext db, SchoolCalendar reference, AuditService audit)
+    private readonly ForeignPerDiemStore _foreign;
+
+    public RatesModel(AppDbContext db, SchoolCalendar reference, AuditService audit, ForeignPerDiemStore foreign)
     {
         _db = db;
         _reference = reference;
         _audit = audit;
+        _foreign = foreign;
     }
 
     public List<Rate> Rates { get; private set; } = new();
 
-    public async Task OnGetAsync() => Rates = await _db.Rates.AsNoTracking().OrderBy(r => r.Label).ToListAsync();
+    /// <summary>The State Department's foreign per diem rates now loaded (queue #41).</summary>
+    public int ForeignPlaces { get; private set; }
+    public int ForeignCountries { get; private set; }
+    public AppSetting? ForeignUpload { get; private set; }
+    public DateTime? ForeignEffective { get; private set; }
+
+    /// <summary>True when the loaded rates are from before this month: the State Department publishes new ones on the 1st.</summary>
+    public bool ForeignOutOfDate => ForeignUpload is not null && Ui.Local(ForeignUpload.UpdatedAt) < new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1)
+        && (ForeignEffective is not DateTime e || e < new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1));
+
+    public async Task OnGetAsync()
+    {
+        Rates = await _db.Rates.AsNoTracking().OrderBy(r => r.Label).ToListAsync();
+        var table = await _foreign.LoadAsync();
+        ForeignPlaces = table.Places.Count;
+        ForeignCountries = table.CountryNames.Count;
+        ForeignEffective = table.Places.Select(p => p.Place.Effective).Max();
+        ForeignUpload = await _db.Settings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == ForeignPerDiemStore.UploadedSetting);
+    }
+
+    /// <summary>Replaces the foreign per diem rates with the State Department's file (queue #41). Nothing changes if the file cannot be read.</summary>
+    public async Task<IActionResult> OnPostForeignAsync(IFormFile? file, CancellationToken ct)
+    {
+        if (file is null || file.Length == 0) return Flash("Choose the State Department's per diem file to upload.", false);
+        if (file.Length > 25_000_000) return Flash("That file is larger than 25 MB, which is too large for the per diem table.", false);
+        ForeignPerDiemFile.Result read;
+        await using (var stream = new MemoryStream())
+        {
+            await file.CopyToAsync(stream, ct);
+            stream.Position = 0;
+            read = ForeignPerDiemFile.Read(stream, file.FileName);
+        }
+        if (read.Error is not null) return Flash($"“{file.FileName}”: {read.Error} Nothing was changed.", false);
+        var countries = read.Rows.Select(r => r.Country.Trim().ToUpperInvariant()).Distinct().Count();
+        var places = read.Rows.Select(r => (r.Country.Trim().ToUpperInvariant(), r.Location.Trim().ToUpperInvariant())).Distinct().Count();
+        // A whole-world file has well over a hundred countries; a much smaller one is probably the wrong file.
+        if (countries < 20) return Flash($"“{file.FileName}” has rates for only {countries} countr{(countries == 1 ? "y" : "ies")}. Upload the full list for all countries. Nothing was changed.", false);
+        var effective = read.Rows.Max(r => r.EffectiveDate);
+        var name = Path.GetFileName(file.FileName);
+        var summary = $"{name}: {places:N0} places in {countries:N0} countries" + (effective is DateTime e ? $", latest rates effective {e:MMM d, yyyy}" : "") + ".";
+        await _foreign.ReplaceAsync(read.Rows, summary, User.Email(), ct);
+        _audit.Record(User, "rate.foreign_uploaded", "International per diem rates", summary + (read.Skipped > 0 ? $" {read.Skipped} incomplete rows skipped." : ""));
+        await _db.SaveChangesAsync(ct);
+        return Flash($"Loaded {places:N0} places in {countries:N0} countries. New travel requests use these rates; requests already submitted keep theirs."
+            + (read.Skipped > 0 ? $" {read.Skipped} incomplete rows were skipped." : ""), true);
+    }
 
     private IActionResult Flash(string message, bool ok)
     {

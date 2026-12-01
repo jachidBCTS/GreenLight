@@ -67,9 +67,9 @@ public class IndexModel : PageModel
                 task.StandIns = (task.StandIns.Length == 0 ? ";" : task.StandIns) + $"{to}={email};";
                 task.RebuildExtra();
                 _db.RunEvents.Add(new RunEventRow { RunId = run.Id, At = DateTime.UtcNow, NodeId = task.NodeId, Kind = "info", Message = $"{email} is away, so {to} can decide in their place." });
-                await _notifications.NotifyAsync(new[] { to }, $"Approval needed: {run.WorkflowName} #{run.Id}",
+                await _notifications.NotifyAsync(new[] { to }, $"Approval needed: {run.Label}",
                     $"You are standing in for {User.DisplayName()}. {(string.IsNullOrEmpty(run.SubmitterName) ? "A request" : run.SubmitterName + "’s request")} is waiting for a decision: {task.Title}.",
-                    $"/Requests/Detail/{run.Id}", ct, card: RunService.Card(run, "Approval needed", EmailTones.Blue, $"{run.WorkflowName} #{run.Id} needs your decision",
+                    $"/Requests/Detail/{run.Id}", ct, card: RunService.Card(run, "Approval needed", EmailTones.Blue, $"{run.Label} needs your decision",
                         $"You are standing in for **{User.DisplayName()}**, who is away. This request is waiting for a decision.", "Review and decide",
                         $"You got this because {User.DisplayName()} named you as their stand-in.",
                         new[] { new EmailRow("Step", RunService.StepText(task.Title, task.Position)), new EmailRow("Standing in for", User.DisplayName()) },

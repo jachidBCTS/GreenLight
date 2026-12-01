@@ -55,9 +55,10 @@ public sealed class RunServiceTests : IDisposable
     private RunService Service(AppDbContext db, IFreshserviceClient? freshservice = null, IPerDiemSource? perDiem = null, StudentScopeService? scope = null)
     {
         var calendar = new SchoolCalendar(db, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
+        var cache = new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
         return new(db, freshservice ?? _freshservice, new NotificationService(db, new EmailSettings(Config), Config), Files(db), calendar,
-            NullLogger<RunService>.Instance, roster: new SampleStudentRoster(), scope: scope, perDiem: new PerDiemService(new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()),
-                calendar, NullLogger<PerDiemService>.Instance, perDiem ?? new FixedPerDiem()));
+            NullLogger<RunService>.Instance, roster: new SampleStudentRoster(), scope: scope, perDiem: new PerDiemService(cache,
+                calendar, NullLogger<PerDiemService>.Instance, new ForeignPerDiemStore(db, cache), perDiem ?? new FixedPerDiem()));
     }
 
     /// <summary>A stand-in for GSA: $59 a day for meals and a $200 hotel limit everywhere (the rates the travel tests were written with).</summary>
@@ -1469,7 +1470,7 @@ public sealed class RunServiceTests : IDisposable
             var (form, id) = await Service(db).SubmitFormAsync(workflow, new Dictionary<string, object?> { ["miles"] = 120m, ["meal_days"] = 2m }, "t@school.org", "T", default);
             Assert.Null(id);
             Assert.Contains("mileage rate has not been set", form.Fields["miles"].Errors.Single());
-            Assert.Contains("enter the destination ZIP code", form.Fields["meal_days"].Errors.Single());   // meals come from GSA, by ZIP
+            Assert.Contains("enter the destination and travel dates", form.Fields["meal_days"].Errors.Single());   // meals come from GSA, by ZIP
         }
     }
 
@@ -2158,7 +2159,7 @@ public sealed class RunServiceTests : IDisposable
         Assert.Empty(form.Fields["lodging_rate"].Errors);                // $215 is under $220
 
         var over = await EvaluateTravelAsync(i => i["lodging_rate"] = 230m);
-        Assert.Contains("more than the GSA hotel limit", over.Fields["lodging_rate"].Errors.Single());
+        Assert.Contains("more than the per diem hotel limit", over.Fields["lodging_rate"].Errors.Single());
         var conference = await EvaluateTravelAsync(i => { i["lodging_rate"] = 230m; i["conference_hotel"] = true; });
         Assert.Empty(conference.Fields["lodging_rate"].Errors);          // the conference hotel may cost more…
         Assert.Contains("required", conference.Fields["documents"].Errors.Single());   // …with documentation
@@ -2655,5 +2656,131 @@ public sealed class RunServiceTests : IDisposable
         }
         await using (var db = Db())
             Assert.Equal(new byte[] { 1 }, (await db.SignatureImages.SingleAsync()).Data);
+    }
+
+    // ---- Dec 1 batch: international per diem (#41), request title (#44) ---------------------------
+
+    private async Task SeedForeignRatesAsync()
+    {
+        await using var db = Db();
+        SeedData.EnsureExampleForeignRates(db);
+    }
+
+    [Fact]
+    public async Task ForeignPerDiem_UsesTheStateDepartmentRates_ForADestinationOutsideTheUS()
+    {
+        await SeedForeignRatesAsync();
+        // Paris: $300/$150 to March 31, then $380/$160 from April 1.
+        var form = await EvaluateTravelAsync(i => { i["dest_where"] = "Outside the US"; i["dest_place"] = " paris,  FRANCE "; i["from_date"] = "2027-03-30"; i["to_date"] = "2027-04-02"; });
+        var rates = (Dictionary<string, object?>)form.Values["gsa"]!;
+        Assert.Equal("state", rates["source"]);
+        Assert.Equal("Paris", rates["city"]);
+        Assert.Equal("France", rates["country"]);
+        Assert.Equal(380m, rates["lodging"]);                            // the highest night of the stay
+        Assert.Equal(160m, rates["meals"]);
+        Assert.Equal(120m, rates["first_last_day"]);
+        Assert.Null(form.Values["dest_zip"]);                            // hidden, so not kept
+        Assert.Empty(form.Fields["gsa"].Errors);
+        Assert.Empty(form.Fields["lodging_rate"].Errors);
+        Assert.Contains("State Department", Ui.PerDiemText(rates));
+
+        // A city without a rate of its own: the country's "other places" rate.
+        var lyon = (Dictionary<string, object?>)(await EvaluateTravelAsync(i => { i["dest_where"] = "Outside the US"; i["dest_place"] = "Lyon, France"; })).Values["gsa"]!;
+        Assert.Equal(160m, lyon["lodging"]);
+        Assert.Equal("", lyon["city"]);
+        Assert.Contains("other places in France", (string)lyon["note"]!);
+
+        // A place that is not on the list cannot be submitted while meals or a hotel are claimed.
+        var nowhere = await EvaluateTravelAsync(i => { i["dest_where"] = "Outside the US"; i["dest_place"] = "Atlantis"; });
+        Assert.Equal("not_found", ((Dictionary<string, object?>)nowhere.Values["gsa"]!)["source"]);
+        Assert.Contains("not in the State Department's list", nowhere.Fields["gsa"].Errors.Single());
+        Assert.False(nowhere.IsValid);
+    }
+
+    [Fact]
+    public async Task ForeignPerDiem_BeforeAnyRatesAreUploaded_AsksForAnAdministrator()
+    {
+        var form = await EvaluateTravelAsync(i => { i["dest_where"] = "Outside the US"; i["dest_place"] = "Paris, France"; });
+        Assert.Contains("have not been loaded", form.Fields["gsa"].Errors.Single());
+    }
+
+    [Fact]
+    public async Task ForeignPerDiem_Suggestions_FindPlacesByCityOrCountry()
+    {
+        await SeedForeignRatesAsync();
+        await using var db = Db();
+        var store = new ForeignPerDiemStore(db, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
+        Assert.Equal("Paris, France", (await store.SearchAsync("par", default)).First());
+        Assert.Contains("Japan (other places)", await store.SearchAsync("japan", default));
+        Assert.Contains("Toronto, Ontario, Canada", await store.SearchAsync("toronto", default));
+        var table = await store.LoadAsync();
+        Assert.Equal("Toronto, Ontario", table.Find("Toronto, Ontario, Canada")!.Location);
+        Assert.True(table.Find("Kyoto, Japan")!.IsOther);
+        Assert.Null(table.Find("Paris, Texas"));
+    }
+
+    [Fact]
+    public void ForeignPerDiemFile_ReadsTheTable_ByItsHeadings()
+    {
+        var csv = "Foreign Per Diem Rates\n\nCountry Name,Post Name,Season Begin,Season End,Maximum Lodging Rate,M&IE Rate,Maximum Per Diem Rate,Effective Date\n"
+            + "FRANCE,Paris,01/01,03/31,\"$300\",150,450,12/01/2026\nFRANCE,Paris,04/01,12/31,380,160,540,12/01/2026\nFRANCE,[Other],1/1,12/31,160,110,270,12/01/2026\n,,,,,,,\nBAD ROW,,,,x,y,,\n";
+        var read = ForeignPerDiemFile.Parse(ForeignPerDiemFile.ReadCsv(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(csv))));
+        Assert.Null(read.Error);
+        Assert.Equal(3, read.Rows.Count);
+        Assert.Equal(1, read.Skipped);
+        Assert.Equal((401, 1231, 380m, 160m), (read.Rows[1].SeasonStart, read.Rows[1].SeasonEnd, read.Rows[1].Lodging, read.Rows[1].Meals));
+        Assert.Equal(new DateTime(2026, 12, 1), read.Rows[0].EffectiveDate);
+
+        // Meals and incidentals in two columns (as the Defense Department's tables have them) are added up.
+        var split = "COUNTRY,LOCATION,SEASON START,SEASON END,LODGING,LOCAL MEALS,LOCAL INCIDENTALS,PROPORTIONAL MEALS\nJAPAN,TOKYO,01/01,12/31,280,120,25,60\n";
+        Assert.Equal(145m, ForeignPerDiemFile.Parse(ForeignPerDiemFile.ReadCsv(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(split)))).Rows.Single().Meals);
+
+        var xml = "<rates><record><country_name>CANADA</country_name><post_name>Toronto, Ontario</post_name><season_start_date>01/01</season_start_date>"
+            + "<season_end_date>12/31</season_end_date><lodging_rate>250</lodging_rate><mie_rate>120</mie_rate></record>"
+            + "<record><country_name>CANADA</country_name><post_name>[Other]</post_name><season_start_date>01/01</season_start_date>"
+            + "<season_end_date>12/31</season_end_date><lodging_rate>150</lodging_rate><mie_rate>95</mie_rate></record></rates>";
+        var fromXml = ForeignPerDiemFile.Read(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(xml)), "rates.xml");
+        Assert.Null(fromXml.Error);
+        Assert.Equal(2, fromXml.Rows.Count);
+        Assert.Equal("Toronto, Ontario", fromXml.Rows[0].Location);
+
+        Assert.NotNull(ForeignPerDiemFile.Read(new MemoryStream(System.Text.Encoding.UTF8.GetBytes("a,b\n1,2\n")), "x.csv").Error);
+        Assert.NotNull(ForeignPerDiemFile.Read(new MemoryStream(new byte[] { 1, 2 }), "x.pdf").Error);
+    }
+
+    [Fact]
+    public void ForeignSeasons_CanRunOverNewYear()
+    {
+        var winter = new ForeignSeason(1101, 331, 100m, 50m);
+        Assert.True(winter.Covers(new DateTime(2027, 12, 25)));
+        Assert.True(winter.Covers(new DateTime(2027, 2, 1)));
+        Assert.False(winter.Covers(new DateTime(2027, 7, 4)));
+    }
+
+    [Fact]
+    public async Task RequestTitle_IsKept_AndNamesTheRequestInEmails()
+    {
+        var (runId, context) = await SubmitTravelAsync("Bergen County Technical Schools", i => i["_title"] = "  NJ   convention\n– March ");
+        Assert.False(context.ContainsKey("_title"));                    // kept on the request, not with the answers
+        await using var db = Db();
+        var run = await db.Runs.SingleAsync(r => r.Id == runId);
+        Assert.Equal("NJ convention – March", run.Title);
+        Assert.Equal($"NJ convention – March (Request for Work Related Travel #{runId})", run.Label);
+        var approval = await db.Notifications.FirstAsync(n => n.Title.StartsWith("Approval needed"));
+        Assert.Contains("NJ convention – March", approval.Title);
+        Assert.Equal(new string('x', 120), WorkflowRun.CleanTitle(new string('x', 300)));
+        Assert.Equal("", WorkflowRun.CleanTitle(null));
+    }
+
+    [Fact]
+    public void TravelImportFile_MatchesTheStarterTemplate()
+    {
+        // deploy/templates holds the travel form for sites that already have an older one (import in Workflows).
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "CLAUDE.md"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(dir!.FullName, "deploy", "templates", "Request for Work Related Travel (import in Workflows).json")));
+        var file = Json.Serialize(Json.ParseDefinition(doc.RootElement.GetProperty("definition").GetRawText()));
+        Assert.Equal(Json.Serialize(Json.ParseDefinition(SeedData.Templates.Single(t => t.Name == "Travel").Json)), file);
     }
 }

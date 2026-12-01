@@ -1169,14 +1169,25 @@ async function login(page, email) {
   await page.locator('.sf-option:has-text("Technical Schools")').click();
   await page.waitForFunction(() => document.querySelectorAll('.sf-field select option').length > 3);
   await field('School/Department').locator('select').selectOption({ label: 'Science' });
+  // Queue #42: the "Final approval: …" line goes under the box, and the label stays level with the box.
+  await page.waitForFunction(() => /Final approval/.test(document.body.textContent), null, { timeout: 5000 }).catch(() => {});
+  {
+    const dept = field('School/Department');
+    const label = await dept.locator('.sf-label').boundingBox();
+    const box = await dept.locator('select').boundingBox();
+    check(Math.abs((label.y + label.height) - (box.y + box.height)) < 8, 'the department label stays level with its box when the final approver line appears');
+  }
+  await page.screenshot({ path: S + '/shots/64-department-label.png', clip: await field('School/Department').boundingBox().then((b) => ({ x: b.x - 10, y: b.y - 10, width: b.width + 20, height: b.height + 20 })) });
+  // Queue #44: an optional title of the request's own.
+  await field('Request title').locator('input').fill('NJ convention – March');
   await field('Meeting/Conference Title').locator('input').fill('NJ Science Convention');
   await field('Location').locator('textarea').fill('Princeton, NJ');
-  check((await field('GSA per diem rates').textContent()).includes('Enter the destination ZIP code'), 'the GSA box asks for the ZIP code and dates first');
+  check((await field('Per diem rates').textContent()).includes('Enter the destination and travel dates'), 'the per diem box asks for the destination and dates first');
   await field('Destination ZIP code').locator('input').fill('08540');
   await field('From date').locator('input').fill('2027-03-10');
   await field('To date').locator('input').fill('2027-03-09');
   await page.waitForFunction(() => /Princeton/.test([...document.querySelectorAll('.sf-perdiem')].map((e) => e.textContent).join('')), null, { timeout: 8000 }).catch(() => {});
-  const gsaBox = await field('GSA per diem rates').textContent();
+  const gsaBox = await field('Per diem rates').textContent();
   check(gsaBox.includes('Princeton') && gsaBox.includes('$74.00 a day') && gsaBox.includes('$55.50 on the first and last day') && gsaBox.includes('up to $165.00 a night'),
     'the GSA rates for the ZIP code and dates appear on the form (' + gsaBox.replace(/\s+/g, ' ') + ')');
   await page.screenshot({ path: S + '/shots/62-gsa-rates.png', fullPage: true });
@@ -1189,17 +1200,23 @@ async function login(page, email) {
   await page.locator('.sf-field:has(> .sf-label:has-text("a.")) input').fill('New lab standards');
   await page.click('.sf-form button:has-text("Next")');
   await page.waitForSelector('.ws:visible');
-  check(await page.locator('.ws-row').count() === 17, 'the cost worksheet has the paper form\'s rows');
+  check(await page.locator('.ws-row').count() === 18, 'the cost worksheet has the paper form\'s rows');
+  {
+    // Queue #43: the conference-hotel tick box sits right under Additional Lodging.
+    const order = await page.locator('.ws-row').evaluateAll((rows) => rows.map((r) => r.textContent));
+    const extra = order.findIndex((t) => t.includes('Additional Lodging'));
+    check(extra > 0 && order[extra + 1].includes('My hotel is the conference hotel'), 'the conference hotel tick box is right under Additional Lodging');
+  }
   check((await page.locator('[aria-label="Lodging: rooms"]').inputValue()) === '1', 'rooms and persons start at 1 as on the paper form');
   await page.fill('[aria-label="Mileage: miles"]', '120');
   check(await page.locator('input[aria-label="Mileage: rate per mile"]').count() === 0 && (await page.locator('output[aria-label="Mileage: rate per mile"]').textContent()).includes('0.47'), 'the mileage rate is fixed, not typed in');
   await page.fill('[aria-label="Lodging: nights"]', '2');
   check((await page.locator('output[aria-label="Meals, full days: rate per day"]').textContent()) === '$74.00', 'the meal rates on the worksheet come from GSA');
-  check((await page.locator('output[aria-label="GSA hotel limit a night"]').textContent()) === '$165.00', 'the GSA hotel limit is shown in the lodging row');
+  check((await page.locator('output[aria-label="Per diem hotel limit a night"]').textContent()) === '$165.00', 'the GSA hotel limit is shown in the lodging row');
   await page.fill('[aria-label="Lodging: rate per night"]', '189');
   await page.click('.sf-form button[type=submit]');
   await page.waitForSelector('.sf-banner:not([hidden])');
-  check((await page.locator('.ws .sf-error:not([hidden])').allTextContents()).some((t) => t.includes('more than the GSA hotel limit')), 'a hotel rate above the GSA limit is refused');
+  check((await page.locator('.ws .sf-error:not([hidden])').allTextContents()).some((t) => t.includes('more than the per diem hotel limit')), 'a hotel rate above the GSA limit is refused');
   await page.screenshot({ path: S + '/shots/63-gsa-cap.png', fullPage: true });
   await page.fill('[aria-label="Lodging: rate per night"]', '160');
   await page.fill('[aria-label="Miscellaneous expenses"]', '30');
@@ -1218,7 +1235,18 @@ async function login(page, email) {
   const travelAnswers = await page.locator('.answers').textContent();
   check(travelAnswers.includes('$656.40') && travelAnswers.includes('Poster printing') && !travelAnswers.includes('Estimated Cost Worksheet'), 'the request shows the worksheet answers and the total');
   check((await page.locator('.timeline').textContent()).includes('Final approval — Science'), 'it goes to the department head first');
+  check((await page.locator('.req-title-line').textContent()) === 'NJ convention – March', 'the request page shows its own title');
   await login(page, 'admin@example.org');
+  await page.goto(base + '/Admin/Rates');
+  // Queue #41: international rates. A development site starts with a few example places.
+  check((await page.locator('#foreign summary').textContent()).includes('8 places in 4 countries'), 'the international per diem rates are listed with how many places are loaded');
+  await page.locator('#foreign summary').click();
+  await page.setInputFiles('#f-file', { name: 'one-country.csv', mimeType: 'text/csv', buffer: Buffer.from('Country,Post,Season Begin,Season End,Lodging,M&IE\nFRANCE,Paris,01/01,12/31,300,150\n') });
+  await page.click('#foreign button:has-text("Upload rates")');
+  await page.waitForSelector('.flash.bad');
+  check((await page.locator('.flash.bad').textContent()).includes('only 1 country') && (await page.locator('#foreign summary').textContent()).includes('8 places'), 'a file with only one country is refused and nothing changes');
+  await page.locator('#foreign summary').click();
+  await page.screenshot({ path: S + '/shots/65-international-rates.png', fullPage: true });
   await page.goto(base + '/Admin/Rates');
   check(await page.locator('.table tbody tr').count() === 3 && await page.locator('tr:has(code:text-is("rates.gsa_standard_meals"))').count() === 1, 'admins keep the mileage rate and the GSA fallback rates');
   const mileageRow = page.locator('tr:has(code:text-is("rates.mileage"))');
@@ -1240,6 +1268,22 @@ async function login(page, email) {
   await page.waitForSelector('.sf-form.sf-paper');
   await page.waitForFunction(() => document.querySelector('output[aria-label="Mileage: rate per mile"]')?.textContent.includes('0.7'), null, { timeout: 8000 }).catch(() => {});
   check((await page.locator('output[aria-label="Mileage: rate per mile"]').textContent()).includes('0.7'), 'new requests use the new rate');
+  // Queue #41: a trip outside the US uses the State Department's rates for the city.
+  await page.locator('.sf-option:has-text("Outside the US")').click();
+  await page.waitForSelector('input[placeholder="e.g. Paris, France"]');
+  check(!(await field('Destination ZIP code').isVisible()), 'the ZIP code box makes way for the city and country');
+  await page.locator('input[placeholder="e.g. Paris, France"]').pressSequentially('par', { delay: 30 });
+  await page.waitForSelector('.sf-suggest-item:has-text("Paris, France")', { timeout: 5000 }).catch(() => {});
+  await page.screenshot({ path: S + '/shots/66-foreign-suggest.png' });
+  await page.locator('.sf-suggest-item:has-text("Paris, France")').click();
+  await field('From date').locator('input').fill('2027-03-30');
+  await field('To date').locator('input').fill('2027-04-02');
+  await page.keyboard.press('Tab');
+  await page.waitForFunction(() => /Paris, France/.test([...document.querySelectorAll('.sf-perdiem')].map((e) => e.textContent).join('')), null, { timeout: 8000 }).catch(() => {});
+  const foreignBox = await field('Per diem rates').textContent();
+  check(foreignBox.includes('Paris, France') && foreignBox.includes('up to $160.00 a day') && foreignBox.includes('up to $380.00 a night') && foreignBox.includes('State Department'),
+    'the State Department rates for the city and dates appear on the form (' + foreignBox.replace(/\s+/g, ' ') + ')');
+  await page.screenshot({ path: S + '/shots/67-foreign-rates.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto(base + '/Start/5');
   await page.waitForSelector('.sf-form.sf-paper');

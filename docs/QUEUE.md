@@ -7,14 +7,23 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- #41 International per diem (Dec 1): GSA's API is continental US only. Keep our own monthly table of
-  foreign rates (State Dept Office of Allowances; Alaska/Hawaii/territories from DTMO) and look up
-  country + city on the Work Related Travel form like the GSA lookup. First test whether State's
-  official feed (Data.gov "Foreign Per Diem Rates by Location", aoprals.state.gov) still works → scheduled
-  monthly refresh; if not, admin uploads the monthly file. No paid third-party API.
+- #45 Automatic international per diem (Dec 1): owner found the official page with today's data:
+  https://allowances.state.gov/web920/per_diem_action.asp . Have the server fetch it each month (on/after the 1st)
+  and replace the foreign rates, keeping the Admin → Rates upload as the backup. It is likely an HTML results page,
+  not a file: first look at it from a session that can reach allowances.state.gov (environment "legendary-octo-umbrella";
+  this one cannot), see whether it needs form parameters, and read its table. Also let the upload accept the page saved
+  as .html. The live server must be allowed to reach allowances.state.gov (note in DEPLOY-IIS / System check).
+- #46 System check light for the State Dept per diem page (Dec 1): Admin → System check gets a test that the server can
+  reach https://allowances.state.gov/web920/per_diem_action.asp and read rates from it (like the GSA check), plus
+  when the international rates were last updated (warn if before this month). Do with #45.
 
 ## Done
 
+- #41 International per diem (Dec 1): State Dept rates uploaded monthly on Admin → Rates (instructions on the page);
+  "Outside the US" + city on the travel form. Official feed not testable from here (network) — see NOTES.
+- #42 Department label (Dec 1): the "Final approval" line sits under the box; label stays level (`.sf-listed`).
+- #43 Conference-hotel tick box (Dec 1): its own worksheet row under Additional Lodging (tick boxes now allowed in worksheets).
+- #44 Request title (Dec 1): optional box on every form; in email subjects, the email card, lists, request page, printout.
 - #37 Test requests (Dec 1): only the tester can open, decide or work on them (security review fix).
 - #38 View As (Dec 1): forms' live checking allowed, so forms look right; saving still blocked.
 - #39 Go live (Dec 1): keeping requests keeps the signature pictures they use.

@@ -184,7 +184,7 @@ public static class FormEvaluator
         }
         // A per diem field reads the ZIP code and date fields it names.
         if (field.Type == FieldTypes.PerDiem && field.PerDiem is { } settings)
-            foreach (var key in new[] { settings.Zip, settings.From, settings.To })
+            foreach (var key in new[] { settings.Zip, settings.Place, settings.From, settings.To })
                 if (!string.IsNullOrWhiteSpace(key)) refs.Add(key.Trim());
         if (field.Type == FieldTypes.Table)
         {
@@ -414,7 +414,12 @@ public static class FormEvaluator
         if (!state.Required) return;
         if (state.Value is not Dictionary<string, object?> quote)
         {
-            if (state.Errors.Count == 0) state.Errors.Add("Enter the destination ZIP code and travel dates so the GSA rates can be looked up.");
+            if (state.Errors.Count == 0) state.Errors.Add("Enter the destination and travel dates so the per diem rates can be looked up.");
+            return;
+        }
+        if (Values.ToText(quote.GetValueOrDefault("source")) == "not_found")
+        {
+            state.Errors.Add(Values.ToText(quote.GetValueOrDefault("note")));
             return;
         }
         if (!Values.IsBlank(quote.GetValueOrDefault("rates_year")) && Values.TryToNumber(quote.GetValueOrDefault("fiscal_year"), out var year))
@@ -431,10 +436,13 @@ public static class FormEvaluator
             return Values.Normalize(stored) is Dictionary<string, object?> existing && existing.ContainsKey("meals") ? existing : null;
         if (field.PerDiem is not { } settings) return null;
         object? Get(string? key) => !string.IsNullOrWhiteSpace(key) && values.TryGetValue(key.Trim(), out var v) ? v : null;
-        var zip = PerDiemDirectory.CleanZip(Get(settings.Zip));
-        if (zip is null || !Values.TryToDate(Get(settings.From), out var from)) return null;
+        if (!Values.TryToDate(Get(settings.From), out var from)) return null;
         DateTime? to = Values.TryToDate(Get(settings.To), out var end) ? end : null;
-        return directory.Quote(zip, from, to);
+        // A destination outside the US (its field is only answered while shown): the State Department's rates.
+        var place = Values.ToText(Get(settings.Place)).Trim();
+        if (place.Length > 0) return directory.QuoteForeign(place, from, to);
+        var zip = PerDiemDirectory.CleanZip(Get(settings.Zip));
+        return zip is null ? null : directory.Quote(zip, from, to);
     }
 
     private static object? NormalizeStudent(object? raw, StudentDirectory? students, List<string> errors)

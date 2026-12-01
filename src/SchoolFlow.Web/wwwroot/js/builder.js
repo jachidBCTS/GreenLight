@@ -28,7 +28,7 @@
     { type: 'lookup', label: 'Freshservice lookup', hint: 'Device, location…' },
     { type: 'student', label: 'Student', hint: 'Needs student access' },
     { type: 'staff', label: 'Staff member', hint: 'Pick someone from the staff list' },
-    { type: 'perdiem', label: 'GSA per diem rates', hint: 'Meals and hotel limit by ZIP' },
+    { type: 'perdiem', label: 'Per diem rates', hint: 'Meals and hotel limit (GSA by ZIP, or abroad)' },
     { type: 'department', label: 'Department', hint: 'Sets the final approver' },
     { type: 'approval_chain', label: 'Approval chain', hint: 'Requester picks approvers' },
     { type: 'location', label: 'Location', hint: 'Building or room' },
@@ -847,7 +847,9 @@
       panel.append(row('Placeholder', textInput(field.placeholder, (v) => { field.placeholder = clean(v); })));
     if (field.type === 'text')
       panel.append(toggle('Suggest addresses as people type', field.suggest === 'address', (v) => { if (v) field.suggest = 'address'; else delete field.suggest; refresh(); }),
-        h('p', { class: 'b-help' }, 'Lists matching street addresses (from OpenStreetMap) under the box after a few characters, nearby ones first. Picking one fills the box; anything typed is still accepted.'));
+        h('p', { class: 'b-help' }, 'Lists matching street addresses (from OpenStreetMap) under the box after a few characters, nearby ones first. Picking one fills the box; anything typed is still accepted.'),
+        toggle('Suggest international per diem places', field.suggest === 'foreign_place', (v) => { if (v) field.suggest = 'foreign_place'; else delete field.suggest; refresh(); }),
+        h('p', { class: 'b-help' }, 'Lists places outside the US that have State Department per diem rates (“Paris, France”), for a per diem field\'s outside-the-US destination.'));
 
     if (isSheet) {
       const toText = (rows) => (rows || []).map((r) => [r.number || '', r.item || '', r.description || '', r.cost || ''].join(' | ')).join('\n');
@@ -863,7 +865,7 @@
       panel.append(
         row('Rows', textArea(toText(field.rows), (v) => { field.rows = fromText(v); refresh(); }, 12),
           'One row per line, in four parts separated by | :  number | item | description | cost field.'),
-        h('p', { class: 'b-help' }, 'A worksheet arranges other fields of this form in a table, like the cost sheet on a paper form. Add those fields to the form as usual (number, currency, calculated…), then name them here: put a field inside the description by writing its key in braces, for example  # of nights {nights} x {rate} / night , and put the key of the field for the last column (often a calculated one) in the fourth part. Each field can be used once. A last line such as  | | Total: | total  makes a total row.'));
+        h('p', { class: 'b-help' }, 'A worksheet arranges other fields of this form in a table, like the cost sheet on a paper form. Add those fields to the form as usual (number, currency, calculated…), then name them here: put a field inside the description by writing its key in braces, for example  # of nights {nights} x {rate} / night , and put the key of the field for the last column (often a calculated one) in the fourth part. Each field can be used once. A tick box can have a row of its own, e.g.  | | {conference_hotel} | . A last line such as  | | Total: | total  makes a total row.'));
       return;
     }
     if (isPage)
@@ -876,10 +878,12 @@
       field.perDiem = field.perDiem || {};
       panel.append(
         row('Destination ZIP code field', select(field.perDiem.zip || '', pick(['text', 'number']), (v) => { field.perDiem.zip = clean(v); refresh(); })),
+        row('Destination outside the US field (optional)', select(field.perDiem.place || '', pick(['text']), (v) => { field.perDiem.place = clean(v); refresh(); })),
         h('div', { class: 'b-pair' },
           row('First day of travel', select(field.perDiem.from || '', pick(['date']), (v) => { field.perDiem.from = clean(v); refresh(); })),
           row('Last day of travel', select(field.perDiem.to || '', pick(['date']), (v) => { field.perDiem.to = clean(v); refresh(); }))),
-        h('p', { class: 'b-help' }, 'Looks up GSA\'s per diem rates for the ZIP code and dates: ' + (field.key || 'field') + '.meals (meals & incidentals a day), .first_last_day (75% for the first and last day of travel) and .lodging (the highest nightly hotel limit for the months of the stay). Use them in calculated fields and checks, e.g. lodging_rate <= ' + (field.key || 'field') + '.lodging. If GSA cannot be reached, the standard rate under Admin → Rates is used and the request is marked so the business office checks it.'));
+        h('p', { class: 'b-help' }, 'Looks up GSA\'s per diem rates for the ZIP code and dates: ' + (field.key || 'field') + '.meals (meals & incidentals a day), .first_last_day (75% for the first and last day of travel) and .lodging (the highest nightly hotel limit for the months of the stay). Use them in calculated fields and checks, e.g. lodging_rate <= ' + (field.key || 'field') + '.lodging. If GSA cannot be reached, the standard rate under Admin → Rates is used and the request is marked so the business office checks it. '
+          + 'With a field for a destination outside the US (a text field with “Suggest international per diem places” on), the U.S. State Department\'s rates are used instead whenever that field is filled in (upload them each month under Admin → Rates). Show the ZIP code and outside-the-US fields by turns.'));
     }
     if (field.type === 'signature')
       panel.append(h('p', { class: 'b-help' }, 'The person types their full name to sign. The request already records who submitted it and when; this adds their explicit agreement. It is never copied from a previous request.'));

@@ -133,6 +133,7 @@ else if (builder.Environment.IsDevelopment())
 {
     builder.Services.AddSingleton<IPerDiemSource, SimulatedPerDiemSource>();
 }
+builder.Services.AddScoped<ForeignPerDiemStore>();
 builder.Services.AddScoped<PerDiemService>();
 
 // ---- Address suggestions (text fields with "Suggest addresses") ---------------------------------

@@ -106,7 +106,7 @@ public sealed class RunService
     {
         var from = string.IsNullOrWhiteSpace(run.SubmitterName) ? run.SubmitterEmail : run.SubmitterName;
         if (run.DepartmentName.Length > 0) from += " · " + run.DepartmentName;
-        var all = new List<EmailRow> { new("Request", $"{run.WorkflowName} #{run.Id}"), new("From", from) };
+        var all = new List<EmailRow> { new("Request", run.Label), new("From", from) };
         if (run.CreatedAt != default) all.Add(new("Sent", Ui.Local(run.CreatedAt).ToString("ddd, MMM d 'at' h:mm tt")));
         if (rows is not null) all.AddRange(rows);
         var preview = System.Text.RegularExpressions.Regex.Replace(intro, @"\*\*", "");
@@ -171,6 +171,7 @@ public sealed class RunService
             await Signatures.CurrentAsync(_db, email, ct)), ct);
 
         var run = NewRun(workflow, email, name, test);
+        run.Title = WorkflowRun.CleanTitle(input.GetValueOrDefault(WorkflowRun.TitleKey));
         // The first Department field on the form categorises the request.
         var departmentField = def.Form.Fields.FirstOrDefault(f => f.Type == FieldTypes.Department && form.Values.GetValueOrDefault(f.Key) is Dictionary<string, object?>);
         if (departmentField is not null && form.Values[departmentField.Key] is Dictionary<string, object?> department
@@ -225,6 +226,7 @@ public sealed class RunService
         var runInfo = Values.NewDict();
         runInfo["id"] = (decimal)run.Id;
         runInfo["workflow"] = run.WorkflowName;
+        runInfo["title"] = run.Title;
         context["run"] = runInfo;
 
         if (beforeFirstStep is not null) await beforeFirstStep(run.Id);
@@ -436,7 +438,7 @@ public sealed class RunService
             state.NewEvents.Add(new RunEvent(DateTime.Now, task.NodeId, "returned", $"Sent back for changes by {who} — “{comment}”" +
                 (restart ? " Approvals will start again from the beginning when it is resubmitted." : "")));
             var returner = string.IsNullOrWhiteSpace(name) ? email : name;
-            await NotifyAsync(run, new[] { run.SubmitterEmail }, $"Changes needed: {run.WorkflowName} #{run.Id}",
+            await NotifyAsync(run, new[] { run.SubmitterEmail }, $"Changes needed: {run.Label}",
                 $"{returner} sent your request back for changes:\n\n{comment}\n\nOpen the request, choose “Edit and resubmit”, and it will go back to " +
                 (restart ? "the first approver." : "the same approver."),
                 $"/Requests/Detail/{run.Id}", ct, urgent: true,
@@ -540,7 +542,7 @@ public sealed class RunService
         {
             state.Status = RunStatus.ChangesRequested;
             state.NewEvents.Add(new RunEvent(DateTime.Now, node.Id, "returned", $"Sent back for changes by {who} — “{comment}”"));
-            await NotifyAsync(run, new[] { run.SubmitterEmail }, $"Changes needed: {run.WorkflowName} #{run.Id}",
+            await NotifyAsync(run, new[] { run.SubmitterEmail }, $"Changes needed: {run.Label}",
                 $"{sender} sent your request back for changes:\n\n{comment}\n\nOpen the request, choose “Edit and resubmit”, and it will go back to the same step.",
                 $"/Requests/Detail/{run.Id}", ct, urgent: true,
                 Card(run, "Changes needed", EmailTones.Amber, "Your request was sent back for changes",
@@ -615,7 +617,7 @@ public sealed class RunService
             At = DateTime.UtcNow, ActorEmail = email, ActorName = name, Action = isTask ? "task.forwarded" : "approval.forwarded",
             Target = $"{run.WorkflowName} #{run.Id}", Detail = $"“{task.Title}” passed from {replaced} to {to}." + (note is null ? "" : $" Note: {note}"),
         });
-        var label = $"{run.WorkflowName} #{run.Id}";
+        var label = run.Label;
         var sender = string.IsNullOrWhiteSpace(name) ? email : name;
         await NotifyAsync(run, new[] { to }.Concat(standIns.Select(p => p.StandIn)), isTask ? $"Task for you: {label}" : $"Approval needed: {label}",
             $"{sender} passed this to you: {task.Title}{(task.Position.Length > 0 ? $" ({task.Position.ToLowerInvariant()})" : "")}." +
@@ -702,6 +704,7 @@ public sealed class RunService
             (before.GetValueOrDefault("approvals") is List<object?> { Count: > 0 }
              && ResubmitGuard.Reasons(def.Flow, run.CurrentNodeId, def.Form.Fields, before, form.Values).Count > 0);
         foreach (var kv in form.Values) state.Context[kv.Key] = kv.Value;
+        if (input.ContainsKey(WorkflowRun.TitleKey)) run.Title = WorkflowRun.CleanTitle(input[WorkflowRun.TitleKey]);
         RememberPrevious(state.Context, def.Form.Fields, previous);
         await Signatures.MarkUsedAsync(_db, Signatures.Stamp(state.Context, def.Form.Fields, form.Values, before, name,
             await Signatures.CurrentAsync(_db, email, ct)), ct);
@@ -754,9 +757,9 @@ public sealed class RunService
         state.Status = RunStatus.Cancelled;
         state.PendingApproval = null;
         state.NewEvents.Add(new RunEvent(DateTime.Now, null, "cancelled", $"Withdrawn by {name}."));
-        await NotifyAsync(run, approvers, $"Withdrawn: {run.WorkflowName} #{run.Id}",
+        await NotifyAsync(run, approvers, $"Withdrawn: {run.Label}",
             $"{name} withdrew this request, so it no longer needs your decision.", $"/Requests/Detail/{run.Id}", ct,
-            card: Card(run, "Withdrawn", EmailTones.Grey, $"{run.WorkflowName} #{run.Id} was withdrawn",
+            card: Card(run, "Withdrawn", EmailTones.Grey, $"{run.Label} was withdrawn",
                 $"**{name}** withdrew this request, so it no longer needs your decision. There is nothing more to do.", "View request",
                 "You got this because this request was waiting on you."));
         return await TrySaveAsync(run, state, ct) ? new ActionResult(true, RunId: run.Id)
@@ -777,9 +780,9 @@ public sealed class RunService
             .Append(run.SubmitterEmail)
             .Concat(await _db.RunComments.AsNoTracking().Where(c => c.RunId == run.Id).Select(c => c.AuthorEmail).Distinct().ToListAsync(ct))
             .Where(p => p.Length > 0 && p != email).Distinct().ToList();
-        await NotifyAsync(run, people, $"New message: {run.WorkflowName} #{run.Id}",
+        await NotifyAsync(run, people, $"New message: {run.Label}",
             $"{name} wrote:\n\n{(body.Length > 600 ? body[..600] + "…" : body)}", $"/Requests/Detail/{run.Id}", ct,
-            card: Card(run, "New message", EmailTones.Brand, $"New message on {run.WorkflowName} #{run.Id}",
+            card: Card(run, "New message", EmailTones.Brand, $"New message on {run.Label}",
                 $"**{name}** wrote a message on this request.", "Reply in Greenlight",
                 "You got this because you are part of this request (you sent it, are asked to act on it, or wrote in it).",
                 notes: new[] { new EmailNote($"{name} wrote", body.Length > 600 ? body[..600] + "…" : body) }));
@@ -857,7 +860,7 @@ public sealed class RunService
         {
             if (!runs.TryGetValue(task.RunId, out var run) || !RunStatus.IsWaitingOnPeople(run.Status)) continue;
             var link = $"/Requests/Detail/{run.Id}";
-            var label = $"{run.WorkflowName} #{run.Id}";
+            var label = run.Label;
             var waitingDays = await _calendar.SchoolDaysBetweenAsync(Ui.Local(task.CreatedAt), Ui.Local(nowUtc), ct);
 
             if (task.EscalateDays > 0 && task.EscalatedAt is null && waitingDays >= task.EscalateDays)
@@ -1188,7 +1191,7 @@ public sealed class RunService
     {
         var statusBefore = run.Status;
         var link = $"/Requests/Detail/{run.Id}";
-        var label = $"{run.WorkflowName} #{run.Id}";
+        var label = run.Label;
         run.Status = state.Status;
         run.CurrentNodeId = state.CurrentNodeId;
         run.ContextJson = Stored(run, state.Context);

@@ -100,7 +100,7 @@ public static class FieldTypes
     };
 
     /// <summary>Field types that can be placed inside a worksheet row.</summary>
-    public static readonly string[] InWorksheet = { Text, Number, Currency, Calculated, Date, Time, Select };
+    public static readonly string[] InWorksheet = { Text, Number, Currency, Calculated, Date, Time, Select, Checkbox };
 
     /// <summary>Headings, page and line breaks, worksheets: they arrange the form and never hold an answer.</summary>
     public static bool IsLayout(string type) => type is Section or Page or Worksheet or Break;
@@ -159,7 +159,8 @@ public sealed class FieldDef
     /// value (worked out by the server), and a request that is sent back keeps the value it was submitted with.
     /// </summary>
     public bool? ReadOnly { get; set; }
-    /// <summary>Text fields: "address" lists matching street addresses under the box as people type (queue #15).
+    /// <summary>Text fields: "address" lists matching street addresses under the box as people type (queue #15);
+    /// "foreign_place" lists places that have State Department per diem rates ("Paris, France", queue #41).
     /// The answer is still plain text: anything typed is kept, picked or not.</summary>
     public string? Suggest { get; set; }
     /// <summary>Location and staff fields: only offer those in this district (e.g. "BCTS").</summary>
@@ -176,6 +177,9 @@ public sealed class FieldDef
 public sealed class PerDiemSettings
 {
     public string? Zip { get; set; }
+    /// <summary>Optional: a text field for a destination outside the US ("Paris, France"). When it has an answer, the
+    /// State Department's foreign rates are used instead of GSA's (queue #41); show it and the ZIP code field by turns.</summary>
+    public string? Place { get; set; }
     public string? From { get; set; }
     public string? To { get; set; }
 }
