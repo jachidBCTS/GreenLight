@@ -132,6 +132,16 @@ goes into (PO numbering is per database too). Greenlight already knows districts
 staff answers carry `district`, district codes in `Students:Match:Districts`). Two connection
 strings in the server's settings file, never in the repo.
 
+Owner's answers (Dec 1, 2026):
+- **District picked on the form**, but ordering for both districts is the exception: most people
+  only get their own district (from their staff record); a short admin-kept list of people may pick
+  either (proposed: a per-person setting like Student access).
+- Both databases have the **same view names and columns**.
+- **Purchasing and the Business Administrator are shared**; **Accounts Payable differs per district**
+  (AP step = team chosen by district — the Field Trip template already routes a team by district).
+- **Destinations per district**; vendor codes per district (each district's list comes from its own
+  database); a new vendor is added only in the requisition's district.
+
 ## Waiting on the owner
 
 - Budget system import file layout (Monday).
