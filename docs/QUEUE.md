@@ -7,6 +7,9 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
+- #47 Builder wording (Dec 1): the per diem field's help text in the builder (`builder.js`, "Destination outside the US
+  field") still says to "upload them each month under Admin → Rates"; say the rates update automatically each month
+  (upload is the backup). Check the "Suggest international per diem places" help too.
 
 ## Done
 
