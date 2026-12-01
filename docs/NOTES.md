@@ -628,3 +628,16 @@ Known gaps (not requested yet, worth raising):
   `RemindDaysWhenBlank`/`EscalateDaysWhenBlank`, used when a step's own box is blank (escalation still needs
   an "Escalate to"); approvals already waiting keep their days. Builder shows the site default as the
   placeholder (`data-remind-days`/`data-escalate-days` on `#builder`).
+
+## Dec 1, 2026 batch 2 (queue #37–#40, review fixes)
+
+- #37 Test requests are the tester's alone: `AccessService.CanViewRunAsync` / `CanManageRunAsync` return
+  "only the submitter" for `run.IsTest` (admins and co-owners get 404 on the page, files zip and signature
+  pictures). `RunService.DecideAsync` and `OpenTaskAsync` (complete / send back / task checking) refuse
+  anyone but the tester. Unit test `TestRequest_IsHiddenFromOtherAdmins_AndOnlyTheTesterCanAct`.
+- #38 View As: `/api/forms/evaluate` and `/api/tasks/{id}/evaluate` are allowed (read only), so forms show
+  their defaults and hidden/shown fields. Submit, drafts and uploads stay blocked. Browser test checks it.
+- #39 Go live: "Signature pictures" with requests kept deletes only pictures never used on a request.
+  Unit test `GoLive_KeepingRequests_KeepsSignaturePicturesTheyUse`.
+- #40 Security headers are added in `Response.OnStarting` (Program.cs), so the database-down 503 page and
+  the error page keep them. Checked by hand: 503 page and `/api/…` 503 both carry all four headers.

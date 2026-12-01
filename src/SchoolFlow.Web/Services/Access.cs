@@ -135,13 +135,22 @@ public sealed class AccessService
 
     public async Task<bool> CanManageRunAsync(ClaimsPrincipal user, WorkflowRun run, CancellationToken ct = default)
     {
+        // A test request (queue #28) belongs to the person testing only — not to other admins or co-owners.
+        if (run.IsTest) return IsTester(user, run);
         if (user.IsAdmin()) return true;
         var workflow = await _db.Workflows.AsNoTracking().FirstOrDefaultAsync(w => w.Id == run.WorkflowId, ct);
         return workflow is not null && workflow.IsOwnedBy(user.Email());
     }
 
+    private static bool IsTester(ClaimsPrincipal user, WorkflowRun run)
+    {
+        var email = user.Email();
+        return email.Length > 0 && run.SubmitterEmail == email;
+    }
+
     public async Task<bool> CanViewRunAsync(ClaimsPrincipal user, WorkflowRun run, CancellationToken ct = default)
     {
+        if (run.IsTest) return IsTester(user, run);
         var email = user.Email();
         if (email.Length > 0 && run.SubmitterEmail == email) return true;
         if (await CanManageRunAsync(user, run, ct)) return true;

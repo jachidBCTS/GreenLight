@@ -57,7 +57,13 @@ public sealed class ViewAsService
 
     /// <summary>Paths that may be used while viewing as someone even though they are not plain reads.</summary>
     private static bool AlwaysAllowed(PathString path) =>
-        path.StartsWithSegments("/Account/StopViewAs") || path.StartsWithSegments("/Account/SignOut");
+        path.StartsWithSegments("/Account/StopViewAs") || path.StartsWithSegments("/Account/SignOut")
+        // Live form checking (defaults, shown/hidden fields) only reads; saving stays blocked.
+        || path.Equals("/api/forms/evaluate", StringComparison.OrdinalIgnoreCase)
+        || IsTaskEvaluate(path.Value);
+
+    private static bool IsTaskEvaluate(string? path) =>
+        path is not null && System.Text.RegularExpressions.Regex.IsMatch(path, @"^/api/tasks/[0-9]+/evaluate/?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     /// <summary>GET addresses that change something (they mark a notification read, write the audit log, or show the person's own signature).</summary>
     private static bool WritingGet(HttpRequest request) =>

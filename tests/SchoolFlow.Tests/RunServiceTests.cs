@@ -2612,4 +2612,48 @@ public sealed class RunServiceTests : IDisposable
             Assert.False(again.Ok);
         }
     }
+
+    private static System.Security.Claims.ClaimsPrincipal Signed(string email, string role = Roles.Staff) =>
+        new(new System.Security.Claims.ClaimsIdentity(new[]
+        {
+            new System.Security.Claims.Claim("preferred_username", email),
+            new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Role, role),
+        }, "test", "name", System.Security.Claims.ClaimTypes.Role));
+
+    [Fact]
+    public async Task TestRequest_IsHiddenFromOtherAdmins_AndOnlyTheTesterCanAct()
+    {
+        var runId = await SubmitTestPurchaseAsync(900);
+        await using (var db = Db())
+        {
+            var run = await db.Runs.SingleAsync(r => r.Id == runId);
+            var access = new AccessService(db);
+            Assert.True(await access.CanViewRunAsync(Signed("t@school.org"), run));
+            Assert.True(await access.CanManageRunAsync(Signed("t@school.org"), run));
+            Assert.False(await access.CanViewRunAsync(Signed("admin@school.org", Roles.Admin), run));
+            Assert.False(await access.CanManageRunAsync(Signed("admin@school.org", Roles.Admin), run));
+
+            var taskId = (await db.ApprovalTasks.SingleAsync(t => t.RunId == runId)).Id;
+            var byAdmin = await Service(db).DecideAsync(taskId, "admin@school.org", "Admin", true, true, null, default);
+            Assert.False(byAdmin.Ok);
+        }
+        await using (var db = Db())
+            Assert.Equal(RunStatus.WaitingApproval, (await db.Runs.SingleAsync(r => r.Id == runId)).Status);
+    }
+
+    [Fact]
+    public async Task GoLive_KeepingRequests_KeepsSignaturePicturesTheyUse()
+    {
+        await using (var db = Db())
+        {
+            db.SignatureImages.Add(new SignatureImage { OwnerEmail = "t@school.org", Data = new byte[] { 1 }, CreatedAt = DateTime.UtcNow, UsedAt = DateTime.UtcNow });
+            db.SignatureImages.Add(new SignatureImage { OwnerEmail = "t@school.org", Data = new byte[] { 2 }, CreatedAt = DateTime.UtcNow });
+            await db.SaveChangesAsync();
+            var goLive = new GoLiveService(db, new RetentionService(db, Files(db), Config), Files(db));
+            var done = await goLive.GoLiveAsync("admin@school.org", "Admin", new GoLiveService.Choices(false, true, false, false), "go live", default);
+            Assert.True(done.Ok, done.Message);
+        }
+        await using (var db = Db())
+            Assert.Equal(new byte[] { 1 }, (await db.SignatureImages.SingleAsync()).Data);
+    }
 }

@@ -7,10 +7,19 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- #41 International per diem (Dec 1): GSA's API is continental US only. Keep our own monthly table of
+  foreign rates (State Dept Office of Allowances; Alaska/Hawaii/territories from DTMO) and look up
+  country + city on the Work Related Travel form like the GSA lookup. First test whether State's
+  official feed (Data.gov "Foreign Per Diem Rates by Location", aoprals.state.gov) still works → scheduled
+  monthly refresh; if not, admin uploads the monthly file. No paid third-party API.
 
 ## Done
 
+- #37 Test requests (Dec 1): only the tester can open, decide or work on them (security review fix).
+- #38 View As (Dec 1): forms' live checking allowed, so forms look right; saving still blocked.
+- #39 Go live (Dec 1): keeping requests keeps the signature pictures they use.
+- #40 Database-down page (Dec 1): keeps the security headers.
+  See NOTES "Dec 1, 2026 batch 2".
 - #35 Email redesign (Dec 1): every email in the new look (`Services/EmailLayout.cs`), district name on
   Admin → Settings → "Emails and reminders". See NOTES "Dec 1, 2026 batch".
 - #36 Defaults (Dec 1): starting email choice for first-time sign-ins, and site-wide "Remind every" /

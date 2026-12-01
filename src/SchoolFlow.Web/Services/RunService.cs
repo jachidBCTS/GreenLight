@@ -257,6 +257,7 @@ public sealed class RunService
         var run = await _db.Runs.FirstOrDefaultAsync(r => r.Id == task.RunId, ct);
         await _defs.FillAsync(_db, run, ct);
         if (run is null || run.Status != RunStatus.WaitingTask || run.CurrentNodeId != task.NodeId) return null;
+        if (run.IsTest && run.SubmitterEmail != email) return null; // only the person testing works on a test request
         var node = Json.ParseDefinition(run.DefinitionJson).Flow.Nodes.FirstOrDefault(n => n.Id == task.NodeId && n.Type == NodeTypes.Task);
         return node is null ? null : (task, run, node, !task.CanBeDecidedBy(email));
     }
@@ -380,6 +381,7 @@ public sealed class RunService
         await _defs.FillAsync(_db, run, ct);
         if (run is null || run.Status != RunStatus.WaitingApproval || run.CurrentNodeId != task.NodeId)
             return ActionResult.Fail("The request is no longer waiting on this approval.");
+        if (run.IsTest && run.SubmitterEmail != email) return ActionResult.Fail("This approval is not assigned to you.");
 
         comment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();
         if (comment?.Length > 2000) comment = comment[..2000];
