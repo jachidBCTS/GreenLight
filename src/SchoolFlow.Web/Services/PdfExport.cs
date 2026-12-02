@@ -17,14 +17,24 @@ namespace SchoolFlow.Web.Services;
 public sealed class PdfExportPasses
 {
     public const string Query = "pdfpass", Cookie = "sf_pdfpass", RunClaim = "sf:pdf-run", AuthType = "PdfExport";
+    /// <summary>Set in HttpContext.Items by the printout when the student roster could not be reached.</summary>
+    public const string RosterProblemItem = "sf:pdf-roster-problem";
     private static readonly TimeSpan Life = TimeSpan.FromMinutes(3);
-    private readonly ConcurrentDictionary<string, (int RunId, DateTime Expires)> _passes = new();
+    private readonly ConcurrentDictionary<string, Entry> _passes = new();
+
+    private sealed class Entry
+    {
+        public required int RunId { get; init; }
+        public required DateTime Expires { get; init; }
+        /// <summary>The printout was served with this pass: HTTP 200, students looked up fine.</summary>
+        public volatile bool PrintedCleanly;
+    }
 
     public string Issue(int runId)
     {
         foreach (var old in _passes.Where(p => p.Value.Expires < DateTime.UtcNow).Select(p => p.Key).ToList()) _passes.TryRemove(old, out _);
         var pass = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
-        _passes[pass] = (runId, DateTime.UtcNow + Life);
+        _passes[pass] = new Entry { RunId = runId, Expires = DateTime.UtcNow + Life };
         return pass;
     }
 
@@ -32,6 +42,12 @@ public sealed class PdfExportPasses
 
     public int? RunFor(string? pass) =>
         pass is { Length: 64 } && _passes.TryGetValue(pass, out var p) && p.Expires > DateTime.UtcNow ? p.RunId : null;
+
+    /// <summary>
+    /// Whether the printout was really served with this pass (HTTP 200, roster reachable). The browser makes a PDF of
+    /// whatever it is shown — an error page, the sign-in page — so a PDF only counts if this is true.
+    /// </summary>
+    public bool PrintedCleanly(string pass) => _passes.TryGetValue(pass, out var p) && p.PrintedCleanly;
 
     /// <summary>The pages a pass opens: this request's printout and signatures, and form letterheads (pictures only).</summary>
     public static bool Allows(PathString path, int runId) =>
@@ -51,6 +67,7 @@ public sealed class PdfExportPasses
             var pass = fromQuery.Length > 0 ? fromQuery : context.Request.Cookies[Cookie];
             if (RunFor(pass) is int runId && Allows(context.Request.Path, runId))
             {
+                var printout = context.Request.Path.Equals($"/Requests/Print/{runId}", StringComparison.OrdinalIgnoreCase);
                 context.User = new ClaimsPrincipal(new ClaimsIdentity(new[]
                 {
                     new Claim(ClaimTypes.Name, "Greenlight PDF export"),
@@ -61,6 +78,11 @@ public sealed class PdfExportPasses
                     {
                         HttpOnly = true, Secure = context.Request.IsHttps, SameSite = SameSiteMode.Strict, MaxAge = Life, Path = "/",
                     });
+                await next();
+                if (printout && context.Response.StatusCode == StatusCodes.Status200OK && !context.Items.ContainsKey(RosterProblemItem)
+                    && _passes.TryGetValue(pass!, out var entry))
+                    entry.PrintedCleanly = true;
+                return;
             }
         }
         await next();
@@ -258,7 +280,13 @@ public sealed class PdfExportService
             var site = SiteUrl ?? throw new InvalidOperationException("The site's address is not set (PdfExport:SiteUrl or Email:BaseUrl), so the server's browser cannot open the printout.");
             var pass = _passes.Issue(job.RunId);
             byte[] pdf;
-            try { pdf = await _maker.MakeAsync($"{site}/Requests/Print/{job.RunId}?{PdfExportPasses.Query}={pass}", ct); }
+            try
+            {
+                pdf = await _maker.MakeAsync($"{site}/Requests/Print/{job.RunId}?{PdfExportPasses.Query}={pass}", ct);
+                // Edge makes a PDF of an error or sign-in page too; only keep it if the printout itself was served.
+                if (!_passes.PrintedCleanly(pass))
+                    throw new InvalidOperationException($"The server's browser did not get the printout from {site} (an error or sign-in page, or the student roster could not be reached), so no PDF was saved.");
+            }
             finally { _passes.Revoke(pass); }
             var path = await WriteAsync(Destination(job.Folder), job.FileName, pdf, ct);
             job.Status = PdfExportStatus.Done;

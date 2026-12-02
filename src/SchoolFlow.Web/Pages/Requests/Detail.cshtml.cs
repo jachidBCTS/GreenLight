@@ -190,7 +190,7 @@ public class DetailModel : PageModel
             var ids = StudentAnswers.IdsOf(def, context).ToList();
             IReadOnlyDictionary<string, SchoolFlow.Core.StudentInfo> known = new Dictionary<string, SchoolFlow.Core.StudentInfo>();
             try { known = await answers.LookupAsync(ids, HttpContext.RequestAborted); }
-            catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException) { RosterProblem = true; }
+            catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException) { RosterProblem = true; HttpContext.Items[PdfExportPasses.RosterProblemItem] = true; }
             seesStudents = StudentVisibility.MaySee(actsOnIt, isSubmitter, filter, ids, known);
             if (seesStudents && !RosterProblem) await answers.RestoreAsync(def, context, known, HttpContext.RequestAborted);
         }

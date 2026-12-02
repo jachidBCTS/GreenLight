@@ -93,6 +93,34 @@ public sealed class Dec2BatchTests
     }
 
     [Fact]
+    public async Task PdfPass_CountsOnlyAPrintoutServedCleanly()
+    {
+        var passes = new PdfExportPasses();
+        async Task<bool> Print(int status, bool rosterProblem = false, string path = "/Requests/Print/7")
+        {
+            var pass = passes.Issue(7);
+            var context = new DefaultHttpContext();
+            context.Request.Method = "GET";
+            context.Request.Path = path;
+            context.Request.QueryString = new QueryString($"?{PdfExportPasses.Query}={pass}");
+            await passes.InvokeAsync(context, () =>
+            {
+                context.Response.StatusCode = status;
+                if (rosterProblem) context.Items[PdfExportPasses.RosterProblemItem] = true;
+                return Task.CompletedTask;
+            });
+            return passes.PrintedCleanly(pass);
+        }
+        Assert.True(await Print(200));
+        Assert.False(await Print(500));                        // error page
+        Assert.False(await Print(302));                        // sent to sign-in
+        Assert.False(await Print(404));
+        Assert.False(await Print(200, rosterProblem: true));   // students would show as "Restricted"
+        Assert.False(await Print(200, path: "/forms/3/letterhead"));   // a picture, not the printout
+        Assert.False(passes.PrintedCleanly("nope"));
+    }
+
+    [Fact]
     public async Task PdfPass_OpensOneRequestsPrintout_AndNothingElse()
     {
         var passes = new PdfExportPasses();
@@ -118,6 +146,7 @@ public sealed class Dec2BatchTests
         Assert.Null(PdfExportPasses.RunOf(await Visit("/Requests/Detail/7", query: pass)));      // not the printout
         Assert.Null(PdfExportPasses.RunOf(await Visit("/api/runs", cookie: pass)));
         Assert.Null(PdfExportPasses.RunOf(await Visit("/Requests/Print/7", query: pass, method: "POST")));
+        Assert.True(passes.PrintedCleanly(pass));      // the printout above answered 200
         passes.Revoke(pass);
         Assert.Null(PdfExportPasses.RunOf(await Visit("/Requests/Print/7", query: pass)));
 

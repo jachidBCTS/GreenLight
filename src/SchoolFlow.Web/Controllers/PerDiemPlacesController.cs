@@ -9,6 +9,7 @@ namespace SchoolFlow.Web.Controllers;
 [Authorize]
 [AutoValidateAntiforgeryToken]
 [Route("api/perdiem/places")]
+[Microsoft.AspNetCore.RateLimiting.EnableRateLimiting(LookupLimit.Policy)]
 public sealed class PerDiemPlacesController : ControllerBase
 {
     private readonly ForeignPerDiemStore _store;

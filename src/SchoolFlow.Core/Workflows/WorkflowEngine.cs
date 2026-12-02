@@ -116,10 +116,17 @@ public sealed class WorkflowEngine
     public static readonly string[] PeopleSettings = { "approvers", "assignees", "to", "escalateTo", "dueNotify" };
 
     /// <summary>The team names a step's "who" settings mention, whether written directly or inside a {{formula}}.</summary>
-    public static IEnumerable<string> TeamsNamedBy(NodeDef node) =>
-        PeopleSettings.SelectMany(key => TeamReference.Matches(node.Get(key)).Select(m => m.Groups[1].Value.Trim()))
+    public static IEnumerable<string> TeamsNamedBy(NodeDef node) => PeopleSettings.SelectMany(key => TeamsNamedIn(node.Get(key)));
+
+    /// <summary>The [Team name] references in one people setting (also the form's "When finished, also email").</summary>
+    public static IEnumerable<string> TeamsNamedIn(string? text) =>
+        TeamReference.Matches(text ?? "").Select(m => m.Groups[1].Value.Trim())
             // A formula list such as ["Open", "Closed"] is not a team: team names are never quoted inside the brackets.
             .Where(name => name.Length > 0 && !name.Contains('"') && !name.Contains('\''));
+
+    /// <summary>Every team a workflow names: in its steps and in the form's "When finished, also email".</summary>
+    public static IEnumerable<string> TeamsNamedBy(WorkflowDefinition def) =>
+        def.Flow.Nodes.SelectMany(TeamsNamedBy).Concat(TeamsNamedIn(def.Form.NotifyWhenDone));
 
     /// <summary>
     /// The people a step's setting names: email addresses, and the members of any [Team name] in it.

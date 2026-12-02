@@ -109,8 +109,11 @@ public sealed class SignatureTests : IDisposable
     }
 
     [Fact]
-    public void SignaturesKey_IsReserved_SoNoFieldCanOverwriteIt() =>
-        Assert.Contains(Signatures.ContextKey, SchoolFlow.Core.Workflows.DefinitionValidator.Reserved);
+    public void SignaturesKey_IsReserved_SoNoFieldCanOverwriteIt()
+    {
+        foreach (var key in new[] { Signatures.ContextKey, SchoolFlow.Core.Workflows.ApproverSignatures.TimesKey, SchoolFlow.Web.Data.WorkflowRun.TitleKey })
+            Assert.Contains(key, SchoolFlow.Core.Workflows.DefinitionValidator.Reserved);
+    }
 
     private static ClaimsPrincipal Person(string email) => new(new ClaimsIdentity(
         new[] { new Claim("preferred_username", email), new Claim("name", email.Split('@')[0]), new Claim(ClaimTypes.Role, Roles.Staff) }, "test", "name", ClaimTypes.Role));
