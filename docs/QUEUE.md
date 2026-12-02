@@ -19,14 +19,13 @@ Ask clarifying questions for unclear items in ONE message before starting.
   enforces, not just the browser) and shows "To be signed by <step/person>" until then. The approver signs it when
   they click Approve (one step, one inbox item; their picture via `Signatures.Stamp`). Requester-signed lines stay
   as today. Sent back / rejected: line stays empty. Request page + printout show it on that line in the form.
-- #50 Email a PDF when finished (Dec 2): a workflow step (or end option) that makes a PDF of the printout on the server
-  (same content as Print: letterhead, answers, task sections, signatures) and emails it as an attachment to chosen
-  people/teams, optionally the requester. Needs server-side PDF making (pick a library that works under IIS, no
-  outside service); mind email size limits and student data (PDF follows the same "Restricted" rules as print).
-  Automatic (it's a flow step; can sit behind conditions). Also a manual "Email this PDF" button on finished
-  requests (Dec 2) for re-sending: pick people/teams, only for people who can view the request, audited.
-  Both respect each recipient's email settings on the Notifications page (right away vs daily summary at their
-  time, school days only; not "urgent"): held ones go in the summary with the PDF attached or a link if too big.
+- #50 "Request completed" email with a link (Dec 2; owner changed it from a PDF attachment — too many attachments):
+  when a request finishes, email chosen people/teams (optionally the requester) "<form> #id is complete" with a link
+  to the request page, where Print → Save as PDF works. Builder: a simple per-form setting (or Notify step at the
+  end). Found: today Notify recipients can NOT open the request (`CanViewRunAsync` has no rule for them → 404), so
+  add "people told can view this request" (read-only, stored per run, audited). Also a manual "Email a link" button
+  on finished requests (pick people; sender must be able to view it). Follows each person's email setting
+  (right away / daily summary; not urgent). No server-side PDF here (#51 still needs one).
 - #51 Save the PDF to a folder on another server (Dec 2): same PDF written to a network share (UNC path, e.g.
   \\imageserver\ingest\Greenlight) on the image repository server, so the doc repository auto-ingests it. Per
   workflow: folder path + file name pattern (e.g. form, request #, requester, date; no unsafe characters, never
