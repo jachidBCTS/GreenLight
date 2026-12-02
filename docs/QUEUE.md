@@ -14,6 +14,12 @@ Ask clarifying questions for unclear items in ONE message before starting.
   shows it there instead of in a block below. Blank until the task is done.
 - #62 Email fixes from Outlook screenshot (Dec 2): white block next to the ✓ logo / no gap before "Greenlight";
   red note bar broken into pieces. See NOTES "Outlook results of #55".
+- #63 Travel form, per staff member (Dec 2): (a) trip length in days worked out from From date / To date
+  (12/1–12/5 = 5 days, both ends counted); (b) worksheet section 4 "# of Full Meeting Days" (`meal_days`) = trip
+  days − 2, read only (not below 0); (c) "# of persons" (meal persons) and "# of rooms" (lodging rooms) fixed at 1,
+  read only. Owner keeps a duplicate of the current form (variable persons/rooms) for the student version — don't
+  touch that one. Update `SeedData.Travel` + the import file in `deploy/templates`. The template has no "number of
+  days" field yet — check with owner whether one exists on their live form.
 
 ## Done
 
