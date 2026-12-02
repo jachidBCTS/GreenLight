@@ -29,6 +29,11 @@ Ask clarifying questions for unclear items in ONE message before starting.
   overwrite). Admin-only setting. IIS app pool account needs write access to the share (DEPLOY-IIS steps + a
   System check light that tests writing). Failed write: retry, then warn admins; never lose the request. Ask owner
   first: does the ingest system need a side file (index/metadata .xml/.csv) or a naming rule?
+- #52 Service request step like the ticket step (Dec 2): `PlaceServiceRequestAsync` sends custom field names raw.
+  Match by label or API name against the catalog item's own fields (fetch the item's fields from Freshservice,
+  cached like the ticket form), match dropdown values to choices, leave out what doesn't fit and note it on the
+  timeline (as tickets do). Add "Attach the request's files" (as Create ticket; check the real API supports it —
+  may need a note/attachment on the resulting ticket). Fix the builder help text for this step. Unverified vs real FS.
 
 ## Done
 
