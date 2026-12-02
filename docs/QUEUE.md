@@ -7,22 +7,16 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- #60 Instructions block (Dec 2): a new form piece builders drag in like a field that shows plain text,
-  always visible (not an ⓘ tip), anywhere in the form; supports "Show only when" rules. Holds no value.
-- #61 Task answers in their form spot on the printout (Dec 2): let a form place a later task's field (e.g. the
-  business office's Budget Account # / PO Number on the Travel form) where it sits on the form, so the printout/PDF
-  shows it there instead of in a block below. Blank until the task is done.
-- #62 Email fixes from Outlook screenshot (Dec 2): white block next to the ✓ logo / no gap before "Greenlight";
-  red note bar broken into pieces. See NOTES "Outlook results of #55".
-- #63 Travel form, per staff member (Dec 2): (a) trip length in days worked out from From date / To date
-  (12/1–12/5 = 5 days, both ends counted); (b) worksheet section 4 "# of Full Meeting Days" (`meal_days`) = trip
-  days − 2, read only (not below 0); (c) "# of persons" (meal persons) and "# of rooms" (lodging rooms) fixed at 1,
-  read only. Owner keeps a duplicate of the current form (variable persons/rooms) for the student version — don't
-  touch that one. Update `SeedData.Travel` + the import file in `deploy/templates`. The template has no "number of
-  days" field yet — check with owner whether one exists on their live form.
+(none)
 
 ## Done
 
+- #60 Instructions block (Dec 2): "Instructions" in the Layout group; always-visible text, optional title, "Show only when".
+- #61 Task answers in their form spot (Dec 2): "Answer from a task" (group "Filled in later"); grey "Filled in by …" on
+  the form; request page/printout show the task's answer there, not again under the task.
+- #62 Email fixes (Dec 2): logo gap and note bar no longer use empty filler cells (padding / left border instead).
+- #63 Travel form per staff member (Dec 2): "Number of days" from the dates; full meeting days = days − 2 (read only);
+  all persons/rooms fixed at 1; last-day meal only on trips of 2+ days. Template + import file updated.
 - #58 Board memos (Dec 2): "Make memo" step (letterhead, heading, TO/FROM/DATE/RE, approved line signed by whoever
   approved, paragraphs shown by rules, INITIALS() for students); kept on the request, Download PDF, network folder.
 - #59 Checking a memo's wording (Dec 2): optional reviewer edits the paragraphs, then makes the memo final.

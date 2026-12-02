@@ -154,6 +154,15 @@
      "noCopy": true
     },
     {
+     "key": "trip_days",
+     "label": "Number of days",
+     "type": "calculated",
+     "decimals": 0,
+     "width": "half",
+     "formula": "IF(NOT(ISBLANK(from_date)) && NOT(ISBLANK(to_date)) && to_date >= from_date, DATEDIFF(from_date, to_date) + 1)",
+     "help": "Counted from the From and To dates, both days included."
+    },
+    {
      "key": "gsa",
      "label": "Per diem rates",
      "type": "perdiem",
@@ -408,8 +417,9 @@
      "key": "meal_first_people",
      "label": "Meals, first day: persons",
      "type": "number",
-     "min": 0,
      "decimals": 0,
+     "default": "1",
+     "readOnly": true,
      "rules": [
       {
        "check": "meal_first_people = 0 || gsa.meals > 0",
@@ -428,15 +438,9 @@
     {
      "key": "meal_days",
      "label": "Meals, full days: number of days",
-     "type": "number",
-     "min": 0,
+     "type": "calculated",
      "decimals": 0,
-     "rules": [
-      {
-       "check": "meal_days = 0 || gsa.meals > 0",
-       "message": "The meal rate is not known yet: enter the destination and travel dates above."
-      }
-     ]
+     "formula": "MAX(trip_days - 2, 0)"
     },
     {
      "key": "meal_day_rate",
@@ -450,9 +454,9 @@
      "key": "meal_day_people",
      "label": "Meals, full days: persons",
      "type": "number",
-     "min": 0,
      "decimals": 0,
-     "default": "1"
+     "default": "1",
+     "readOnly": true
     },
     {
      "key": "meal_full",
@@ -474,8 +478,9 @@
      "key": "meal_last_people",
      "label": "Meals, last day: persons",
      "type": "number",
-     "min": 0,
      "decimals": 0,
+     "default": "1",
+     "readOnly": true,
      "rules": [
       {
        "check": "meal_last_people = 0 || gsa.meals > 0",
@@ -489,7 +494,7 @@
      "type": "calculated",
      "format": "currency",
      "decimals": 2,
-     "formula": "ROUND(meal_last_rate * meal_last_people, 2)"
+     "formula": "IF(trip_days >= 2, ROUND(meal_last_rate * meal_last_people, 2), 0)"
     },
     {
      "key": "lodging_nights",
@@ -522,9 +527,9 @@
      "key": "lodging_rooms",
      "label": "Lodging: rooms",
      "type": "number",
-     "min": 0,
      "decimals": 0,
-     "default": "1"
+     "default": "1",
+     "readOnly": true
     },
     {
      "key": "lodging",
@@ -557,8 +562,9 @@
      "key": "lodging2_rooms",
      "label": "Additional lodging: rooms",
      "type": "number",
-     "min": 0,
-     "decimals": 0
+     "decimals": 0,
+     "default": "1",
+     "readOnly": true
     },
     {
      "key": "lodging2",

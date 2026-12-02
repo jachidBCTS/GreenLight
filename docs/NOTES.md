@@ -759,6 +759,18 @@ Known gaps (not requested yet, worth raising):
   cell and side bars with `border-left:4px solid` on the text cell; give every cell inside a coloured area its own
   `bgcolor`; Chromium previews do not show these faults, so say "not checked in Outlook" until the owner confirms.
   (`Space()` vertical spacers sit on white, so they look fine, but use the same care if they ever sit on colour.)
+- **Dec 2 batch (#60–#63)**: `FieldTypes.Instructions` ("instructions": text in `Help`, optional `Label` title, rendered
+  `.sf-instructions`, never a tip) and `FieldTypes.TaskAnswer` ("task_answer": `Source` = a Task step field's key, grey
+  `Placeholder` text on the form, default "Filled in later"). Both are `IsLayout` (no answer; the browser cannot set
+  them). `Detail` (request page + Print) shows a task-answer spot with the task field's value and skips that field under
+  the task's heading; while waiting: "Filled in by <step label>" (muted), nothing once finished and blank. Checker:
+  spot must name an existing task field; instructions without text = warning. Travel (#63, owner Dec 2): `trip_days`
+  (calculated, DATEDIFF + 1), `meal_days` = MAX(trip_days − 2, 0) calculated, all persons/rooms read only = 1,
+  `meal_last` only when trip_days ≥ 2 (Claude's guard so a day trip is not paid first AND last day — owner to confirm).
+  Side effect: every trip now claims one person's meals, so the per diem box is always required (destination needed;
+  a trip in a year GSA has not published cannot be submitted). Owner keeps a copy of the old form for student trips.
+  Verified: unit tests, browser test (instructions block on a form; travel worksheet). Not verified: a task-answer spot
+  in the browser (unit-tested checker only), the email fixes in real Outlook.
 - **#56 Signature lines on approval chains**: chain config `signs.1` … `signs.8` and `signs.final`
   (`ApproverSignatures.Named/SlotNow/LineAt`). The position = the chain's current index; the department's final
   approver is always the last step when `departmentSource` is set. `ApproverSignatures.TimesKey` ("_signedat") keeps

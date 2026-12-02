@@ -120,7 +120,12 @@ public static class DefinitionValidator
             void Error(string message) => issues.Add(new Issue("error", "form", f.Key, $"“{name}”: {message}"));
 
             if (Array.IndexOf(FieldTypes.All, f.Type) < 0) { Error($"unknown field type '{f.Type}'."); continue; }
-            if (string.IsNullOrWhiteSpace(f.Label)) Error("needs a label.");
+            if (f.Type == FieldTypes.Instructions)
+            {
+                // The title is optional for an instructions block; the text is what it is for (queue #60).
+                if (string.IsNullOrWhiteSpace(f.Help)) issues.Add(new Issue("warning", "form", f.Key, $"“{name}”: the instructions block has no text, so it shows nothing."));
+            }
+            else if (string.IsNullOrWhiteSpace(f.Label)) Error("needs a label.");
 
             if (FieldTypes.HasOptions(f.Type)) CheckOptions(f.Options, Error);
             if (f.Type == FieldTypes.Lookup && Array.IndexOf(LookupSources.FormSources, f.Source ?? "") < 0)
@@ -286,6 +291,16 @@ public static class DefinitionValidator
                 else taskFields.Add((n, f));
             }
         }
+        // A form spot for a task's answer (queue #61) must name a field one of the Task steps asks for.
+        if (isForm)
+            foreach (var spot in def.Form.Fields.Where(f => f.Type == FieldTypes.TaskAnswer))
+            {
+                var spotName = string.IsNullOrWhiteSpace(spot.Label) ? spot.Key : spot.Label;
+                if (string.IsNullOrWhiteSpace(spot.Source))
+                    issues.Add(new Issue("error", "form", spot.Key, $"“{spotName}”: choose which task answer goes here."));
+                else if (!taskFields.Any(t => string.Equals(t.Field.Key, spot.Source.Trim(), StringComparison.OrdinalIgnoreCase)))
+                    issues.Add(new Issue("error", "form", spot.Key, $"“{spotName}”: no Task step asks for '{spot.Source.Trim()}'. Add that field to a task, or choose another."));
+            }
         foreach (var (n, f) in taskFields)
         {
             var label = string.IsNullOrWhiteSpace(f.Label) ? f.Key : f.Label;

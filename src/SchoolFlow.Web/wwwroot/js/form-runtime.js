@@ -366,6 +366,13 @@
           h('h3', null, field.label || ''), field.help ? h('p', { class: 'sf-help' }, field.help) : null, error);
         return { wrap, error };
       }
+      if (field.type === 'instructions') {
+        // Always shown as text, never folded into an ⓘ tip (queue #60).
+        const wrap = h('div', { class: 'sf-field sf-instructions' },
+          field.label ? h('strong', { class: 'sf-instructions-title' }, field.label) : null,
+          h('p', { class: 'sf-instructions-text' }, field.help || ''), error);
+        return { wrap, error };
+      }
 
       const required = h('span', { class: 'sf-req', hidden: true, title: 'Required' }, '*');
       const control = { error, required };
@@ -531,6 +538,11 @@
           labelFor = null;
           body = buildTable(field, control);
           break;
+        case 'task_answer':
+          // Answered later by a Task step (queue #61): the request page and printout show the answer here.
+          labelFor = null;
+          body = h('div', { class: 'sf-later' }, field.placeholder || 'Filled in later');
+          break;
         default:
           body = input(h('input', { id, type: 'text', placeholder: field.placeholder || null, maxlength: 10000 }), field.key, control);
           if (field.type === 'text' && field.suggest === 'address' && !compact) body = addressSuggestions(body, '/api/addresses?q=', 3);
@@ -559,7 +571,7 @@
 
     /** Read only: the server fills the answer in (its default, or what the request was submitted with). */
     function isReadOnly(field) {
-      return field.readOnly === true && !['calculated', 'perdiem', 'section', 'page', 'worksheet', 'break'].includes(field.type);
+      return field.readOnly === true && !['calculated', 'perdiem', 'section', 'page', 'worksheet', 'break', 'instructions', 'task_answer'].includes(field.type);
     }
     function lockField(control) {
       control.readOnly = true;
