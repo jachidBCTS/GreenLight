@@ -879,6 +879,7 @@ public sealed class WorkflowEngine
                 if (!keep)
                 {
                     chain["index"] = 0m;
+                    ApproverSignatures.Clear(state.Context, node); // its approvals are asked again, so are its signatures (#56)
                     if (index > 0) Log(state, node.Id, "info", "The changes altered the approval chain, so it starts again from the first step.");
                 }
                 EnterChainStep(state, node, chain);

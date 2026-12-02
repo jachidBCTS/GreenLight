@@ -514,15 +514,17 @@ public sealed class RunService
 
         var def = Json.ParseDefinition(run.DefinitionJson);
         var resumed = await LoadAsync(run, ct);
-        // Approving signs the form's line assigned to this step (queue #49), with the approver's own name and picture.
+        // Approving signs the form's line assigned to this step (queue #49) or to this position of a chain (#56),
+        // with the approver's own name and picture.
         if (approved && def.Flow.Nodes.FirstOrDefault(n => n.Id == task.NodeId) is { } decidedNode
-            && ApproverSignatures.LineFor(def, decidedNode) is { } line)
+            && ApproverSignatures.LineAt(def, decidedNode, ApproverSignatures.SlotNow(decidedNode, resumed.Context)) is { } line)
         {
             var signer = string.IsNullOrWhiteSpace(name) ? email : name.Trim();
             resumed.Context[line.Key] = signer;
             await Signatures.MarkUsedAsync(_db, Signatures.Stamp(resumed.Context, new[] { line },
                 new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { [line.Key] = signer }, null, signer,
                 await Signatures.CurrentAsync(_db, email, ct)), ct);
+            ApproverSignatures.MarkSigned(resumed.Context, line.Key, DateTime.UtcNow);
             resumed.NewEvents.Add(new RunEvent(DateTime.Now, task.NodeId, "info", $"“{line.Label}” signed by {signer}."));
         }
         await (await EngineAsync(run, ct)).ResumeWithDecisionAsync(def.Flow, resumed, new ApprovalDecision { Approved = approved, By = who, Comment = comment }, ct);

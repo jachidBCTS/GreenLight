@@ -732,6 +732,17 @@ html.a11y .pal-group > summary::after { transition: none; }
   .sf-paper .sf-field:not(.sf-stack) > .sf-listed > .sf-help { grid-column: 2; margin-top: 2px; }
 }
 .form-shell:has(.sf-paper), .form-shell:has(.sf-worksheet) { max-width: 920px; }
+/* Queue #57: a form with a table gets more room, and the columns share it (headings wrap) instead of
+   each insisting on a minimum width, so up to about six columns fit without scrolling sideways. */
+.form-shell:has(.sf-table) { max-width: 1100px; }
+@media (min-width: 641px) {
+  .sf-table:not(.many-cols) { table-layout: fixed; }
+  .sf-table:not(.many-cols) th { white-space: normal; vertical-align: bottom; }
+  .sf-table:not(.many-cols) td, .sf-table:not(.many-cols) .col-text, .sf-table:not(.many-cols) .col-select { min-width: 0; width: auto; }
+  .sf-table:not(.many-cols) th.col-x, .sf-table:not(.many-cols) td.col-x { width: 34px; }
+  .sf-table:not(.many-cols) .col-checkbox { width: 70px; }
+  .sf-table input, .sf-table select { width: 100%; min-width: 0; }
+}
 
 .rate-amount { max-width: 9em; text-align: right; }
 td.actions { white-space: nowrap; text-align: right; }

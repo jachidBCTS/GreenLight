@@ -110,7 +110,7 @@ public class FormEvaluatorTests
     {
         var result = FormEvaluator.Evaluate(PurchaseForm(), new Dictionary<string, object?>(), now: Now);
         Assert.Equal("This field is required.", result.Fields["kind"].Errors.Single());
-        Assert.Equal("Add at least one row.", result.Fields["items"].Errors.Single());
+        Assert.Equal("Fill in at least one row.", result.Fields["items"].Errors.Single());
         Assert.Empty(result.Fields["needed_by"].Errors);
         Assert.Empty(result.Fields["justification"].Errors);
         Assert.Equal(0m, result.Values["total"]);
@@ -142,7 +142,7 @@ public class FormEvaluatorTests
         }, now: Now);
         Assert.Contains("listed options", result.Fields["kind"].Errors.Single());
         Assert.Contains("valid date", result.Fields["needed_by"].Errors.Single());
-        Assert.Equal("Add at least one row.", result.Fields["items"].Errors.Single());
+        Assert.Equal("Fill in at least one row.", result.Fields["items"].Errors.Single());
     }
 
     [Fact]

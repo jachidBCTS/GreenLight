@@ -317,6 +317,7 @@ public sealed class FreshserviceClient : IFreshserviceClient
         try
         {
             using var doc = await SendAsync(HttpMethod.Get, $"api/v2/service_catalog/items/{itemDisplayId}", null, ct);
+            if (doc is null) return null;
             var fields = ParseItemFields(doc.RootElement);
             if (fields.Count == 0) return null;
             _items[itemDisplayId] = (DateTime.UtcNow, fields);

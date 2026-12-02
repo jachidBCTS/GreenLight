@@ -170,10 +170,15 @@ public sealed class PdfExportService
     private readonly NotificationService _notifications;
     private readonly EmailSettings _email;
     private readonly ILogger<PdfExportService> _log;
+    private readonly IStudentRoster? _roster;
+    private readonly DefinitionStore? _definitions;
 
     public PdfExportService(AppDbContext db, PdfMaker maker, PdfExportPasses passes, IConfiguration config, IWebHostEnvironment env,
-        NotificationService notifications, EmailSettings email, ILogger<PdfExportService> log)
+        NotificationService notifications, EmailSettings email, ILogger<PdfExportService> log,
+        IStudentRoster? roster = null, DefinitionStore? definitions = null)
     {
+        _roster = roster;
+        _definitions = definitions;
         _db = db;
         _maker = maker;
         _passes = passes;
@@ -249,6 +254,7 @@ public sealed class PdfExportService
         {
             if (!PdfFileName.IsNetworkFolder(job.Folder) && Destination(job.Folder) == job.Folder)
                 throw new InvalidOperationException($"'{job.Folder}' is not a network folder.");
+            await CheckStudentsReachableAsync(job.RunId, ct);
             var site = SiteUrl ?? throw new InvalidOperationException("The site's address is not set (PdfExport:SiteUrl or Email:BaseUrl), so the server's browser cannot open the printout.");
             var pass = _passes.Issue(job.RunId);
             byte[] pdf;
@@ -282,6 +288,25 @@ public sealed class PdfExportService
             }
             else job.NextTryAt = DateTime.UtcNow.AddMinutes(RetryMinutes[job.Attempts - 1]);
             return false;
+        }
+    }
+
+    /// <summary>
+    /// The PDF shows the request's students by name (queue #53), looked up in the roster as the printout is made.
+    /// If the roster cannot be reached now, this try fails (and is retried) rather than saving a PDF without them.
+    /// </summary>
+    private async Task CheckStudentsReachableAsync(int runId, CancellationToken ct)
+    {
+        if (_roster is null || _definitions is null) return;
+        var run = await _db.Runs.AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, ct);
+        if (run is null) return;
+        await _definitions.FillAsync(_db, run, ct);
+        var ids = StudentAnswers.IdsOf(Json.ParseDefinition(run.DefinitionJson), Json.ToValues(run.ContextJson)).ToList();
+        if (ids.Count == 0) return;
+        try { await _roster.FindAsync(ids.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), ct); }
+        catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException)
+        {
+            throw new InvalidOperationException("The student roster could not be reached, so the students' names could not be put on the PDF. It will be tried again.", ex);
         }
     }
 

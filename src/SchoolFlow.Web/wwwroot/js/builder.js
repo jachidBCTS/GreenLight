@@ -1578,6 +1578,26 @@
             : h('p', { class: 'b-fx-status bad' }, 'The form has no Department field yet. Add one on the Form tab.')));
         if (c.departmentSource === 'fixed')
           panel.append(row('Department', asyncSelect(() => api('GET', '/api/departments').then((d) => d.items.map((dep) => [dep.id, dep.name])), c.departmentId, set('departmentId'), 'Choose a department…')));
+        // Signature lines per position (queue #56): Step 1, Step 2, … and the department's final approver.
+        {
+          const lines = state.def.form.fields.filter((f) => f.type === 'signature' && f.key).map((f) => [f.key, f.label || f.key]);
+          const box = h('div', { class: 'b-sign-lines' });
+          const draw = () => {
+            box.textContent = '';
+            if (!lines.length) {
+              box.append(h('p', { class: 'muted small' }, 'Add Signature fields on the Form tab to have the chain\'s approvers sign them.'));
+              return;
+            }
+            const choose = (slot, label) => row(label, select(c['signs.' + slot] || '', [['', 'No signature line']].concat(lines), (v) => { set('signs.' + slot)(v); draw(); }));
+            let last = 0;
+            for (let i = 1; i <= 8; i++) if (c['signs.' + i]) last = i;
+            for (let i = 1; i <= Math.min(8, last + 1); i++) box.append(choose(String(i), 'Step ' + i + ' signs'));
+            if (c.departmentSource === 'field' || c.departmentSource === 'fixed') box.append(choose('final', 'The department\'s final approver signs'));
+          };
+          draw();
+          panel.append(h('h4', { class: 'b-section' }, 'Signature lines'), box,
+            h('p', { class: 'b-help' }, 'Whoever approves at that position signs the line by approving (their name, plus their signature picture if they uploaded one). The requester cannot fill these lines in. A chain shorter than the lines you pick leaves the extra ones “Not signed”.'));
+        }
         panel.append(row('Instructions for the approvers', tpl('instructions', 4, 'Shown at every step. e.g. Trip to {{destination}} on {{TEXT(trip_date, "MMM d")}}')),
           h('p', { class: 'b-help' }, 'Each step waits for its approver(s) before the next begins. A rejection at any step follows the Rejected line. Approvers can also send a request back to the requester for changes; it returns to the same step when resubmitted.'),
           ...followUp());

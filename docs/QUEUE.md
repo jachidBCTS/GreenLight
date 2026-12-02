@@ -7,36 +7,15 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- #53 Student names in saved PDFs (Dec 2): the PDF saved to the network folder (#51) shows full student details
-  (name etc., as the request page does for approvers), not "Restricted". Only that export identity; the pass rules
-  stay (one request, printout only). Roster unreachable at export time: retry later rather than save a PDF without
-  names. Note in NOTES + deploy guide that the doc repository then holds student names.
-- #54 Build warnings (Dec 2): (a) `.github/workflows/build.yml` uses checkout/setup-dotnet/upload-artifact/download-artifact
-  @v4 (Node 20, deprecated on GitHub runners) — move to the current major versions (check each action's releases
-  first; upload/download must stay compatible with each other). (b) Nullable warnings from the Dec 2 batch:
-  `Pages/Admin/SystemCheck.cshtml.cs` ~L284 (`folder` may be null for TryWriteAsync) and
-  `Core/Freshservice/FreshserviceClient.cs` ~L320 (`ItemFieldsAsync`, possibly null doc). Build with 0 warnings.
-- #55 Email look in Outlook (Dec 2; owner's screenshot of an "Approval needed" email, looks like Outlook desktop's
-  Word engine): logo mark is a flat green square glued to "Greenlight" (needs a solid image or table-cell badge
-  with spacing); tag "APPROVAL NEEDED" highlight hugs the text (no padding); details box rows uneven, a stray line
-  under "Sent"; instructions bar sits outside/under the details box with no gap; "Review and decide" button has no
-  padding or rounding and touches the box above (use a bulletproof table/VML button); tighten vertical rhythm overall.
-  `Services/EmailLayout.cs`. Check in Outlook desktop rules (tables, inline styles, no padding on <a>, mso fallbacks),
-  plus Outlook web / phone; screenshot each email type.
-- #56 Signature lines on approval chains (Dec 2; #49 was single Approval steps only): the Approval chain step gets
-  "Approver signs" per position — Step 1, Step 2, … (from a template or the requester's chain) and "the department's
-  final approver" — each naming a form Signature field. Whoever approves at that position signs it (their own name/
-  picture; stand-in or escalated person in their own name). Positions the chain doesn't reach show "Not signed".
-  Same locking for the requester (`ApproverSignatures.Lines` must include chain lines), checker rules (one owner per
-  line across steps and chains), restart clears them, "Approving signs …" note on the chain step's approve box.
-- #57 Table fields fit the form (Dec 2; owner's screenshot: 4-column "Teacher List" scrolls sideways): a form with a
-  Table field gets the wider layout (like `.form-shell:has(.sf-worksheet)`); columns share the width
-  (`minmax(0, 1fr)`, headings wrap) instead of fixed minimum widths; on phones each row stacks as a card with
-  labels. Scroll only as a last resort for very wide tables (~7+ columns). Also the error "Add at least one row"
-  while empty rows are shown → "Fill in at least one row". Check builder preview, Revise, request page, print.
+(none)
 
 ## Done
 
+- #53 Student names in saved PDFs (Dec 3): the PDF for the document repository shows students; waits for the roster.
+- #54 Build warnings (Dec 3): GitHub build steps on their current versions; 0 compiler warnings.
+- #55 Email look in Outlook (Dec 3): tag, logo, details box, note bar, button and spacing rebuilt from table cells (+ Outlook button).
+- #56 Signature lines on approval chains (Dec 3): "Step N signs" and "The department's final approver signs" on the chain step.
+- #57 Tables fit the form (Dec 3): wider form, columns share the width, headings wrap; "Fill in at least one row."
 - #47 Builder wording (Dec 2): per diem help says the international rates update automatically each month (upload = backup).
 - #48 Side-by-side fields (Dec 2): fields next to one with a note under its box stay level (travel form).
 - #49 Assigned signature lines (Dec 2): approval step → "Approver signs"; the requester cannot fill that line; approving signs it.
