@@ -720,7 +720,7 @@ Known gaps (not requested yet, worth raising):
   letterheads; query once then a Strict cookie) → `PdfMaker` runs headless Edge `--print-to-pdf` on
   `{PdfExport:SiteUrl or Email:BaseUrl}/Requests/Print/{id}?pdfpass=` → writes with `FileMode.CreateNew`.
   The pass identity can view only that request (`AccessService`), manage nothing, has no email → student
-  answers show "Restricted" (owner may want otherwise — ask before changing). Retries 1/5/15/60/240 min, then
+  answers show "Restricted" (owner, Dec 2: the saved PDF should show student names → queue #53). Retries 1/5/15/60/240 min, then
   Failed + urgent admin email + "Save the PDF again" (admins) on the request page. System check light makes a test
   PDF and writes/deletes a test file in each published form's folder. Dev: `PdfExport:DevFolder` replaces every
   folder (Development only), `PdfExport:BrowserPath=/opt/pw-browsers/chromium` (adds `--no-sandbox` off Windows).
@@ -733,3 +733,6 @@ Known gaps (not requested yet, worth raising):
   ticket via the same multipart PUT as Create ticket (unverified for service requests).
 - **Fixed in passing**: the builder's approval, chain and task panels showed "[object HTMLHeadingElement]…" instead
   of the reminder/escalation/due-date settings (`followUp()` array was appended without spreading).
+- **Student names and emailed links (owner, Dec 2, 2026)**: people who can open a request only because they were
+  emailed a link (`SharedWith`: "When a request is finished", "Email a link", Send notification steps) keep seeing
+  students as "Restricted" unless their own student access covers them. Do not treat them as acting on the request.
