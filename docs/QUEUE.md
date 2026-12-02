@@ -9,6 +9,9 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 - #60 Instructions block (Dec 2): a new form piece builders drag in like a field that shows plain text,
   always visible (not an ⓘ tip), anywhere in the form; supports "Show only when" rules. Holds no value.
+- #61 Task answers in their form spot on the printout (Dec 2): let a form place a later task's field (e.g. the
+  business office's Budget Account # / PO Number on the Travel form) where it sits on the form, so the printout/PDF
+  shows it there instead of in a block below. Blank until the task is done.
 
 ## Done
 
