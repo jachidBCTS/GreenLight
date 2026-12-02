@@ -640,6 +640,24 @@ html.a11y .pal-group > summary::after { transition: none; }
 .print-page .table th, .print-page .table td { padding: 6px 8px; font-size: 13.5px; }
 .print-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 44px; }
 .print-sign div { border-top: 1px solid var(--ink); padding-top: 4px; font-size: 12.5px; color: var(--muted); }
+/* board memo (queue #58): the interoffice memo layout */
+.memo-page { font-family: Arial, Helvetica, sans-serif; color: #111; font-size: 15.5px; line-height: 1.45; }
+.memo-title { text-align: center; margin: 6px 0 22px; }
+.memo-heading { font-size: 22px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; }
+.memo-sub { font-size: 20px; margin-top: 6px; }
+.memo-approved { font-size: 14px; margin-bottom: 18px; }
+.memo-approved-row { display: flex; align-items: flex-end; gap: 6px; }
+.memo-approved-line { flex: 0 1 340px; min-width: 120px; border-bottom: 1px solid #111; min-height: 1.4em; padding: 0 6px; font-family: "Segoe Script", "Brush Script MT", "Snell Roundhand", cursive; font-size: 17px; }
+.memo-rule { border: 0; border-top: 3px solid #111; margin: 10px 0 22px; }
+.memo-rule.thin { border-top-width: 1px; margin: 16px 0 22px; }
+.memo-header { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 12px 10px; margin: 0; font-weight: 700; font-size: 16px; }
+.memo-header dt, .memo-header dd { margin: 0; }
+.memo-body p { margin: 0 0 14px; white-space: pre-line; overflow-wrap: anywhere; }
+.memo-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.memo-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+.memo-review { display: grid; gap: 10px; }
+.memo-review textarea { width: 100%; min-height: 5em; }
+@media print { .memo-page { font-size: 12pt; } .memo-body p { break-inside: avoid; } }
 @media print {
   .no-print { display: none !important; }
   body { background: #fff; }

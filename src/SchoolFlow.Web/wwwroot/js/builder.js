@@ -59,6 +59,7 @@
     { type: 'approval_chain', label: 'Approval chain', hint: 'Several approvers in order, then the department', tone: 'violet' },
     { type: 'task', label: 'Task', hint: 'Someone fills in details or adds documents', tone: 'violet' },
     { type: 'notify', label: 'Send notification', hint: 'In the app and by email', tone: 'rose' },
+    { type: 'memo', label: 'Make memo', hint: 'A board memo filled in from the form (PDF)', tone: 'rose' },
     { type: 'fs_create_ticket', label: 'Create ticket', hint: 'Open a Freshservice ticket', tone: 'teal' },
     { type: 'fs_update_ticket', label: 'Update ticket', hint: 'Status, priority, group, fields', tone: 'teal' },
     { type: 'fs_add_note', label: 'Add note', hint: 'Private or public note', tone: 'teal' },
@@ -1083,6 +1084,10 @@
       if (departmentField) Object.assign(node.config, { departmentSource: 'field', departmentField: departmentField.key });
     }
     if (type === 'notify') Object.assign(node.config, { to: isFormTrigger() ? '{{submitter.email}}' : '', subject: '' });
+    if (type === 'memo') {
+      node.label = 'Board memo';
+      node.memo = { paragraphs: [{ text: '' }] };
+    }
     state.def.flow.nodes.push(node);
     // Convenience: if the selected step has a free single output, connect it.
     if (anchor) {
@@ -1168,6 +1173,11 @@
       }
       case 'task': return (c.assignees ? c.assignees + ' ' : 'Nobody yet — ') + ((n.fields || []).length ? 'fills in ' + n.fields.map((f) => f.label || f.key).join(', ') : 'marks it done');
       case 'notify': return c.to ? 'To ' + c.to + (c.subject ? ': ' + c.subject : '') : 'No recipients yet';
+      case 'memo': {
+        const m = n.memo || {};
+        const count = (m.paragraphs || []).filter((p) => (p.text || '').trim()).length;
+        return (m.re ? 'RE: ' + m.re : count + ' paragraph' + (count === 1 ? '' : 's')) + (c.reviewers ? ' · checked by ' + c.reviewers : '');
+      }
       case 'fs_create_ticket': return c.subject || 'No subject yet';
       case 'fs_update_ticket': return 'Change ' + (['status', 'priority', 'priorityFormula', 'groupId', 'responderId'].filter((k) => c[k]).map((k) => k.replace('Formula', '').replace('Id', '')).concat(Object.keys(n.customFields || {})).join(', ') || 'nothing yet');
       case 'fs_add_note': return (c.visibility === 'public' ? 'Public: ' : 'Private: ') + (c.body || 'empty');
@@ -1682,6 +1692,64 @@
           row('Message', tpl('message', 5, 'Plain text. Use {{field}} placeholders.')),
           h('p', { class: 'b-help' }, 'Approvers and requesters are notified automatically (approval needed, completed, not approved). Use this step for anything extra.'));
         break;
+      case 'memo': {
+        // Queue #58/#59: one memo layout (letterhead, heading, TO/FROM/DATE/RE, approved line, paragraphs).
+        const m = node.memo = node.memo || {};
+        m.paragraphs = m.paragraphs || [];
+        const mset = (key) => (v) => { if (v === '' || v === null) delete m[key]; else m[key] = v; refreshNode(); };
+        const mtpl = (key, rows, placeholder) => formulaInput(m[key], mset(key), { template: true, context: 'flow', rows: rows || 1, placeholder });
+        // Who can sign the approved line: approval steps, and each position of an approval chain.
+        const signers = [['', 'No approved line']];
+        state.def.flow.nodes.forEach((n) => {
+          const name = n.label || (NODE_INFO[n.type] || {}).label || n.id;
+          if (n.type === 'approval') signers.push([n.id, 'Whoever approves “' + name + '”']);
+          if (n.type === 'approval_chain') {
+            const cc = n.config || {};
+            if (cc.chainSource) for (let i = 1; i <= 8; i++) signers.push([n.id + ':' + i, '“' + name + '”, step ' + i]);
+            if (cc.departmentSource === 'field' || cc.departmentSource === 'fixed') signers.push([n.id + ':final', '“' + name + '”, the department\'s final approver']);
+          }
+        });
+        const list = h('div');
+        const renderParagraphs = () => {
+          list.textContent = '';
+          m.paragraphs.forEach((p, i) => {
+            const move = (to) => { const [item] = m.paragraphs.splice(i, 1); m.paragraphs.splice(to, 0, item); markDirty(); renderParagraphs(); refreshNode(); };
+            list.appendChild(h('details', { class: 'b-task-field', open: !p.text || m.paragraphs.length <= 3 },
+              h('summary', null, h('span', { class: 'b-label' }, 'Paragraph ' + (i + 1)), ' ',
+                h('span', { class: 'muted small' }, ((p.text || '').trim().slice(0, 60) || 'empty') + (p.when ? ' · only when…' : ''))),
+              row('Text', formulaInput(p.text, (v) => { p.text = v; refreshNode(); }, { template: true, context: 'flow', rows: 4,
+                placeholder: 'e.g. This memo requests approval from the Board of Education for home instruction for a {{school}} student, {{INITIALS(student)}}, which began {{TEXT(start_date, "MMMM d, yyyy")}}.' })),
+              row('Show only when', rules.condition(p.when, (v) => { if (v) p.when = v; else delete p.when; refreshNode(); }, { context: 'flow', placeholder: 'Always shown', empty: 'Always shown.' })),
+              h('div', { class: 'row' },
+                i > 0 ? h('button', { type: 'button', class: 'btn small', onclick: () => move(i - 1) }, 'Move up') : null,
+                i < m.paragraphs.length - 1 ? h('button', { type: 'button', class: 'btn small', onclick: () => move(i + 1) }, 'Move down') : null,
+                h('button', { type: 'button', class: 'btn small ghost-danger', onclick: () => { m.paragraphs.splice(i, 1); markDirty(); renderParagraphs(); refreshNode(); } }, 'Remove'))));
+          });
+          list.appendChild(h('button', { type: 'button', class: 'btn small', onclick: () => { m.paragraphs.push({ text: '' }); markDirty(); renderParagraphs(); refreshNode(); } }, '+ Add a paragraph'));
+        };
+        renderParagraphs();
+        panel.append(
+          h('p', { class: 'b-help' }, 'Fills in the memo when the request reaches this step and keeps it on the request (Open / Download PDF). If the form saves PDFs to a network folder, the memo is saved there too. Test requests make a memo, so use the Test button to see it.'),
+          h('h4', { class: 'b-section' }, 'Top of the memo'),
+          row('Heading', mtpl('heading', 1, 'e.g. BERGEN COUNTY TECHNICAL SCHOOLS'), 'Bold line under the form\'s letterhead picture. Blank for none.'),
+          row('Under the heading', mtpl('subheading', 1, 'Interoffice Memorandum')),
+          row('Approved line', select(m.approvedBy || '', signers, (v) => { mset('approvedBy')(v); }),
+            'Signed with the name, title and date of whoever approved that step (so it follows each district\'s approver). Put this step after that approval.'),
+          row('Approved line words', mtpl('approvedLabel', 1, 'Administratively Approved:')),
+          h('h4', { class: 'b-section' }, 'Memo lines'),
+          row('TO', mtpl('to', 1, 'e.g. Andrea Sheridan, Assistant Superintendent')),
+          row('FROM', mtpl('from', 1, 'e.g. {{submitter.name}}, Supervisor of Special Education')),
+          row('DATE', mtpl('date', 1, '{{TEXT(TODAY(), "MM/dd/yyyy")}}'), 'Blank for the day the memo is made.'),
+          row('RE', mtpl('re', 1, 'e.g. Home Instruction Request for {{INITIALS(student)}} – {{school}}')),
+          h('h4', { class: 'b-section' }, 'Paragraphs'),
+          h('p', { class: 'b-help' }, 'Use ƒx Insert to drop in answers. INITIALS(student) gives the student\'s initials (R.J.); with several students, INITIALS(student1, student2) gives “R.J. and A.B.”. Student details are looked up when the memo is shown, never saved. A paragraph with “Show only when” appears only when its rule matches.'),
+          list,
+          h('h4', { class: 'b-section' }, 'Check the wording first (optional)'),
+          row('Who checks the wording', people('reviewers', 'Blank = the memo is final at once'), 'They can change the paragraphs for this one request, then make the memo final. ' + WHO_HELP),
+          row('Instructions for them', tpl('instructions', 2, 'e.g. Check the dates and the rate before the memo goes to the board.')));
+        if (c.reviewers) panel.append(...followUp());
+        break;
+      }
       case 'set_variable':
         panel.append(
           row('Value name', textInput(c.name, set('name'), { class: 'mono', spellcheck: 'false', placeholder: 'e.g. priority_level' }), 'Later steps can use this name in formulas.'),

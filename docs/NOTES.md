@@ -770,3 +770,41 @@ Known gaps (not requested yet, worth raising):
 - `[Team name]` in "When a request is finished, also email" is checked at publish (`TeamCheck`, area "form") and
   counted in Admin → Teams usage (`WorkflowEngine.TeamsNamedBy(def)`).
 - `_signedat` and `_title` are reserved names (validator + `builder.js`).
+
+## Dec 2, 2026 batch 2 (queue #58–#59, board memos)
+
+- **Owner's answers (Dec 2):** PDF only; the approved line is filled in automatically by whoever approved (differs per
+  district); wording can be fixed per request and paragraphs can depend on answers; one memo per request (several
+  students on it is fine); saved on the request and in the form's network folder (not help desk tickets); no signature
+  picture; the form's own letterhead; initials from the roster; one memo layout (only the body varies). First user:
+  the owner's "Home Instruction Admin Notification" form (built in Greenlight, not in seed data).
+- **Step `memo` ("Make memo")**: the layout lives on the step as `NodeDef.Memo` (`Core/Workflows/Memos.cs`: `MemoDef` —
+  heading, subheading (default "Interoffice Memorandum"), to/from/date (default today, MM/dd/yyyy)/re, `ApprovedBy` =
+  `nodeId` or `nodeId:1..8|final`, `ApprovedLabel`, `Paragraphs[{text, when}]`). Not a separate "Memos" tab as first
+  planned: the step's panel holds it, so a flow can have more than one memo.
+- **Freezing**: `Memos.Freeze` fills it in when the step runs and the web app keeps it in `RunMemos` (`ContentJson` =
+  `FrozenMemo`). Placeholders that read student data (`StudentData.KeysOf`) stay formulas (`MemoPart.F`) and are worked
+  out when the memo is shown, so nothing about a student is stored (owner's rule). Everything else is fixed text. A
+  paragraph's "Show only when" may not use student data (checker error) — which paragraphs a memo has is stored.
+  The step running again (resubmit, sent back) makes a new memo; the earlier one becomes `Replaced`.
+- **Approved line**: `Memos.FindApproval` reads `approvals` (approval step) or the `chain` step at that position.
+  Approval records and chain steps now also keep `email` (and chain steps `at`); `ApprovalDecision.Email`. Name and
+  title come from the staff list (`StaffLookup`), else the Greenlight user's name. Nobody approved yet → blank line + a
+  warning on the timeline.
+- **`INITIALS(...)`**: student record → first+last initials; "Last, First" names; plain text → each word; several values
+  or a list → "R.J., A.B. and C.D.". Students cannot be table columns, so several students = several Student fields.
+- **Review (#59)**: step setting "Who checks the wording" (`reviewers`, in `PeopleSettings` so teams work). The memo is
+  made as `Draft` and a `task`-kind ApprovalTask waits (reminders, due date, pass-on, send back all as for tasks). The
+  request page shows `memo-review.js` (one box per paragraph) instead of the task form; it posts `_memo` (list of
+  strings) to `/api/tasks/{id}/complete`. `Memos.ApplyEdits`: text as typed, `{{…}}` only if the memo already had that
+  student placeholder, blank paragraphs dropped. Then `Final`, `ReviewedBy/At`, PDF queued.
+- **Showing**: `/Requests/Memo/{memoId}` (`MemoModel : DetailModel`, `DetailModel.OnGetAsync` is now virtual; exposes
+  `LoadedContext`/`SeesStudents`) — same access as the request; student parts show `[restricted]` for people who may not
+  see the students (people asked to act on the request do see them, as on the request page). "Download PDF"
+  (`?handler=Pdf`) makes the PDF with the server's Edge through a PDF pass, offered only to people who see the students
+  (the PDF always shows them). Print works for everyone.
+- **Network folder**: `PdfExport.MemoId` (FK, cascade); `PdfExportService.EnqueueMemo` → file "{form's pattern} - {memo
+  title}.pdf"; the worker opens `/Requests/Memo/{id}` instead of the printout. Pass pages: `PdfExportPasses.IsPrintout`.
+  Test requests make memos but save no PDFs. Migration `RunMemos` (both engines). Retention/Go live delete `RunMemos`.
+- **Verified**: unit tests (`MemoTests`, two RunService tests), browser test section 16 incl. a real PDF from Chromium.
+  Not verified: Edge on the school's server making the memo PDF (same path as #51), the owner's own form.

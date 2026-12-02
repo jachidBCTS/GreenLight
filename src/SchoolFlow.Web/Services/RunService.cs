@@ -286,7 +286,7 @@ public sealed class RunService
         await _defs.FillAsync(_db, run, ct);
         if (run is null || run.Status != RunStatus.WaitingTask || run.CurrentNodeId != task.NodeId) return null;
         if (run.IsTest && run.SubmitterEmail != email) return null; // only the person testing works on a test request
-        var node = Json.ParseDefinition(run.DefinitionJson).Flow.Nodes.FirstOrDefault(n => n.Id == task.NodeId && n.Type == NodeTypes.Task);
+        var node = Json.ParseDefinition(run.DefinitionJson).Flow.Nodes.FirstOrDefault(n => n.Id == task.NodeId && n.Type is NodeTypes.Task or NodeTypes.Memo);
         return node is null ? null : (task, run, node, !task.CanBeDecidedBy(email));
     }
 
@@ -332,6 +332,23 @@ public sealed class RunService
         var (task, run, node, onBehalf) = open;
         var form = await EvaluateTaskAsync(run, node, input, email, applyDefaults: false, ct);
         if (!form.IsValid) return (form, ActionResult.Fail("Please fix the highlighted fields."));
+        // Checking a memo's wording (queue #59): the reviewer's paragraphs replace the draft's, and it becomes final.
+        RunMemo? reviewed = null;
+        if (node.Type == NodeTypes.Memo)
+        {
+            reviewed = await _db.RunMemos.Where(m => m.RunId == run.Id && m.NodeId == node.Id && m.Status == RunMemoStatus.Draft)
+                .OrderByDescending(m => m.Id).FirstOrDefaultAsync(ct);
+            if (reviewed is null) return (null, ActionResult.Fail("The memo to check was not found. Refresh to see the latest."));
+            var content = System.Text.Json.JsonSerializer.Deserialize<FrozenMemo>(reviewed.ContentJson, Json.Options) ?? new FrozenMemo();
+            var edited = (input.TryGetValue("_memo", out var raw) ? raw as List<object?> : null)?.Select(Values.ToText).ToList();
+            if (edited is null) return (form, ActionResult.Fail("The memo's paragraphs were not sent. Refresh and try again."));
+            if (Memos.ApplyEdits(content, edited) is { } problem) return (form, ActionResult.Fail(problem));
+            content.Draft = false;
+            reviewed.ContentJson = Json.Serialize(content);
+            reviewed.Status = RunMemoStatus.Final;
+            reviewed.ReviewedBy = email;
+            reviewed.ReviewedAt = DateTime.UtcNow;
+        }
 
         var who = string.IsNullOrWhiteSpace(name) ? email : $"{name} ({email})";
         if (task.StandsInFor(email) is { } original) who += $", standing in for {original}";
@@ -385,6 +402,7 @@ public sealed class RunService
         await Signatures.MarkUsedAsync(_db, Signatures.Stamp(state.Context, node.Fields ?? new List<FieldDef>(), form.Values,
             new Dictionary<string, object?>(state.Context, StringComparer.OrdinalIgnoreCase), name, await Signatures.CurrentAsync(_db, email, ct)), ct);
         await (await EngineAsync(run, ct)).ResumeWithTaskAsync(def.Flow, state, who, form.Values, ct);
+        if (reviewed is not null) EnqueueMemoPdf(run, reviewed, DateTime.UtcNow);
         if (!await TrySaveAsync(run, state, ct))
             return (form, ActionResult.Fail("Someone else acted on this request at the same moment. Refresh to see the latest."));
         _attachments.DeleteFiles(removedFiles);   // only once the database agrees they are gone
@@ -527,7 +545,7 @@ public sealed class RunService
             ApproverSignatures.MarkSigned(resumed.Context, line.Key, DateTime.UtcNow);
             resumed.NewEvents.Add(new RunEvent(DateTime.Now, task.NodeId, "info", $"“{line.Label}” signed by {signer}."));
         }
-        await (await EngineAsync(run, ct)).ResumeWithDecisionAsync(def.Flow, resumed, new ApprovalDecision { Approved = approved, By = who, Comment = comment }, ct);
+        await (await EngineAsync(run, ct)).ResumeWithDecisionAsync(def.Flow, resumed, new ApprovalDecision { Approved = approved, By = who, Email = email, Comment = comment }, ct);
         return await TrySaveAsync(run, resumed, ct) ? new ActionResult(true, RunId: run.Id) : ActionResult.Fail(Raced);
     }
 
@@ -1259,6 +1277,29 @@ public sealed class RunService
         Error = run.Error,
     };
 
+    /// <summary>The approved line's name and title, from the staff list (else the person's Greenlight name).</summary>
+    private async Task FillApproverAsync(FrozenMemo memo, CancellationToken ct)
+    {
+        if (memo.Approved is not { Email.Length: > 0 } line) return;
+        if (_staff is not null && await _staff.FindAsync(line.Email, ct) is { } person)
+        {
+            if (person.Name.Length > 0) line.Name = PersonName.Tidy(person.Name);
+            line.Title = person.Title;
+            return;
+        }
+        var known = await _db.Users.AsNoTracking().Where(u => u.Email == line.Email).Select(u => u.Name).FirstOrDefaultAsync(ct);
+        if (!string.IsNullOrWhiteSpace(known)) line.Name = PersonName.Tidy(known);
+        else if (line.Name.Length == 0) line.Name = line.Email;
+    }
+
+    /// <summary>A final memo goes to the form's network folder too, when it has one (queue #58).</summary>
+    private void EnqueueMemoPdf(WorkflowRun run, RunMemo memo, DateTime at)
+    {
+        var events = new List<RunEventRow>();
+        PdfExportService.EnqueueMemo(_db, run, Json.ParseDefinition(run.DefinitionJson).Form, memo, events);
+        foreach (var e in events) { e.At = at; _db.RunEvents.Add(e); }
+    }
+
     private async Task<bool> TrySaveAsync(WorkflowRun run, RunState state, CancellationToken ct)
     {
         try
@@ -1376,6 +1417,22 @@ public sealed class RunService
             // The run moved on (cancelled, failed elsewhere…): nothing should stay in anyone's inbox.
             foreach (var t in pending) t.Status = ApprovalStatus.Cancelled;
         }
+
+        // Memos from "Make memo" steps (queue #58): a newer memo from the same step replaces the earlier one.
+        foreach (var memo in state.NewMemos)
+        {
+            await FillApproverAsync(memo, ct);
+            foreach (var old in await _db.RunMemos.Where(m => m.RunId == run.Id && m.NodeId == memo.NodeId && m.Status != RunMemoStatus.Replaced).ToListAsync(ct))
+                old.Status = RunMemoStatus.Replaced;
+            var row = new RunMemo
+            {
+                RunId = run.Id, NodeId = memo.NodeId, Title = memo.Title.Length > 300 ? memo.Title[..300] : memo.Title,
+                ContentJson = Json.Serialize(memo), Status = memo.Draft ? RunMemoStatus.Draft : RunMemoStatus.Final, CreatedAt = DateTime.UtcNow,
+            };
+            _db.RunMemos.Add(row);
+            if (!memo.Draft) EnqueueMemoPdf(run, row, at = at.AddTicks(1));
+        }
+        state.NewMemos.Clear();
 
         // Messages from "Send notification" steps.
         foreach (var group in state.NewNotifications.GroupBy(n => (n.Title, n.Body)))

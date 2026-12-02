@@ -167,7 +167,16 @@
         @if (task.StandsInFor(User.Email()) is { } coveringFor) { <p class="muted">You are doing this in place of @coveringFor, who is away.</p> }
         else if (task.IsEscalatedTo(User.Email())) { <p class="muted">This was escalated to you because it had not been done by @string.Join(", ", task.AssigneeList).</p> }
         else if (!task.IsAssignedTo(User.Email())) { <p class="muted">This task belongs to @string.Join(", ", task.AssigneeList). As an admin you can complete it on their behalf; that is recorded on the request and in the audit log.</p> }
+        @if (Model.MemoToReview is { } reviewMemo)
+        {
+            <p><a class="btn small" href="/Requests/Memo/@reviewMemo.Id" target="_blank" rel="noopener"><partial name="_Icons" model='"form"' /> See the memo as it looks now</a></p>
+            <div id="memo-review" data-task-id="@task.Id"></div>
+            <script type="application/json" id="memo-paragraphs">@Html.Raw(Model.MemoReviewJson)</script>
+        }
+        else
+        {
         <div id="task-root" data-task-id="@task.Id" data-workflow-id="@Model.Run.WorkflowId"></div>
+        }
         <script type="application/json" id="task-definition">@Html.Raw(Model.TaskFormJson)</script>
         <script type="application/json" id="task-values">@Html.Raw(Model.TaskValuesJson)</script>
         <script type="application/json" id="task-previous">@Html.Raw(Model.TaskPreviousJson)</script>
@@ -268,6 +277,26 @@
                 </form>
             </details>
         }
+    </section>
+}
+
+@if (Model.Memos.Count > 0)
+{
+    <section class="panel memos" aria-labelledby="memos-title">
+        <h2 id="memos-title"><partial name="_Icons" model='"form"' /> Memos</h2>
+        <ul class="memo-list">
+            @foreach (var memo in Model.Memos)
+            {
+                <li>
+                    <div><strong>@memo.Title</strong> @if (memo.Status == RunMemoStatus.Draft) { <span class="pill warn">Draft — wording being checked</span> }
+                        <div class="muted small">Made @Ui.When(memo.CreatedAt)@(memo.ReviewedAt is DateTime checkedAt ? " · checked by " + memo.ReviewedBy + " " + Ui.When(checkedAt) : "")</div></div>
+                    <div class="row">
+                        <a class="btn small" href="/Requests/Memo/@memo.Id" target="_blank" rel="noopener">Open</a>
+                        @if (Model.SeesStudents && memo.Status == RunMemoStatus.Final) { <a class="btn small" href="/Requests/Memo/@memo.Id?handler=Pdf">Download PDF</a> }
+                    </div>
+                </li>
+            }
+        </ul>
     </section>
 }
 
@@ -388,5 +417,6 @@
     {
         <script src="~/js/form-runtime.js" asp-append-version="true"></script>
         <script src="~/js/task.js" asp-append-version="true"></script>
+        @if (Model.MemoToReview is not null) { <script src="~/js/memo-review.js" asp-append-version="true"></script> }
     }
 }

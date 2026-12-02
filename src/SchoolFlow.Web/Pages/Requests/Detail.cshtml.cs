@@ -89,6 +89,15 @@ public class DetailModel : PageModel
     /// <summary>Saving this request's PDF to its network folder gave up (queue #51); admins can try again.</summary>
     public string? PdfProblem { get; private set; }
     public string? TicketUrl { get; private set; }
+    /// <summary>The request's memos (queue #58), newest last; replaced ones are left out.</summary>
+    public List<RunMemo> Memos { get; private set; } = new();
+    /// <summary>The draft memo this person's task asks them to check (queue #59), as editable paragraphs.</summary>
+    public RunMemo? MemoToReview { get; private set; }
+    public string MemoReviewJson { get; private set; } = "[]";
+    /// <summary>The answers as loaded, with students' details put back when this person may see them.</summary>
+    protected Dictionary<string, object?> LoadedContext { get; private set; } = new();
+    /// <summary>Whether this person may see the request's students (always true when it has none).</summary>
+    public bool SeesStudents { get; private set; }
     /// <summary>Link to start a new request prefilled from this one, when the form allows it for this person.</summary>
     public string? CopyUrl { get; private set; }
 
@@ -156,7 +165,18 @@ public class DetailModel : PageModel
             }
         }
         HasEarlierApprovals = context.GetValueOrDefault("approvals") is List<object?> { Count: > 0 };
-        if (MyWork.FirstOrDefault() is { } work && def.Flow.Nodes.FirstOrDefault(n => n.Id == work.NodeId) is { } workNode)
+        Memos = await _db.RunMemos.AsNoTracking().Where(m => m.RunId == id && m.Status != RunMemoStatus.Replaced).OrderBy(m => m.Id).ToListAsync();
+        if (MyWork.FirstOrDefault() is { } memoWork && def.Flow.Nodes.FirstOrDefault(n => n.Id == memoWork.NodeId) is { Type: NodeTypes.Memo } memoNode)
+        {
+            // Queue #59: the task is checking the memo's wording.
+            MemoToReview = Memos.LastOrDefault(m => m.NodeId == memoNode.Id && m.Status == RunMemoStatus.Draft);
+            if (MemoToReview is not null)
+            {
+                var draft = System.Text.Json.JsonSerializer.Deserialize<FrozenMemo>(MemoToReview.ContentJson, Json.Options) ?? new FrozenMemo();
+                MemoReviewJson = Json.Serialize(draft.Paragraphs.Select(SchoolFlow.Core.Workflows.Memos.ToEditText).ToList()).Replace("<", "\\u003c");
+            }
+        }
+        else if (MyWork.FirstOrDefault() is { } work && def.Flow.Nodes.FirstOrDefault(n => n.Id == work.NodeId) is { } workNode)
         {
             TaskFormJson = Json.Serialize(new FormDefinition { Fields = workNode.Fields ?? new List<FieldDef>(), SubmitLabel = "Complete task" }).Replace("<", "\\u003c");
             // Sent back to be done again: start from what was entered last time.
@@ -194,6 +214,8 @@ public class DetailModel : PageModel
             seesStudents = StudentVisibility.MaySee(actsOnIt, isSubmitter, filter, ids, known);
             if (seesStudents && !RosterProblem) await answers.RestoreAsync(def, context, known, HttpContext.RequestAborted);
         }
+        LoadedContext = context;
+        SeesStudents = seesStudents && !RosterProblem;
         // How answers read before the latest change ("Edited · was: …").
         var previous = context.GetValueOrDefault("_previous") as Dictionary<string, object?>;
         // The journey: what has happened, where it is now (and whose desk), and what is still to come.
@@ -275,7 +297,7 @@ public class DetailModel : PageModel
     /// <summary>The live help desk ticket (status and public replies), when the request opened one.</summary>
     public TicketView? Ticket { get; private set; }
 
-    public async Task<IActionResult> OnGetAsync(int id, CancellationToken ct)
+    public virtual async Task<IActionResult> OnGetAsync(int id, CancellationToken ct)
     {
         if (!await LoadAsync(id)) return NotFound();
         // A test request's ticket is pretend (queue #28), so the real help desk is never asked about it.

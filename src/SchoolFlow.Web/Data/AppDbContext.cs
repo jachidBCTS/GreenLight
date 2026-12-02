@@ -485,6 +485,33 @@ public class PdfExport
     public string? SavedAs { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? DoneAt { get; set; }
+    /// <summary>Set when this is a memo's PDF (queue #58) rather than the request's printout.</summary>
+    public int? MemoId { get; set; }
+    public RunMemo? Memo { get; set; }
+}
+
+/// <summary>
+/// A memo a "Make memo" step made for a request (queue #58), kept as made (<see cref="SchoolFlow.Core.Workflows.FrozenMemo"/>).
+/// Student details are not in it: those parts are worked out from the roster each time it is shown.
+/// </summary>
+public class RunMemo
+{
+    public int Id { get; set; }
+    public int RunId { get; set; }
+    public string NodeId { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string ContentJson { get; set; } = "{}";
+    /// <summary>"Draft" (someone is checking the wording, queue #59), "Final", or "Replaced" (the step made a newer one).</summary>
+    public string Status { get; set; } = RunMemoStatus.Final;
+    public DateTime CreatedAt { get; set; }
+    /// <summary>Who checked the wording and made it final, when someone did.</summary>
+    public string? ReviewedBy { get; set; }
+    public DateTime? ReviewedAt { get; set; }
+}
+
+public static class RunMemoStatus
+{
+    public const string Draft = "Draft", Final = "Final", Replaced = "Replaced";
 }
 
 public static class PdfExportStatus
@@ -617,6 +644,7 @@ public class AppDbContext : DbContext
     public DbSet<Delegation> Delegations => Set<Delegation>();
     public DbSet<RunComment> RunComments => Set<RunComment>();
     public DbSet<PdfExport> PdfExports => Set<PdfExport>();
+    public DbSet<RunMemo> RunMemos => Set<RunMemo>();
     public DbSet<ClosedDay> ClosedDays => Set<ClosedDay>();
     public DbSet<Rate> Rates => Set<Rate>();
     public DbSet<ForeignPerDiemRate> ForeignPerDiemRates => Set<ForeignPerDiemRate>();
@@ -734,6 +762,15 @@ public class AppDbContext : DbContext
             e.Property(x => x.SavedAs).HasMaxLength(500);
             e.HasIndex(x => x.RunId);
             e.HasIndex(x => new { x.Status, x.NextTryAt });
+            e.HasOne(x => x.Memo).WithMany().HasForeignKey(x => x.MemoId).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<RunMemo>(e =>
+        {
+            e.Property(x => x.NodeId).HasMaxLength(100);
+            e.Property(x => x.Title).HasMaxLength(300);
+            e.Property(x => x.Status).HasMaxLength(20);
+            e.Property(x => x.ReviewedBy).HasMaxLength(320);
+            e.HasIndex(x => x.RunId);
         });
         b.Entity<RunComment>(e =>
         {

@@ -89,6 +89,13 @@ public static class Journey
                     if (rows.LastOrDefault()?.Status == ApprovalStatus.Rejected) port = "rejected";
                     break;
                 }
+                case NodeTypes.Memo when !string.IsNullOrWhiteSpace(node.Get("reviewers")):
+                {
+                    // Queue #59: someone checks the memo's wording, like a task.
+                    var who = Planned(node, "reviewers", probe, hiddenKeys, nameOf);
+                    stops.Add(PeopleStop("task", Name(node), rows.LastOrDefault(), run, isCurrent && !reachedCurrent, reachedCurrent, who, nowUtc, closed, nameOf, null));
+                    break;
+                }
                 case NodeTypes.ApprovalChain:
                 {
                     var chain = context.GetValueOrDefault("chain") as Dictionary<string, object?>;

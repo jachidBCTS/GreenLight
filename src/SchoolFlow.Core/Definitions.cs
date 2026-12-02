@@ -310,11 +310,11 @@ public static class NodeTypes
     public const string Start = "start", Condition = "condition", Approval = "approval", SetVariable = "set_variable",
         CreateTicket = "fs_create_ticket", ServiceRequest = "fs_service_request", UpdateTicket = "fs_update_ticket",
         AddNote = "fs_add_note", Lookup = "fs_lookup", WaitTicket = "wait_ticket", End = "end",
-        ApprovalChain = "approval_chain", Notify = "notify", Task = "task";
+        ApprovalChain = "approval_chain", Notify = "notify", Task = "task", Memo = "memo";
 
     public static readonly string[] All =
     {
-        Start, Condition, Approval, ApprovalChain, Task, Notify, SetVariable, CreateTicket, ServiceRequest, UpdateTicket, AddNote, Lookup, WaitTicket, End,
+        Start, Condition, Approval, ApprovalChain, Task, Notify, Memo, SetVariable, CreateTicket, ServiceRequest, UpdateTicket, AddNote, Lookup, WaitTicket, End,
     };
 
     /// <summary>Steps that talk to the Freshservice help desk.</summary>
@@ -343,6 +343,8 @@ public sealed class NodeDef
     public Dictionary<string, string> CustomFields { get; set; } = new();
     /// <summary>Task steps only: what the assignee fills in. Their answers join the request under these keys.</summary>
     public List<FieldDef>? Fields { get; set; }
+    /// <summary>"Make memo" steps only: the memo it fills in (queue #58).</summary>
+    public Workflows.MemoDef? Memo { get; set; }
 
     public string Get(string key) => Config.TryGetValue(key, out var v) ? v ?? "" : "";
 }
@@ -382,6 +384,12 @@ public static class Json
         {
             n.Config ??= new Dictionary<string, string>();
             n.CustomFields ??= new Dictionary<string, string>();
+            if (n.Memo is not null)
+            {
+                n.Memo.Paragraphs ??= new List<Workflows.MemoParagraph>();
+                n.Memo.Paragraphs.RemoveAll(p => p is null);
+                foreach (var p in n.Memo.Paragraphs) p.Text ??= "";
+            }
         }
         return def;
     }

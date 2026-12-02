@@ -1,0 +1,63 @@
+@page "/Requests/Memo/{id:int}"
+@model SchoolFlow.Web.Pages.Requests.MemoModel
+@{
+    Layout = null;
+    var approved = Model.Made.Approved;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@Model.Memo.Title — @Model.Run.WorkflowName #@Model.Run.Id</title>
+    <link rel="stylesheet" href="~/css/app.css" asp-append-version="true" />
+</head>
+<body>
+<div class="print-page memo-page">
+    <div class="actions no-print">
+        <button type="button" class="btn primary" data-print>Print</button>
+        @if (Model.CanDownload) { <a class="btn" href="/Requests/Memo/@Model.Memo.Id?handler=Pdf">Download PDF</a> }
+        <a class="btn" href="/Requests/Detail/@Model.Run.Id">Back to the request</a>
+    </div>
+    @if (Model.PdfError is string pdfError) { <p class="flash bad no-print">@pdfError</p> }
+    @if (Model.Memo.Status == RunMemoStatus.Draft) { <p class="flash no-print">Draft: someone is still checking the wording. It becomes final when they are done.</p> }
+    @if (Model.Memo.Status == RunMemoStatus.Replaced) { <p class="flash no-print">A newer memo replaced this one.</p> }
+    @if (Model.Restricted) { <p class="muted small no-print">Student details are hidden: you do not have access to this request's students@(Model.RosterProblem ? ", or the student roster could not be reached" : "").</p> }
+
+    @if (Model.LetterheadUrl is string letterhead) { <img class="letterhead print-letterhead" src="@letterhead" alt="@Model.Run.WorkflowName letterhead" /> }
+    <div class="memo-title">
+        @if (Model.Heading.Length > 0) { <div class="memo-heading">@Model.Heading</div> }
+        @if (Model.Subheading.Length > 0) { <div class="memo-sub">@Model.Subheading</div> }
+    </div>
+
+    @if (approved is not null)
+    {
+        <div class="memo-approved">
+            <div class="memo-approved-row">
+                <span>@approved.Label</span>
+                <span class="memo-approved-line">@(approved.Name.Length > 0 ? approved.Name : "")</span>
+            </div>
+            @if (approved.Name.Length > 0)
+            {
+                <div>@approved.Name@(approved.Title.Length > 0 ? ", " + approved.Title : "") @(approved.At is DateTime at ? at.ToString("MM/dd/yyyy") : "")</div>
+                <div class="muted small">Approved electronically in Greenlight</div>
+            }
+        </div>
+    }
+    <hr class="memo-rule" />
+
+    <dl class="memo-header">
+        @foreach (var line in Model.Header)
+        {
+            <dt>@line.Label</dt><dd>@line.Text</dd>
+        }
+    </dl>
+    <hr class="memo-rule thin" />
+
+    <div class="memo-body">
+        @foreach (var paragraph in Model.Paragraphs) { <p>@paragraph</p> }
+    </div>
+</div>
+<script src="~/js/print.js" asp-append-version="true"></script>
+</body>
+</html>

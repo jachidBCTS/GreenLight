@@ -326,6 +326,9 @@ public static class Functions
                 }
             });
 
+        Eager("INITIALS", 1, int.MaxValue, "INITIALS(student, …)", "Initials, e.g. INITIALS(student) → R.J. Several students give “R.J., A.B. and C.D.”.", Text,
+            (a, _) => Workflows.Memos.Initials(a));
+
         // ---- Date --------------------------------------------------------------------
         Eager("TODAY", 0, 0, "TODAY()", "Today's date.", Date, (_, s) => s.Now().Date);
         Eager("NOW", 0, 0, "NOW()", "The current date and time.", Date, (_, s) => s.Now());
