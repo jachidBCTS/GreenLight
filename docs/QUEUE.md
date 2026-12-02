@@ -12,6 +12,8 @@ Ask clarifying questions for unclear items in ONE message before starting.
 - #61 Task answers in their form spot on the printout (Dec 2): let a form place a later task's field (e.g. the
   business office's Budget Account # / PO Number on the Travel form) where it sits on the form, so the printout/PDF
   shows it there instead of in a block below. Blank until the task is done.
+- #62 Email fixes from Outlook screenshot (Dec 2): white block next to the ✓ logo / no gap before "Greenlight";
+  red note bar broken into pieces. See NOTES "Outlook results of #55".
 
 ## Done
 

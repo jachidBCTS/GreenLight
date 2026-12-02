@@ -750,6 +750,15 @@ Known gaps (not requested yet, worth raising):
   cell for other apps plus a VML roundrect inside `<!--[if mso]>`; outer background on a table with bgcolor, and a
   fixed 600px mso table around the card. Checked in Chromium only; **Outlook desktop itself not available here** —
   the owner's next real email is the test.
+- **Outlook results of #55 (owner's screenshot, Dec 2) — lessons for any email styling:** two faults, both from
+  tiny "filler" cells holding only `&nbsp;` with `font-size:0;line-height:0` (Outlook for Windows will not shrink text
+  to 0, so it draws those cells its own way). (1) Header logo: the 10px spacer cell between the ✓ square and
+  "Greenlight" showed as a **white block** at the square's bottom-right and the gap vanished. (2) Note bar: the 4px
+  coloured cell left of "Problem" was drawn **broken** (pieces by the first and last line, gap in between) instead of
+  one bar. Rules: never make shapes or gaps from empty `&nbsp;` cells — make gaps with `padding` on the real content
+  cell and side bars with `border-left:4px solid` on the text cell; give every cell inside a coloured area its own
+  `bgcolor`; Chromium previews do not show these faults, so say "not checked in Outlook" until the owner confirms.
+  (`Space()` vertical spacers sit on white, so they look fine, but use the same care if they ever sit on colour.)
 - **#56 Signature lines on approval chains**: chain config `signs.1` … `signs.8` and `signs.final`
   (`ApproverSignatures.Named/SlotNow/LineAt`). The position = the chain's current index; the department's final
   approver is always the last step when `departmentSource` is set. `ApproverSignatures.TimesKey` ("_signedat") keeps
