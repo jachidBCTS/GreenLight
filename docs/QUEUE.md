@@ -19,6 +19,16 @@ Ask clarifying questions for unclear items in ONE message before starting.
   enforces, not just the browser) and shows "To be signed by <step/person>" until then. The approver signs it when
   they click Approve (one step, one inbox item; their picture via `Signatures.Stamp`). Requester-signed lines stay
   as today. Sent back / rejected: line stays empty. Request page + printout show it on that line in the form.
+- #50 Email a PDF when finished (Dec 2): a workflow step (or end option) that makes a PDF of the printout on the server
+  (same content as Print: letterhead, answers, task sections, signatures) and emails it as an attachment to chosen
+  people/teams, optionally the requester. Needs server-side PDF making (pick a library that works under IIS, no
+  outside service); mind email size limits and student data (PDF follows the same "Restricted" rules as print).
+- #51 Save the PDF to a folder on another server (Dec 2): same PDF written to a network share (UNC path, e.g.
+  \\imageserver\ingest\Greenlight) on the image repository server, so the doc repository auto-ingests it. Per
+  workflow: folder path + file name pattern (e.g. form, request #, requester, date; no unsafe characters, never
+  overwrite). Admin-only setting. IIS app pool account needs write access to the share (DEPLOY-IIS steps + a
+  System check light that tests writing). Failed write: retry, then warn admins; never lose the request. Ask owner
+  first: does the ingest system need a side file (index/metadata .xml/.csv) or a naming rule?
 
 ## Done
 
