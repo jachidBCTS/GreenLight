@@ -23,6 +23,12 @@ Ask clarifying questions for unclear items in ONE message before starting.
   padding or rounding and touches the box above (use a bulletproof table/VML button); tighten vertical rhythm overall.
   `Services/EmailLayout.cs`. Check in Outlook desktop rules (tables, inline styles, no padding on <a>, mso fallbacks),
   plus Outlook web / phone; screenshot each email type.
+- #56 Signature lines on approval chains (Dec 2; #49 was single Approval steps only): the Approval chain step gets
+  "Approver signs" per position — Step 1, Step 2, … (from a template or the requester's chain) and "the department's
+  final approver" — each naming a form Signature field. Whoever approves at that position signs it (their own name/
+  picture; stand-in or escalated person in their own name). Positions the chain doesn't reach show "Not signed".
+  Same locking for the requester (`ApproverSignatures.Lines` must include chain lines), checker rules (one owner per
+  line across steps and chains), restart clears them, "Approving signs …" note on the chain step's approve box.
 
 ## Done
 
