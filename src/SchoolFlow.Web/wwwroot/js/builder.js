@@ -775,6 +775,20 @@
         row('Opens on', textInput(form.opensOn, (v) => { form.opensOn = clean(v); }, { type: 'date' })),
         row('Closes after', textInput(form.closesOn, (v) => { form.closesOn = clean(v); }, { type: 'date' }))),
       h('p', { class: 'b-help' }, 'Leave both blank for a form that is always open. Outside these dates the form stays on the home page but says when it opens or that it has closed. Requests already submitted carry on as normal.'),
+      h('h4', { class: 'b-section' }, 'When a request is finished'),
+      row('Also email', (() => {
+        const box = textInput(form.notifyWhenDone, (v) => { form.notifyWhenDone = clean(v); }, { placeholder: 'e.g. businessoffice@school.org, [Business Office]' });
+        const input = box.matches && box.matches('input') ? box : box.querySelector('input');
+        if (input) { input.setAttribute('data-people', 'multi'); input.setAttribute('autocomplete', 'off'); }
+        return box;
+      })(), 'When a request of this form is completed, these people get an email with a link to it, where they can print it or save it as a PDF. They can open that request (read-only). Emails or [Team name]s, separated by commas. The requester always gets their own “Completed” email. Each person\'s email setting (right away or daily summary) is followed.'),
+      state.isAdmin
+        ? h('div', null,
+          row('Save a PDF to a folder', textInput(form.savePdfFolder, (v) => { form.savePdfFolder = clean(v); }, { placeholder: '\\\\imageserver\\ingest\\Greenlight', class: 'mono', spellcheck: 'false' }),
+            'When a request is completed, the server saves a PDF of its printout here, for the document repository to pick up. A network share path. The server\'s app pool account needs Modify rights on it; Admin → System check tests that. Leave blank for off. Administrators only.'),
+          form.savePdfFolder ? row('PDF file name', textInput(form.savePdfName, (v) => { form.savePdfName = clean(v); }, { placeholder: '{form} - {id} - {requester} - {date}' }),
+            'Use {form}, {id}, {title}, {requester}, {department} and {date} (the day it finished, 2026-12-02). An existing file is never replaced: “(2)” is added instead.') : null)
+        : form.savePdfFolder ? h('p', { class: 'b-help' }, 'A PDF of each finished request is saved to ' + form.savePdfFolder + ' (set by an administrator).') : null,
       h('h4', { class: 'b-section' }, 'Start from a previous request'),
       row('Can people copy a previous request?', select(form.allowCopy || '', [
         ['', 'No — every request starts blank'],
@@ -849,7 +863,7 @@
       panel.append(toggle('Suggest addresses as people type', field.suggest === 'address', (v) => { if (v) field.suggest = 'address'; else delete field.suggest; refresh(); }),
         h('p', { class: 'b-help' }, 'Lists matching street addresses (from OpenStreetMap) under the box after a few characters, nearby ones first. Picking one fills the box; anything typed is still accepted.'),
         toggle('Suggest international per diem places', field.suggest === 'foreign_place', (v) => { if (v) field.suggest = 'foreign_place'; else delete field.suggest; refresh(); }),
-        h('p', { class: 'b-help' }, 'Lists places outside the US that have State Department per diem rates (“Paris, France”), for a per diem field\'s outside-the-US destination.'));
+        h('p', { class: 'b-help' }, 'Lists places outside the US that have State Department per diem rates (“Paris, France”), for a per diem field\'s outside-the-US destination. The list updates automatically each month.'));
 
     if (isSheet) {
       const toText = (rows) => (rows || []).map((r) => [r.number || '', r.item || '', r.description || '', r.cost || ''].join(' | ')).join('\n');
@@ -883,7 +897,7 @@
           row('First day of travel', select(field.perDiem.from || '', pick(['date']), (v) => { field.perDiem.from = clean(v); refresh(); })),
           row('Last day of travel', select(field.perDiem.to || '', pick(['date']), (v) => { field.perDiem.to = clean(v); refresh(); }))),
         h('p', { class: 'b-help' }, 'Looks up GSA\'s per diem rates for the ZIP code and dates: ' + (field.key || 'field') + '.meals (meals & incidentals a day), .first_last_day (75% for the first and last day of travel) and .lodging (the highest nightly hotel limit for the months of the stay). Use them in calculated fields and checks, e.g. lodging_rate <= ' + (field.key || 'field') + '.lodging. If GSA cannot be reached, the standard rate under Admin → Rates is used and the request is marked so the business office checks it. '
-          + 'With a field for a destination outside the US (a text field with “Suggest international per diem places” on), the U.S. State Department\'s rates are used instead whenever that field is filled in (upload them each month under Admin → Rates). Show the ZIP code and outside-the-US fields by turns.'));
+          + 'With a field for a destination outside the US (a text field with “Suggest international per diem places” on), the U.S. State Department\'s rates are used instead whenever that field is filled in (they update automatically each month; an upload under Admin → Rates is the backup). Show the ZIP code and outside-the-US fields by turns.'));
     }
     if (field.type === 'signature')
       panel.append(h('p', { class: 'b-help' }, 'The person types their full name to sign. The request already records who submitted it and when; this adds their explicit agreement. It is never copied from a previous request.'));
@@ -1417,7 +1431,7 @@
     return sel;
   }
 
-  function customFieldsEditor(node) {
+  function customFieldsEditor(node, catalogItem) {
     const box = h('div', { class: 'b-cf' });
     let rows = Object.entries(node.customFields || {}).map(([name, value]) => ({ name, value }));
     const commit = () => {
@@ -1438,6 +1452,9 @@
       box.appendChild(h('button', { type: 'button', class: 'btn small', onclick: () => { rows.push({ name: '', value: '' }); render(); } }, '+ Map a custom field'));
     };
     render();
+    if (catalogItem)
+      return h('div', null, h('h4', { class: 'b-section' }, 'The catalog item\'s fields'),
+        h('p', { class: 'b-help' }, 'Name each of the catalog item\'s own fields as Freshservice shows it — its label (e.g. Room Number) or its API name (cf_room_number). Greenlight reads the item\'s fields when the request is placed, matches each name and matches dropdown values to the field\'s choices; anything that does not fit is left out and noted on the request\'s timeline instead of stopping the request. A single {{formula}} keeps its type, so numbers stay numbers.'), box);
     return h('div', null, h('h4', { class: 'b-section' }, 'Custom ticket fields'),
       h('p', { class: 'b-help' }, 'Name each field as it appears on the Freshservice ticket form — its label (e.g. Room Number) or its API name (cf_room_number). Greenlight matches it to the form when the ticket is created, and matches dropdown values to the field\'s choices; anything that does not fit is left out and noted on the request\'s timeline instead of stopping the ticket. A single {{formula}} keeps its type, so numbers stay numbers.'), box);
   }
@@ -1525,8 +1542,14 @@
           row('Approvers', people('approvers', 'e.g. {{approver_email}} or principal@school.org'), 'Emails separated by commas, or a team from Admin → Teams (written as [Team name]).'),
           row('If there is more than one', select(c.rule || 'any', [['any', 'Any one of them can decide'], ['all', 'All of them must approve']], (v) => { set('rule')(v === 'any' ? '' : v); })),
           row('Instructions for the approver', tpl('instructions', 4, 'What should they check? e.g. Total: {{TEXT(total, "C2")}}')),
+          row('Approver signs', (() => {
+            const lines = state.def.form.fields.filter((f) => f.type === 'signature' && f.key).map((f) => [f.key, f.label || f.key]);
+            return lines.length
+              ? select(c.signs || '', [['', 'No signature line']].concat(lines), set('signs'))
+              : h('p', { class: 'muted small' }, 'Add a Signature field on the Form tab to have this approver sign it.');
+          })(), 'The approver signs this line on the form by approving (name, plus their signature picture if they uploaded one). The requester cannot fill it in; it shows “To be signed by the approver” until then.'),
           h('p', { class: 'b-help' }, 'For several approvers in sequence, or a department\'s final approver, use an “Approval chain” step instead.'),
-          followUp());
+          ...followUp());
         break;
       case 'approval_chain': {
         const fieldsOf = (type) => state.def.form.fields.filter((f) => f.type === type).map((f) => [f.key, f.label || f.key]);
@@ -1557,7 +1580,7 @@
           panel.append(row('Department', asyncSelect(() => api('GET', '/api/departments').then((d) => d.items.map((dep) => [dep.id, dep.name])), c.departmentId, set('departmentId'), 'Choose a department…')));
         panel.append(row('Instructions for the approvers', tpl('instructions', 4, 'Shown at every step. e.g. Trip to {{destination}} on {{TEXT(trip_date, "MMM d")}}')),
           h('p', { class: 'b-help' }, 'Each step waits for its approver(s) before the next begins. A rejection at any step follows the Rejected line. Approvers can also send a request back to the requester for changes; it returns to the same step when resubmitted.'),
-          followUp());
+          ...followUp());
         break;
       }
       case 'task': {
@@ -1628,7 +1651,7 @@
           h('h4', { class: 'b-section' }, 'What they fill in'),
           h('p', { class: 'b-help' }, 'The request waits here until one of these people completes the task. What they enter is added to the request and can be used by later steps. With no fields, the task is simply marked as done.'),
           list,
-          followUp());
+          ...followUp());
         break;
       }
       case 'notify':
@@ -1669,7 +1692,8 @@
           row('Catalog item ID', tpl('itemId', 1, 'e.g. 42'), 'The number at the end of the item\'s URL in the service catalog.'),
           row('Requester email', tpl('requesterEmail', 1, '{{submitter.email}}')),
           row('Quantity', tpl('quantity', 1, '1')),
-          customFieldsEditor(node));
+          toggle('Attach the request\'s files to the service request', c.attachFiles === 'true', (v) => { set('attachFiles')(v ? 'true' : ''); }),
+          customFieldsEditor(node, true));
         break;
       case 'fs_update_ticket':
         panel.append(ticketRow(),

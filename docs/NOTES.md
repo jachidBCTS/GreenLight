@@ -477,6 +477,13 @@ Everything below works against simulators/fakes only. Treat first contact as a t
 
 ## Open items
 
+Parked ideas (owner said "sidebar it"; not in the queue):
+
+- **16-bit city map of the connections** (Dec 2, 2026): pixel-art city, Greenlight in the middle, one building
+  per connection (Freshservice, Entra, Graph email, SQL Server, staff list, students, GSA/State per diem, image
+  server), roads showing what flows where. Owner wants a picture only, **no live status lights**. Suggested as a
+  standalone shared page first. Original art, no addresses/keys shown.
+
 Waiting on the owner:
 
 - **SQL Server data.** The owner has existing data on their SQL Server and said they would provide
@@ -685,3 +692,47 @@ Known gaps (not requested yet, worth raising):
   Unit test `GoLive_KeepingRequests_KeepsSignaturePicturesTheyUse`.
 - #40 Security headers are added in `Response.OnStarting` (Program.cs), so the database-down 503 page and
   the error page keep them. Checked by hand: 503 page and `/api/…` 503 both carry all four headers.
+
+## Dec 2, 2026 batch (queue #47–#52)
+
+- **#47/#48**: builder help says international rates update monthly (upload = backup). Paper-look fields pack
+  their grid rows at the top (`align-content: start`), so a neighbour of a field with a note under its box stays level.
+- **Assigned signature lines (#49, owner: DocuSign-style)**: approval step setting `signs` = a form Signature
+  field key (`Core/Workflows/ApproverSignatures`). `LockForRequester` makes those lines read-only/not required
+  wherever the requester's form is built or checked (Start, Revise, FormsController evaluate/upload, RunService
+  submit/resubmit); the server ignores what the browser sends. `DecideAsync`: the approval that completes the step
+  writes the approver's display name to the line and `Signatures.Stamp`s their own picture; timeline "signed by".
+  "All must approve": the last approver signs (checker warning). Approvals restarted on resubmit clear the lines.
+  Request page / printout: "To be signed by the approver at “step”" (or "Not signed" once finished); signed time =
+  the approval's DecidedAt. Approval steps only (not chains, not tasks — tasks already have their own fields).
+- **"Request complete" email + sharing (#50; owner changed it from a PDF attachment)**: `Form.NotifyWhenDone`
+  (emails/[Team]s, form setting, so admin-only like other form settings). On Completed: link email (card) to them,
+  requester excluded (they get "Completed"). `WorkflowRun.SharedWith` (";a;b;", migration `RunSharedWith`) =
+  read-only view in `CanViewRunAsync`; filled by NotifyWhenDone, **"Send notification" steps** (found Dec 2: their
+  recipients got a link they could not open) and **Email a link** (`ShareLinkAsync`: finished, non-test requests;
+  requester or managers only; ≤10 district addresses; timeline + audit `request.link-emailed`). All go through
+  `NotifyAsync`, so each person's right-away/daily-summary/off choice is followed.
+- **PDF to a network folder (#51; owner: just the PDF + name pattern, made with Edge)**: `Form.SavePdfFolder`
+  (must be `\\server\share\…`, checker) and `SavePdfName` ({form} {id} {title} {requester} {department} {date};
+  `Core/PdfFileName`, Windows-safe, never overwrites → " (2)"). On Completed (not test requests) a `PdfExports` row
+  is queued; `PdfExportWorker` (30 s, heartbeat "pdf-saving") → `PdfExportService`: issues a `PdfExportPasses` pass
+  (random, in memory, 3 min, one request; GET only on `/Requests/Print/{id}`, `/signatures/run/{id}/…` and
+  letterheads; query once then a Strict cookie) → `PdfMaker` runs headless Edge `--print-to-pdf` on
+  `{PdfExport:SiteUrl or Email:BaseUrl}/Requests/Print/{id}?pdfpass=` → writes with `FileMode.CreateNew`.
+  The pass identity can view only that request (`AccessService`), manage nothing, has no email → student
+  answers show "Restricted" (owner, Dec 2: the saved PDF should show student names → queue #53). Retries 1/5/15/60/240 min, then
+  Failed + urgent admin email + "Save the PDF again" (admins) on the request page. System check light makes a test
+  PDF and writes/deletes a test file in each published form's folder. Dev: `PdfExport:DevFolder` replaces every
+  folder (Development only), `PdfExport:BrowserPath=/opt/pw-browsers/chromium` (adds `--no-sandbox` off Windows).
+  **Unverified on the real server**: Edge under the app pool identity, the share permissions, the server reaching
+  its own public address.
+- **Service request step (#52)**: `PlaceServiceRequestAsync(..., notes)` reads the item's fields
+  (`GET api/v2/service_catalog/items/{id}` → `service_item.custom_fields`, cached 30 min; shape **unverified**) and
+  uses `MatchCustomFields` (label or API name, dropdown choices, left out + timeline warning). If the fields cannot
+  be read they are sent as typed (noted). New "Attach the request's files" toggle: attached to the resulting
+  ticket via the same multipart PUT as Create ticket (unverified for service requests).
+- **Fixed in passing**: the builder's approval, chain and task panels showed "[object HTMLHeadingElement]…" instead
+  of the reminder/escalation/due-date settings (`followUp()` array was appended without spreading).
+- **Student names and emailed links (owner, Dec 2, 2026)**: people who can open a request only because they were
+  emailed a link (`SharedWith`: "When a request is finished", "Email a link", Send notification steps) keep seeing
+  students as "Restricted" unless their own student access covers them. Do not treat them as acting on the request.

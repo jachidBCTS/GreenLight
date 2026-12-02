@@ -183,6 +183,11 @@ builder.Services.AddSingleton(emailSettings);
 builder.Services.AddSingleton<IEmailSender>(_ => new GraphEmailSender(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, emailSettings));
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddHostedService<EmailOutboxWorker>();
+// Queue #51: PDFs of finished requests saved to a network folder, made with the server's Edge.
+builder.Services.AddSingleton<PdfExportPasses>();
+builder.Services.AddSingleton<PdfMaker>();
+builder.Services.AddScoped<PdfExportService>();
+builder.Services.AddHostedService<PdfExportWorker>();
 
 // The Freshservice webhook is the one address anyone on the internet can call without signing in;
 // cap how fast a single caller can hit it (this also slows guessing of the shared secret).
@@ -311,6 +316,8 @@ app.Use(async (context, next) =>
 });
 app.UseRouting();
 app.UseAuthentication();
+// Queue #51: the server's own browser opens one request's printout with a short-lived pass (never anything else).
+app.Use((context, next) => context.RequestServices.GetRequiredService<PdfExportPasses>().InvokeAsync(context, next));
 // Signed-out API calls get a plain 401 whatever the sign-in scheme, never a redirect to a login page.
 // (The Freshservice webhook is the one anonymous API; it checks its own shared secret.)
 app.Use(async (context, next) =>

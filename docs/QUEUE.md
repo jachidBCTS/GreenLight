@@ -7,9 +7,21 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
+- #53 Student names in saved PDFs (Dec 2): the PDF saved to the network folder (#51) shows full student details
+  (name etc., as the request page does for approvers), not "Restricted". Only that export identity; the pass rules
+  stay (one request, printout only). Roster unreachable at export time: retry later rather than save a PDF without
+  names. Note in NOTES + deploy guide that the doc repository then holds student names.
 
 ## Done
 
+- #47 Builder wording (Dec 2): per diem help says the international rates update automatically each month (upload = backup).
+- #48 Side-by-side fields (Dec 2): fields next to one with a note under its box stay level (travel form).
+- #49 Assigned signature lines (Dec 2): approval step → "Approver signs"; the requester cannot fill that line; approving signs it.
+- #50 "Request complete" email with a link (Dec 2): form setting "When a request is finished, also email"; "Email a link"
+  on finished requests; people emailed (and "Send notification" recipients) can open the request read-only.
+- #51 PDF to a network folder (Dec 2): form setting (admins) "Save a PDF to a folder" + file name pattern; Edge makes it;
+  retried, admins told on failure; System check light; deploy guide "Saving PDFs". See NOTES.
+- #52 Service request step (Dec 2): item's fields matched by label or API name, dropdown values checked, files attachable.
 - #45 Automatic international per diem (Dec 1): fetched from allowances.state.gov (POST, "All Locations") on or after the
   1st, every 6 hours until the new month's rates are in; "Update now" on Admin → Rates; upload (now also .html) stays the backup.
 - #46 System check light for the State Dept page (Dec 1): reads the page and shows when the rates in use were last updated.

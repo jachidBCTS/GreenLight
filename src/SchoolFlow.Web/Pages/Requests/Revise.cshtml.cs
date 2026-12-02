@@ -34,7 +34,7 @@ public class ReviseModel : PageModel
         LetterheadUrl = await Letterhead.UrlAsync(_db, run.WorkflowId);
         Asked = await _db.ApprovalTasks.AsNoTracking().Where(t => t.RunId == id && t.Status == ApprovalStatus.Returned)
             .OrderByDescending(t => t.Id).FirstOrDefaultAsync();
-        var form = Json.ParseDefinition(run.DefinitionJson).Form;
+        var form = SchoolFlow.Core.Workflows.ApproverSignatures.LockForRequester(Json.ParseDefinition(run.DefinitionJson)).Form;
         // The requester is not offered "save for later" or "copy from previous" here: this is an edit of one request.
         form.AllowCopy = null;
         FormJson = Json.Serialize(form).Replace("<", "\\u003c");

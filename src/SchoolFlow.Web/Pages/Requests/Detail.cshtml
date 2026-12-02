@@ -209,6 +209,10 @@
                 @if (task.ApprovedByList.Any()) { <span>Approved so far: @string.Join(", ", task.ApprovedByList).</span> }</p>
         }
         @if (task.Instructions.Length > 0) { <p class="pre">@task.Instructions</p> }
+        @if (Model.SignsOnApprove.TryGetValue(task.NodeId, out var signLine))
+        {
+            <p class="sign-on-approve"><partial name="_Icons" model='"pen"' /> Approving signs “@signLine” on the form with your name@(Model.HasSignaturePicture ? " and your signature picture" : "").</p>
+        }
         <form method="post" asp-page-handler="Decide">
             <input type="hidden" name="taskId" value="@task.Id" />
             @if (task.StandsInFor(User.Email()) is { } standingInFor) { <p class="muted">You are deciding this in place of @standingInFor, who is away.</p> }
@@ -332,12 +336,34 @@
                 }
                 else
                 {
-                    <dd class="pre">@f.Value</dd>
+                    <dd class="pre @(f.Waiting ? "muted" : "")">@f.Value</dd>
                 }
             }
         </dl>
     </section>
 </div>
+
+@if (Model.PdfProblem is string pdfProblem)
+{
+    <div class="flash bad">
+        <span>The PDF could not be saved to its network folder: @pdfProblem</span>
+        <form method="post" asp-page-handler="RetryPdf"><button class="btn small">Save the PDF again</button></form>
+    </div>
+}
+@if (Model.CanShareLink)
+{
+    <details class="forward share-link panel">
+        <summary>Email a link</summary>
+        <form method="post" asp-page-handler="ShareLink" class="forward-form">
+            <label class="lbl" for="share-to">Email addresses <span class="muted">(up to 10, separated by commas)</span></label>
+            <input id="share-to" name="to" type="text" required maxlength="2600" autocomplete="off" data-people="multi" />
+            <label class="lbl" for="share-note">Note <span class="muted">(optional, sent to them)</span></label>
+            <input id="share-note" name="note" type="text" maxlength="1000" />
+            <p class="muted small" data-tip>They get an email with a link to this request and can open it (read-only), print it or save it as a PDF. Each person's email setting is followed. Recorded on the request and in the audit log.</p>
+            <div class="actions"><button class="btn">Send link</button></div>
+        </form>
+    </details>
+}
 
 <section class="panel" id="discussion">
     <h2>Discussion</h2>

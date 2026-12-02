@@ -1,0 +1,375 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using Microsoft.EntityFrameworkCore;
+using SchoolFlow.Core;
+using SchoolFlow.Core.Workflows;
+using SchoolFlow.Web.Data;
+
+namespace SchoolFlow.Web.Services;
+
+/// <summary>
+/// Short-lived passes that let the server's own browser open one request's printout (queue #51). A pass is a
+/// random value kept only in memory, good for 3 minutes, for one request, and only for the printout and the
+/// pictures on it (letterhead, signatures). The browser gets it in the address once and as a cookie after that.
+/// </summary>
+public sealed class PdfExportPasses
+{
+    public const string Query = "pdfpass", Cookie = "sf_pdfpass", RunClaim = "sf:pdf-run", AuthType = "PdfExport";
+    private static readonly TimeSpan Life = TimeSpan.FromMinutes(3);
+    private readonly ConcurrentDictionary<string, (int RunId, DateTime Expires)> _passes = new();
+
+    public string Issue(int runId)
+    {
+        foreach (var old in _passes.Where(p => p.Value.Expires < DateTime.UtcNow).Select(p => p.Key).ToList()) _passes.TryRemove(old, out _);
+        var pass = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+        _passes[pass] = (runId, DateTime.UtcNow + Life);
+        return pass;
+    }
+
+    public void Revoke(string pass) => _passes.TryRemove(pass, out _);
+
+    public int? RunFor(string? pass) =>
+        pass is { Length: 64 } && _passes.TryGetValue(pass, out var p) && p.Expires > DateTime.UtcNow ? p.RunId : null;
+
+    /// <summary>The pages a pass opens: this request's printout and signatures, and form letterheads (pictures only).</summary>
+    public static bool Allows(PathString path, int runId) =>
+        path.Equals($"/Requests/Print/{runId}", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWithSegments($"/signatures/run/{runId}", StringComparison.OrdinalIgnoreCase)
+        || (path.StartsWithSegments("/forms", StringComparison.OrdinalIgnoreCase) && path.Value!.EndsWith("/letterhead", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Runs after sign-in is read. A GET with a valid pass for an allowed page is served as the "PDF export"
+    /// identity, which can view that one request and nothing else (see <see cref="AccessService.CanViewRunAsync"/>).
+    /// </summary>
+    public async Task InvokeAsync(HttpContext context, Func<Task> next)
+    {
+        if (HttpMethods.IsGet(context.Request.Method))
+        {
+            var fromQuery = context.Request.Query[Query].ToString();
+            var pass = fromQuery.Length > 0 ? fromQuery : context.Request.Cookies[Cookie];
+            if (RunFor(pass) is int runId && Allows(context.Request.Path, runId))
+            {
+                context.User = new ClaimsPrincipal(new ClaimsIdentity(new[]
+                {
+                    new Claim(ClaimTypes.Name, "Greenlight PDF export"),
+                    new Claim(RunClaim, runId.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                }, AuthType));
+                if (fromQuery.Length > 0)
+                    context.Response.Cookies.Append(Cookie, pass!, new CookieOptions
+                    {
+                        HttpOnly = true, Secure = context.Request.IsHttps, SameSite = SameSiteMode.Strict, MaxAge = Life, Path = "/",
+                    });
+            }
+        }
+        await next();
+    }
+
+    /// <summary>The request a "PDF export" identity may view, if this is one.</summary>
+    public static int? RunOf(ClaimsPrincipal user) =>
+        user.Identity?.AuthenticationType == AuthType && int.TryParse(user.FindFirst(RunClaim)?.Value, out var id) ? id : null;
+}
+
+/// <summary>
+/// Makes a PDF of a web page with the server's Microsoft Edge (or Chrome/Chromium), headless (queue #51; owner's
+/// choice: the PDF looks exactly like Print → Save as PDF). PdfExport:BrowserPath overrides where it is found.
+/// </summary>
+public sealed class PdfMaker
+{
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(90);
+    private readonly IConfiguration _config;
+    private readonly ILogger<PdfMaker> _log;
+
+    public PdfMaker(IConfiguration config, ILogger<PdfMaker> log)
+    {
+        _config = config;
+        _log = log;
+    }
+
+    /// <summary>The browser that makes PDFs, or null if none was found.</summary>
+    public string? BrowserPath
+    {
+        get
+        {
+            var configured = (_config["PdfExport:BrowserPath"] ?? "").Trim();
+            if (configured.Length > 0) return File.Exists(configured) ? configured : null;
+            string[] candidates = OperatingSystem.IsWindows()
+                ? new[]
+                {
+                    Environment.ExpandEnvironmentVariables(@"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
+                    Environment.ExpandEnvironmentVariables(@"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"),
+                }
+                : new[] { "/usr/bin/microsoft-edge", "/usr/bin/google-chrome", "/usr/bin/chromium", "/opt/pw-browsers/chromium" };
+            return candidates.FirstOrDefault(File.Exists);
+        }
+    }
+
+    /// <summary>Prints <paramref name="url"/> to a PDF file; returns its bytes. Throws with a plain message on failure.</summary>
+    public async Task<byte[]> MakeAsync(string url, CancellationToken ct)
+    {
+        var browser = BrowserPath ?? throw new InvalidOperationException(
+            "Microsoft Edge was not found on the server. Install it, or set PdfExport:BrowserPath to msedge.exe.");
+        var work = Path.Combine(Path.GetTempPath(), "greenlight-pdf-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        var output = Path.Combine(work, "out.pdf");
+        try
+        {
+            var start = new ProcessStartInfo(browser)
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            };
+            foreach (var arg in new[]
+            {
+                "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions",
+                "--disable-sync", "--no-pdf-header-footer", "--run-all-compositor-stages-before-draw",
+                "--user-data-dir=" + Path.Combine(work, "profile"), "--print-to-pdf=" + output,
+            }) start.ArgumentList.Add(arg);
+            // Chromium needs this to run as root (Linux test machines only); Edge on Windows never does.
+            if (!OperatingSystem.IsWindows()) start.ArgumentList.Add("--no-sandbox");
+            start.ArgumentList.Add(url);
+
+            using var process = Process.Start(start) ?? throw new InvalidOperationException("The browser did not start.");
+            var stderr = process.StandardError.ReadToEndAsync(ct);
+            _ = process.StandardOutput.ReadToEndAsync(ct);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(Limit);
+            try { await process.WaitForExitAsync(timeout.Token); }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+                throw new InvalidOperationException($"The browser took longer than {Limit.TotalSeconds:0} seconds to make the PDF.");
+            }
+            var bytes = File.Exists(output) ? await File.ReadAllBytesAsync(output, ct) : Array.Empty<byte>();
+            if (bytes.Length < 5 || bytes[0] != '%' || bytes[1] != 'P' || bytes[2] != 'D' || bytes[3] != 'F')
+            {
+                var said = (await stderr).Trim();
+                _log.LogWarning("PDF browser exited {Code} without a PDF: {Error}", process.ExitCode, said.Length > 500 ? said[^500..] : said);
+                throw new InvalidOperationException($"The browser did not make a PDF (exit code {process.ExitCode}).");
+            }
+            return bytes;
+        }
+        finally
+        {
+            try { Directory.Delete(work, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+}
+
+/// <summary>Saves finished requests' PDFs to their network folders (queue #51). Used by the worker and the System check.</summary>
+public sealed class PdfExportService
+{
+    /// <summary>Minutes to wait after each failed try; after the last, it is marked failed and admins are told.</summary>
+    public static readonly int[] RetryMinutes = { 1, 5, 15, 60, 240 };
+
+    private readonly AppDbContext _db;
+    private readonly PdfMaker _maker;
+    private readonly PdfExportPasses _passes;
+    private readonly IConfiguration _config;
+    private readonly IWebHostEnvironment _env;
+    private readonly NotificationService _notifications;
+    private readonly EmailSettings _email;
+    private readonly ILogger<PdfExportService> _log;
+
+    public PdfExportService(AppDbContext db, PdfMaker maker, PdfExportPasses passes, IConfiguration config, IWebHostEnvironment env,
+        NotificationService notifications, EmailSettings email, ILogger<PdfExportService> log)
+    {
+        _db = db;
+        _maker = maker;
+        _passes = passes;
+        _config = config;
+        _env = env;
+        _notifications = notifications;
+        _email = email;
+        _log = log;
+    }
+
+    /// <summary>
+    /// The address the server's browser opens the site at: PdfExport:SiteUrl, else Email:BaseUrl (the site's own address).
+    /// </summary>
+    public string? SiteUrl
+    {
+        get
+        {
+            var url = (_config["PdfExport:SiteUrl"] ?? "").Trim().TrimEnd('/');
+            return url.Length > 0 ? url : _email.BaseUrl.Length > 0 ? _email.BaseUrl : null;
+        }
+    }
+
+    /// <summary>
+    /// Where a file really goes. In Development only, PdfExport:DevFolder stands in for every network folder,
+    /// so the feature can be tried on a machine with no share.
+    /// </summary>
+    public string Destination(string folder)
+    {
+        var dev = (_config["PdfExport:DevFolder"] ?? "").Trim();
+        return _env.IsDevelopment() && dev.Length > 0 ? dev : folder;
+    }
+
+    /// <summary>Queues a finished request's PDF when its form says to save one. Called as the request completes.</summary>
+    public static void Enqueue(AppDbContext db, WorkflowRun run, FormDefinition form, List<RunEventRow> events)
+    {
+        if (run.IsTest || string.IsNullOrWhiteSpace(form.SavePdfFolder)) return;
+        var folder = form.SavePdfFolder.Trim();
+        var values = new Dictionary<string, string>
+        {
+            ["form"] = run.WorkflowName, ["id"] = run.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), ["title"] = run.Title,
+            ["requester"] = string.IsNullOrWhiteSpace(run.SubmitterName) ? run.SubmitterEmail : run.SubmitterName,
+            ["department"] = run.DepartmentName, ["date"] = Ui.Local(DateTime.UtcNow).ToString("yyyy-MM-dd"),
+        };
+        var name = PdfFileName.Make(form.SavePdfName, values, run.Id);
+        db.PdfExports.Add(new PdfExport { RunId = run.Id, Folder = folder, FileName = name, CreatedAt = DateTime.UtcNow, NextTryAt = DateTime.UtcNow });
+        events.Add(new RunEventRow { RunId = run.Id, Kind = "info", Message = $"A PDF will be saved to {folder} as “{name}”." });
+    }
+
+    /// <summary>Works through PDFs that are due. Returns (saved, failed tries).</summary>
+    public async Task<(int Saved, int Failed)> ProcessDueAsync(CancellationToken ct)
+    {
+        var due = await _db.PdfExports.Where(x => x.Status == PdfExportStatus.Pending && x.NextTryAt <= DateTime.UtcNow)
+            .OrderBy(x => x.NextTryAt).Take(5).ToListAsync(ct);
+        int saved = 0, failed = 0;
+        foreach (var job in due)
+        {
+            if (await SaveOneAsync(job, ct)) saved++; else failed++;
+            await _db.SaveChangesAsync(ct);
+        }
+        return (saved, failed);
+    }
+
+    private async Task<bool> SaveOneAsync(PdfExport job, CancellationToken ct)
+    {
+        var run = await _db.Runs.AsNoTracking().Where(r => r.Id == job.RunId).Select(r => new { r.Id, r.WorkflowName, r.Title }).FirstOrDefaultAsync(ct);
+        if (run is null)
+        {
+            _db.PdfExports.Remove(job); // the request was deleted
+            return true;
+        }
+        job.Attempts++;
+        try
+        {
+            if (!PdfFileName.IsNetworkFolder(job.Folder) && Destination(job.Folder) == job.Folder)
+                throw new InvalidOperationException($"'{job.Folder}' is not a network folder.");
+            var site = SiteUrl ?? throw new InvalidOperationException("The site's address is not set (PdfExport:SiteUrl or Email:BaseUrl), so the server's browser cannot open the printout.");
+            var pass = _passes.Issue(job.RunId);
+            byte[] pdf;
+            try { pdf = await _maker.MakeAsync($"{site}/Requests/Print/{job.RunId}?{PdfExportPasses.Query}={pass}", ct); }
+            finally { _passes.Revoke(pass); }
+            var path = await WriteAsync(Destination(job.Folder), job.FileName, pdf, ct);
+            job.Status = PdfExportStatus.Done;
+            job.SavedAs = path;
+            job.DoneAt = DateTime.UtcNow;
+            job.LastError = null;
+            _db.RunEvents.Add(new RunEventRow { RunId = job.RunId, At = DateTime.UtcNow, Kind = "info", Message = $"Saved a PDF to {path}." });
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+                                       or System.ComponentModel.Win32Exception or HttpRequestException)
+        {
+            var message = ex is UnauthorizedAccessException
+                ? $"No permission to write to {job.Folder}. Give the server's app pool account (the computer account, e.g. DOMAIN\\SERVER$) Modify rights on that share."
+                : ex.Message;
+            job.LastError = message.Length > 1000 ? message[..1000] : message;
+            _log.LogWarning(ex, "Saving the PDF of request {RunId} to {Folder} failed (try {Attempt})", job.RunId, job.Folder, job.Attempts);
+            if (job.Attempts > RetryMinutes.Length)
+            {
+                job.Status = PdfExportStatus.Failed;
+                _db.RunEvents.Add(new RunEventRow { RunId = job.RunId, At = DateTime.UtcNow, Kind = "warning",
+                    Message = $"Could not save the PDF to {job.Folder} after {job.Attempts} tries: {job.LastError} Admins were told." });
+                var label = run.Title.Length > 0 ? $"{run.Title} ({run.WorkflowName} #{run.Id})" : $"{run.WorkflowName} #{run.Id}";
+                await _notifications.NotifyAsync(await _notifications.AdminEmailsAsync(ct), $"PDF not saved: {label}",
+                    $"Greenlight could not save the PDF of {label} to {job.Folder}.\n\n{job.LastError}\n\nThe request itself is fine. Fix the problem, then use “Save the PDF again” on the request page.",
+                    $"/Requests/Detail/{job.RunId}", ct, urgent: true);
+            }
+            else job.NextTryAt = DateTime.UtcNow.AddMinutes(RetryMinutes[job.Attempts - 1]);
+            return false;
+        }
+    }
+
+    /// <summary>Writes the file without ever replacing one: "name (2).pdf" and so on if the name is taken.</summary>
+    public static async Task<string> WriteAsync(string folder, string fileName, byte[] pdf, CancellationToken ct)
+    {
+        if (!Directory.Exists(folder))
+            throw new IOException($"The folder {folder} was not found, or the server's app pool account cannot see it.");
+        for (var n = 1; n <= 50; n++)
+        {
+            var path = Path.Combine(folder, PdfFileName.Numbered(fileName, n));
+            try
+            {
+                await using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                await file.WriteAsync(pdf, ct);
+                return path;
+            }
+            catch (IOException) when (File.Exists(path)) { } // taken: try the next number
+        }
+        throw new IOException($"Could not find a free file name for {fileName} in {folder}.");
+    }
+
+    /// <summary>System check: can the server write (and remove) a small file in this folder?</summary>
+    public async Task<string?> TryWriteAsync(string folder, CancellationToken ct)
+    {
+        var target = Destination(folder);
+        try
+        {
+            if (!Directory.Exists(target)) return $"{folder}: not found, or the app pool account cannot see it.";
+            var path = Path.Combine(target, $"greenlight-check-{Guid.NewGuid():N}.tmp");
+            await File.WriteAllTextAsync(path, "Greenlight system check. Safe to delete.", ct);
+            File.Delete(path);
+            return null;
+        }
+        catch (UnauthorizedAccessException) { return $"{folder}: no permission to write. Give the app pool account (the computer account, e.g. DOMAIN\\SERVER$) Modify rights."; }
+        catch (IOException ex) { return $"{folder}: {ex.Message}"; }
+    }
+
+    /// <summary>Puts a failed PDF back in the queue (an admin's "Save the PDF again").</summary>
+    public async Task<bool> RetryAsync(int runId, CancellationToken ct)
+    {
+        var job = await _db.PdfExports.Where(x => x.RunId == runId && x.Status == PdfExportStatus.Failed).OrderByDescending(x => x.Id).FirstOrDefaultAsync(ct);
+        if (job is null) return false;
+        job.Status = PdfExportStatus.Pending;
+        job.Attempts = 0;
+        job.NextTryAt = DateTime.UtcNow;
+        job.LastError = null;
+        return true;
+    }
+}
+
+/// <summary>Every 30 seconds: saves finished requests' PDFs to their network folders (queue #51).</summary>
+public sealed class PdfExportWorker : BackgroundService
+{
+    private readonly IServiceScopeFactory _scopes;
+    private readonly ILogger<PdfExportWorker> _log;
+    private readonly DatabaseHealth _health;
+    private readonly JobHeartbeats _beats;
+
+    public PdfExportWorker(IServiceScopeFactory scopes, ILogger<PdfExportWorker> log, DatabaseHealth health, JobHeartbeats beats)
+    {
+        _scopes = scopes;
+        _log = log;
+        _health = health;
+        _beats = beats;
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        try { await _health.WaitUntilReadyAsync(stoppingToken); }
+        catch (OperationCanceledException) { return; }
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken);
+                if (_health.IsDown) continue;
+                using var scope = _scopes.CreateScope();
+                var (saved, failed) = await scope.ServiceProvider.GetRequiredService<PdfExportService>().ProcessDueAsync(stoppingToken);
+                if (saved + failed > 0) _log.LogInformation("PDF saving: {Saved} saved, {Failed} failed try(ies)", saved, failed);
+                _beats.Ran(JobHeartbeats.PdfSaving, saved + failed > 0 ? $"Last run: {saved} saved, {failed} failed try(ies)." : "");
+            }
+            catch (OperationCanceledException) { break; }
+            catch (Exception ex)
+            {
+                _beats.Failed(JobHeartbeats.PdfSaving, ex);
+                _log.LogError(ex, "PDF saving pass failed");
+            }
+        }
+    }
+}

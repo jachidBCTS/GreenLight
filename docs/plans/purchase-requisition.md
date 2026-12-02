@@ -9,9 +9,10 @@ everything committed here (owner's request: don't name the vendor in GitHub).
 - **Who can create**: people with the "requisitioner" role — planned as an Entra group used as the
   workflow's audience (existing feature).
 - **Vendors**: searched live from the budget system (read-only SQL, same pattern as the student
-  roster). A requester may add a **new vendor**; that starts a side flow where the **Purchasing group**
-  verifies it. The side flow runs **in parallel** (requisition keeps moving) — owner to confirm with
-  the business office. Verified vendors are added to the budget system **by hand** (it has no vendor
+  roster). A requester may add a **new vendor**. The requisition moves normally until it reaches
+  **Purchasing**, where it **stays** until Purchasing has verified the vendor is one the district may
+  use and entered its vendor code (owner, Dec 1, 2026 — not a parallel side flow). Not allowed →
+  Purchasing sends it back to the requester to choose another vendor. Verified vendors are added to the budget system **by hand** (it has no vendor
   import).
 - **Budget accounts**: searched live from the budget system; the picker shows money left.
   Money left = budget system balance **minus requisitions still open in Greenlight**. Too little
@@ -29,7 +30,9 @@ everything committed here (owner's request: don't name the vendor in GitHub).
   fixed steps: **Accounts Payable** (group; verifies funds, may correct account numbers) →
   **Purchasing** (group) → **Business Administrator** (one person).
 - **Send back**: each approver can send it back **to a chosen earlier step** or reject outright
-  (allowed choices differ per step).
+  (allowed choices differ per step). After that step approves again it goes **straight back to the
+  approver who sent it back** — steps in between are not repeated (owner, Dec 1, 2026). Existing rule
+  still applies: a total that goes up restarts earlier approvals.
 - **Business office** = Accounts Payable + Purchasing + Business Administrator (the fixed steps).
 - **Editing**: the business office (AP, Purchasing, Business Administrator) may change
   anything on the requisition at their step (every change recorded in the timeline). Earlier
@@ -120,15 +123,34 @@ Owner's answers on the layout (Nov 30, 2026):
 - **Unit**: always `EA`. **Quantity**: whole numbers only.
 - **Test imports**: the system's vendor can import a test file and delete it afterwards.
 
+## Two districts (owner, Dec 1, 2026)
+
+The budget system is **two separate databases**, one per district (BCTS and BCSS), both in AWS and
+already reachable from the IIS server. So each requisition belongs to one district, and that
+decides which database its vendors/accounts/balances come from and which district's import file it
+goes into (PO numbering is per database too). Greenlight already knows districts (`Location.District`,
+staff answers carry `district`, district codes in `Students:Match:Districts`). Two connection
+strings in the server's settings file, never in the repo.
+
+Owner's answers (Dec 1, 2026):
+- **District picked on the form**, but ordering for both districts is the exception: most people
+  only get their own district (from their staff record); a short admin-kept list of people may pick
+  either: a **per-person admin setting** like Student access (owner confirmed Dec 1), audited.
+  Every staff record has a district (owner); a missing one is refused with a plain message.
+- Both databases have the **same view names and columns**.
+- **Purchasing and the Business Administrator are shared**; **Accounts Payable differs per district**
+  (AP step = team chosen by district — the Field Trip template already routes a team by district).
+- **Destinations per district**; vendor codes per district (each district's list comes from its own
+  database); a new vendor is added only in the requisition's district.
+
 ## Waiting on the owner
 
 - Budget system import file layout (Monday).
-- Business office: parallel vendor check OK?
 - After a send-back to an earlier step: do all later steps approve again, or jump back to the
   sender? (owner checking)
 - Requisition number format (owner checking with the budget system).
-- Dollar thresholds (extra steps / quotes required) — parked.
-- Table/view names for vendors, accounts, balances.
+- Dollar thresholds — added later; owner believes the cap is **$12,000** today.
+- Views exist (owner, Dec 1): need their names and columns (see the chat request of Dec 1).
 
 ## New code needed (rough)
 
@@ -136,8 +158,8 @@ Owner's answers on the layout (Nov 30, 2026):
 2. Budget system connection: vendor search, account search with balance, "Check the connection".
 3. Open-requisition amounts subtracted from balances; low-funds warning.
 4. Account split (allocation rows that must add up to the grand total).
-5. New-vendor side flow for Purchasing.
-6. Send back to a chosen earlier approval step (today: back to requester only).
+5. New-vendor details on the form; Purchasing can't approve until the vendor code is entered.
+6. Send back to a chosen earlier approval step, then straight back to the sender (today: back to requester only).
 7. AP corrects account numbers at their step (changes shown in the timeline).
 8. Private (staff-only) notes on a request.
 9. Batch CSV export screen; requisitions marked as exported so they aren't sent twice.

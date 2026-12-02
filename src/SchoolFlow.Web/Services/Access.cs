@@ -150,12 +150,16 @@ public sealed class AccessService
 
     public async Task<bool> CanViewRunAsync(ClaimsPrincipal user, WorkflowRun run, CancellationToken ct = default)
     {
+        // The server's browser making this request's PDF (queue #51): this request only, read-only.
+        if (PdfExportPasses.RunOf(user) is int exportRun) return exportRun == run.Id && !run.IsTest;
         if (run.IsTest) return IsTester(user, run);
         var email = user.Email();
         if (email.Length > 0 && run.SubmitterEmail == email) return true;
         if (await CanManageRunAsync(user, run, ct)) return true;
         if (email.Length == 0) return false;
         var needle = ";" + email + ";";
+        // Emailed a link to it (queue #50): read-only, like anyone else who can only view it.
+        if (run.SharedWith.Contains(needle, StringComparison.OrdinalIgnoreCase)) return true;
         // Asked to approve it — directly, as a stand-in, or after escalation.
         if (await _db.ApprovalTasks.AsNoTracking().AnyAsync(t => t.RunId == run.Id && (t.Assignees.Contains(needle) || t.Extra.Contains(needle)), ct)) return true;
         // Told that a step is overdue: the notice links to the request, so they can see what is late.

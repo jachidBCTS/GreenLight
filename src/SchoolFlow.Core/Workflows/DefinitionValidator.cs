@@ -70,6 +70,18 @@ public static class DefinitionValidator
 
     private static void ValidateForm(FormDefinition form, HashSet<string> known, List<Issue> issues)
     {
+        if (!string.IsNullOrWhiteSpace(form.NotifyWhenDone))
+        {
+            var rest = Regex.Replace(form.NotifyWhenDone, @"\[[^\]]*\]", " ");
+            var odd = rest.Split(new[] { ',', ';', ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries)
+                .FirstOrDefault(p => !Regex.IsMatch(p, @"^[^@\s]+@[^@\s]+\.[^@\s]+$"));
+            if (odd is not null)
+                issues.Add(new Issue("error", "form", null, $"“When a request is finished, also email”: '{odd}' is not an email address or a [Team name]."));
+        }
+        if (!string.IsNullOrWhiteSpace(form.SavePdfFolder) && !PdfFileName.IsNetworkFolder(form.SavePdfFolder))
+            issues.Add(new Issue("error", "form", null, $"“Save a PDF to a folder”: '{form.SavePdfFolder!.Trim()}' is not a network folder. Use a share path such as \\\\imageserver\\ingest\\Greenlight."));
+        if (!string.IsNullOrWhiteSpace(form.SavePdfName) && PdfFileName.UnknownPlaceholders(form.SavePdfName) is { Count: > 0 } unknownNames)
+            issues.Add(new Issue("error", "form", null, $"“PDF file name”: unknown {string.Join(", ", unknownNames.Select(n => "{" + n + "}"))}. Use {string.Join(", ", PdfFileName.Placeholders.Select(n => "{" + n + "}"))}."));
         if (!CopyModes.IsValid(form.AllowCopy))
             issues.Add(new Issue("error", "form", null, $"Unknown “start from a previous request” setting '{form.AllowCopy}'."));
 
@@ -340,6 +352,16 @@ public static class DefinitionValidator
                     Text("instructions", "instructions", false);
                     CheckFollowUp(n, name, Text, Error);
                     Formula_("dueDate", "due date", false);
+                    if (n.Get(ApproverSignatures.ConfigKey).Trim() is { Length: > 0 } signs)
+                    {
+                        var line = def.Form.Fields.FirstOrDefault(f => string.Equals(f.Key, signs, StringComparison.OrdinalIgnoreCase));
+                        if (line is null || line.Type != FieldTypes.Signature)
+                            Error(n.Id, $"“{name}”: “Approver signs” must be a Signature field on the form ('{signs}' is not one).");
+                        else if (ApproverSignatures.Lines(def).TryGetValue(signs, out var owner) && owner.Id != n.Id)
+                            Error(n.Id, $"“{name}”: “{line.Label}” is already signed at “{ApproverSignatures.StepName(owner)}”. Each signature line belongs to one approval step.");
+                        else if (ApprovalRules.Normalize(n.Get("rule")) == ApprovalRules.All)
+                            Warn(n.Id, $"“{name}”: everyone must approve this step, but only one name fits on “{line.Label}”: the last person to approve signs it.");
+                    }
                     if (!flow.Edges.Any(e => e.From == n.Id && e.Port == "approved"))
                         Warn(n.Id, $"“{name}”: the Approved branch is not connected, so nothing happens after approval.");
                     break;

@@ -394,7 +394,7 @@
         case 'signature':
         {
           // "Sign with my name" fills in the signed-in person's name as First Last (owner, Nov 23, 2026).
-          const box = input(h('input', { id, type: 'text', class: 'sf-signature', autocomplete: 'name', maxlength: 200, placeholder: 'Type your full name to sign' }), field.key, control);
+          const box = input(h('input', { id, type: 'text', class: 'sf-signature', autocomplete: 'name', maxlength: 200, placeholder: isReadOnly(field) ? 'Not signed yet' : 'Type your full name to sign' }), field.key, control);
           const myName = (document.body.dataset.myName || '').trim();
           // With an uploaded signature picture (My Signature), signing with your own name signs with the
           // picture: the server attaches it on submit, so the browser only shows a preview here.

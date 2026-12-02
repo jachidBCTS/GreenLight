@@ -59,6 +59,7 @@ public sealed class RetentionService
             _db.RunEvents.RemoveRange(_db.RunEvents.Where(e => ids.Contains(e.RunId)));
             _db.ApprovalTasks.RemoveRange(_db.ApprovalTasks.Where(t => ids.Contains(t.RunId)));
             _db.RunComments.RemoveRange(_db.RunComments.Where(c => ids.Contains(c.RunId)));
+            _db.PdfExports.RemoveRange(_db.PdfExports.Where(x => ids.Contains(x.RunId)));
             _db.Attachments.RemoveRange(attachments);
             _db.Runs.RemoveRange(_db.Runs.Where(r => ids.Contains(r.Id)));
             await _db.SaveChangesAsync(ct);
