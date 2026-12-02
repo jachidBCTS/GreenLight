@@ -14,6 +14,11 @@ Ask clarifying questions for unclear items in ONE message before starting.
   department has no final approver set yet…", `.sf-listed` from #42), the field next to it in the same row (# of
   Students) drops down to the middle instead of staying level with School/Department. Keep neighbours top-aligned
   (label and box level with the department's), whatever notes sit under either box. Owner's screenshot, Dec 1.
+- #49 Assigned signature lines, DocuSign-style (Dec 2): an approval step gets an option "Approver signs:
+  [pick a Signature field on the form]". That line is locked for everyone else (requester can't fill it; server
+  enforces, not just the browser) and shows "To be signed by <step/person>" until then. The approver signs it when
+  they click Approve (one step, one inbox item; their picture via `Signatures.Stamp`). Requester-signed lines stay
+  as today. Sent back / rejected: line stays empty. Request page + printout show it on that line in the form.
 
 ## Done
 
