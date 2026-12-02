@@ -477,6 +477,13 @@ Everything below works against simulators/fakes only. Treat first contact as a t
 
 ## Open items
 
+Parked ideas (owner said "sidebar it"; not in the queue):
+
+- **16-bit city map of the connections** (Dec 2, 2026): pixel-art city, Greenlight in the middle, one building
+  per connection (Freshservice, Entra, Graph email, SQL Server, staff list, students, GSA/State per diem, image
+  server), roads showing what flows where. Owner wants a picture only, **no live status lights**. Suggested as a
+  standalone shared page first. Original art, no addresses/keys shown.
+
 Waiting on the owner:
 
 - **SQL Server data.** The owner has existing data on their SQL Server and said they would provide
