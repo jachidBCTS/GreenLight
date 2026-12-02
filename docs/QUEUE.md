@@ -7,7 +7,16 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- #58 Board memos, part 1 (Dec 2): builder "Memos" tab (form's letterhead; TO/FROM/DATE/RE lines + body; values and
+  formulas picked from a list, e.g. TEXT(start_date,"MMMM d, yyyy"); paragraphs/sentences shown only when a rule
+  matches; Preview from a test request). New flow step "Make memo": fills it in once and freezes it, saves a PDF on the
+  request and, if the form has one, in the network folder (#51 retries). "Administratively Approved" line filled from
+  whoever actually approved a chosen step (name, title, date; differs per district). Student initials from the roster
+  (several students on one request → "R.J., A.B. and C.D."); memo follows the student-access rules. PDF only; no
+  help desk; no signature picture. One memo style (this layout) is enough; only the body varies per form. First user:
+  the owner's Home Instruction Admin Notification form.
+- #59 Board memos, part 2 (Dec 2): a "Review memo" task before the memo is frozen, where the assigned person can fix
+  the wording for that one request (then it is made as in #58).
 
 ## Done
 
