@@ -46,7 +46,9 @@ deploy/                Install/Update scripts, SQL, templates      docs/DEPLOY-I
 - Ask before big features. Owner's email is private — never send it to outside services.
 - **Change queue** (owner, Nov 23, 2026): new requests go into `docs/QUEUE.md` as numbered items —
   reply in one line ("Added as #N"), don't start them, don't run tests. On **"start making the
-  changes"**, do all open items as one batch. Questions, quick answers and urgent fixes are done at once.
+  changes"**, do all open items as one batch. **Show the queue** (owner, Dec 2, 2026): every "Added as #N"
+  reply also lists all open items (number + short title, one line each); at the start of a session, list
+  them too; when a batch is pushed, end with "Queue is clear" (or what is still open). Questions, quick answers and urgent fixes are done at once.
 - **Keep usage low** (owner, Nov 22, 2026): batch work; run the full unit + browser tests and
   screenshots **once per batch** before pushing (not after every small edit); read only the parts of
   files and notes you need; suggest a fresh session when the topic changes.
