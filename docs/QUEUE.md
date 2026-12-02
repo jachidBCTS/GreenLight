@@ -16,6 +16,13 @@ Ask clarifying questions for unclear items in ONE message before starting.
   first; upload/download must stay compatible with each other). (b) Nullable warnings from the Dec 2 batch:
   `Pages/Admin/SystemCheck.cshtml.cs` ~L284 (`folder` may be null for TryWriteAsync) and
   `Core/Freshservice/FreshserviceClient.cs` ~L320 (`ItemFieldsAsync`, possibly null doc). Build with 0 warnings.
+- #55 Email look in Outlook (Dec 2; owner's screenshot of an "Approval needed" email, looks like Outlook desktop's
+  Word engine): logo mark is a flat green square glued to "Greenlight" (needs a solid image or table-cell badge
+  with spacing); tag "APPROVAL NEEDED" highlight hugs the text (no padding); details box rows uneven, a stray line
+  under "Sent"; instructions bar sits outside/under the details box with no gap; "Review and decide" button has no
+  padding or rounding and touches the box above (use a bulletproof table/VML button); tighten vertical rhythm overall.
+  `Services/EmailLayout.cs`. Check in Outlook desktop rules (tables, inline styles, no padding on <a>, mso fallbacks),
+  plus Outlook web / phone; screenshot each email type.
 
 ## Done
 
