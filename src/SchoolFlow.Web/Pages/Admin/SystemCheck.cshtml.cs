@@ -52,6 +52,7 @@ public class SystemCheckModel : PageModel
             Run("Address suggestions", AddressesAsync, ct),
             Run("Student roster", StudentsAsync, ct),
             Run("Staff list", StaffAsync, ct),
+            Run("Saving PDFs to network folders", PdfSavingAsync, ct),
         };
         Connections = (await Task.WhenAll(checks)).ToList();
         Connections.AddRange(Settings().Where(l => l.Name is "Sign-in (Microsoft Entra)" or "Database alert email" or "Ticket events (webhook)"));
@@ -260,5 +261,33 @@ public class SystemCheckModel : PageModel
         if (!staff.IsConfigured) return new Light("Staff list", "off", "Not set up (Staff:ConnectionString): nothing to try.");
         var text = await staff.TestAsync(ct);
         return new Light("Staff list", text.StartsWith("Could not", StringComparison.Ordinal) ? "bad" : "ok", text);
+    }
+
+    /// <summary>Queue #51: can the server make a PDF with Edge, reach the site, and write to every form's folder?</summary>
+    private async Task<Light> PdfSavingAsync(CancellationToken ct)
+    {
+        const string name = "Saving PDFs to network folders";
+        using var scope = _services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var pdf = scope.ServiceProvider.GetRequiredService<PdfExportService>();
+        var folders = (await db.Workflows.AsNoTracking().Where(w => w.PublishedJson != null).Select(w => w.PublishedJson!).ToListAsync(ct))
+            .Select(j => SchoolFlow.Core.Json.ParseDefinition(j).Form.SavePdfFolder?.Trim()).Where(f => !string.IsNullOrEmpty(f))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (folders.Count == 0) return new Light(name, "off", "No published form saves PDFs to a folder: nothing to try.");
+        var maker = _services.GetRequiredService<PdfMaker>();
+        if (maker.BrowserPath is null)
+            return new Light(name, "bad", "Microsoft Edge was not found on the server, so PDFs cannot be made.", "Install Microsoft Edge on the server, or set PdfExport:BrowserPath to msedge.exe (deploy guide, “Saving PDFs”).");
+        if (pdf.SiteUrl is null)
+            return new Light(name, "bad", "The site's own address is not set, so Edge cannot open the printout.", "Set Email:BaseUrl (or PdfExport:SiteUrl) to the site's address, e.g. https://greenlight.district.org.");
+        await maker.MakeAsync("data:text/html,<p>Greenlight system check</p>", ct);
+        var problems = new List<string>();
+        foreach (var folder in folders) if (await pdf.TryWriteAsync(folder, ct) is string problem) problems.Add(problem);
+        var failed = await db.PdfExports.CountAsync(x => x.Status == PdfExportStatus.Failed, ct);
+        var waiting = await db.PdfExports.CountAsync(x => x.Status == PdfExportStatus.Pending, ct);
+        var counts = $" {waiting} waiting, {failed} given up on.";
+        return problems.Count > 0
+            ? new Light(name, "bad", "Edge works, but: " + string.Join(" ", problems) + counts, "Give the app pool account Modify rights on the share (deploy guide, “Saving PDFs”).")
+            : new Light(name, failed > 0 ? "warn" : "ok", $"Edge made a test PDF and the server can write to {string.Join(", ", folders)}.{counts}",
+                failed > 0 ? "Open those requests and use “Save the PDF again” once the cause is fixed." : null);
     }
 }

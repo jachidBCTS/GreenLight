@@ -96,6 +96,20 @@ public class WorkflowRun
     /// requests of the same form can be told apart in emails and lists. Optional; blank shows just the form name.
     /// </summary>
     public string Title { get; set; } = "";
+    /// <summary>
+    /// People emailed a link to this request who may open it read-only (queue #50): the form's "when finished,
+    /// email" list, "Send notification" steps and "Email a link". Packed ";a@x;b@y;" like approval assignees.
+    /// </summary>
+    public string SharedWith { get; set; } = "";
+    /// <summary>Adds people to <see cref="SharedWith"/>; returns those newly added.</summary>
+    public List<string> ShareWith(IEnumerable<string> emails)
+    {
+        var current = SharedWith.Split(';', StringSplitOptions.RemoveEmptyEntries).ToList();
+        var added = emails.Select(e => e.Trim().ToLowerInvariant()).Where(e => e.Contains('@') && e.Length <= 320)
+            .Distinct().Where(e => !current.Contains(e)).ToList();
+        if (added.Count > 0) SharedWith = ApprovalTask.Pack(current.Concat(added));
+        return added;
+    }
     /// <summary>How emails and messages name the request: "NYC conference – March (Request for Work Related Travel #12)", or "Request for Work Related Travel #12" without a title.</summary>
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     public string Label => Title.Length > 0 ? $"{Title} ({WorkflowName} #{Id})" : $"{WorkflowName} #{Id}";
@@ -450,6 +464,34 @@ public class Delegation
     public bool IsActiveOn(DateTime day) => StartsOn.Date <= day.Date && day.Date <= EndsOn.Date;
 }
 
+/// <summary>
+/// A PDF of a finished request waiting to be saved to a network folder, or the record that it was (queue #51).
+/// Worked through by <see cref="SchoolFlow.Web.Services.PdfExportWorker"/>; failed tries are retried, then admins are told.
+/// </summary>
+public class PdfExport
+{
+    public int Id { get; set; }
+    public int RunId { get; set; }
+    /// <summary>The network folder, as the form said when the request finished.</summary>
+    public string Folder { get; set; } = "";
+    /// <summary>The wanted file name (with .pdf); " (2)" etc. is added if it is taken.</summary>
+    public string FileName { get; set; } = "";
+    /// <summary>"Pending", "Done" or "Failed" (gave up; admins were told).</summary>
+    public string Status { get; set; } = PdfExportStatus.Pending;
+    public int Attempts { get; set; }
+    public DateTime NextTryAt { get; set; }
+    public string? LastError { get; set; }
+    /// <summary>Where it was saved.</summary>
+    public string? SavedAs { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime? DoneAt { get; set; }
+}
+
+public static class PdfExportStatus
+{
+    public const string Pending = "Pending", Done = "Done", Failed = "Failed";
+}
+
 /// <summary>A message in the discussion on a request.</summary>
 public class RunComment
 {
@@ -574,6 +616,7 @@ public class AppDbContext : DbContext
     public DbSet<DirectoryGroup> DirectoryGroups => Set<DirectoryGroup>();
     public DbSet<Delegation> Delegations => Set<Delegation>();
     public DbSet<RunComment> RunComments => Set<RunComment>();
+    public DbSet<PdfExport> PdfExports => Set<PdfExport>();
     public DbSet<ClosedDay> ClosedDays => Set<ClosedDay>();
     public DbSet<Rate> Rates => Set<Rate>();
     public DbSet<ForeignPerDiemRate> ForeignPerDiemRates => Set<ForeignPerDiemRate>();
@@ -681,6 +724,16 @@ public class AppDbContext : DbContext
             e.Property(x => x.FromEmail).HasMaxLength(320);
             e.Property(x => x.ToEmail).HasMaxLength(320);
             e.HasIndex(x => x.FromEmail);
+        });
+        b.Entity<PdfExport>(e =>
+        {
+            e.Property(x => x.Folder).HasMaxLength(260);
+            e.Property(x => x.FileName).HasMaxLength(200);
+            e.Property(x => x.Status).HasMaxLength(20);
+            e.Property(x => x.LastError).HasMaxLength(1000);
+            e.Property(x => x.SavedAs).HasMaxLength(500);
+            e.HasIndex(x => x.RunId);
+            e.HasIndex(x => new { x.Status, x.NextTryAt });
         });
         b.Entity<RunComment>(e =>
         {

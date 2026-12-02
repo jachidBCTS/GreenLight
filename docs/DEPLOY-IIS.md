@@ -157,7 +157,11 @@ On the server, copy `appsettings.Production.example.json` (in the package) to
   `https://allowances.state.gov/web920/per_diem_action.asp` on or after the 1st of each month (checked every 6 hours;
   no key). On by default; set `false` to upload them by hand on Admin → Rates instead. The server must be
   allowed to reach `allowances.state.gov` (port 443): System check → *State Department per diem rates* tests it.
-- `Email` — leave `Mode` as `Off` until sign-in works; see the README to turn it on.
+- `Email` — leave `Mode` as `Off` until sign-in works; see the README to turn it on. Set `Email:BaseUrl`
+  (the site's address, e.g. `https://greenlight.bergen.org`) even while email is off: links and saved PDFs need it.
+- `PdfExport` — only for forms that save a PDF to a network folder (see *Saving PDFs* below). Usually nothing
+  to set. `BrowserPath` if Edge is not in its usual place; `SiteUrl` if the server must open the site at a
+  different address than `Email:BaseUrl`.
 
 This file contains secrets. Restrict it to administrators and the app pool account:
 
@@ -248,6 +252,27 @@ default, and nothing is sent while it is stopped. On the application pool set **
 AlwaysRunning** and **Idle Time-out = 0**, and on the site set **Preload Enabled = True**
 (needs the *Application Initialization* IIS feature). Nothing is lost if the site is stopped —
 the work is picked up when it starts again — it is only late.
+
+### Saving PDFs to a network folder
+
+A form can save a PDF of each finished request to a network share, e.g. `\\imageserver\ingest\Greenlight`,
+for the document repository to pick up (builder → Form → *When a request is finished*, administrators only).
+The PDF looks exactly like the request's **Print** page: the server's own **Microsoft Edge** prints it, in the
+background, within about a minute of the request finishing.
+
+1. **Edge** must be installed on the web server (Windows Server 2022/2025 usually has it). Nothing to set if it
+   is in `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`; otherwise set `PdfExport:BrowserPath`.
+2. **The site's address**: `Email:BaseUrl` (or `PdfExport:SiteUrl`). The server's Edge opens the printout at
+   that address, so the server must be able to reach its own site by that name (try it in Edge on the server).
+3. **Permission on the share**: the app pool runs as the server's computer account on the network. On the
+   image server, give **`DOMAIN\WEBSERVER$`** (your web server's name with a `$`) **Modify** on the share and
+   on the folder. Greenlight writes new files only and never replaces one (“(2)” is added to a taken name).
+4. **Admin → System check → Saving PDFs to network folders** makes a test PDF and writes (and removes) a small
+   test file in every folder a published form uses. Green means ready.
+
+If a PDF cannot be saved it is tried again (after 1, 5, 15, 60 and 240 minutes); then admins get an email and
+the request page shows **Save the PDF again** to admins. The request itself is never affected. Student details
+are not in these PDFs (they show as “Restricted”); only the student number is.
 
 ## 8. Upgrading to a new version
 

@@ -31,7 +31,7 @@ public class StartModel : PageModel
         if (Test)
         {
             if (!SchoolFlow.Web.Services.AccessService.CanManage(User, workflow)) return NotFound();
-            var draft = Json.ParseDefinition(workflow.DraftJson);
+            var draft = SchoolFlow.Core.Workflows.ApproverSignatures.LockForRequester(Json.ParseDefinition(workflow.DraftJson));
             if (draft.Trigger.Type != TriggerTypes.Form) return NotFound();
             var problems = SchoolFlow.Core.Workflows.DefinitionValidator.Validate(draft).Count(i => i.IsError);
             if (problems > 0) TestProblem = $"The checker found {problems} problem{(problems == 1 ? "" : "s")} in the draft. Fix {(problems == 1 ? "it" : "them")} in the builder, then test again.";
@@ -41,7 +41,7 @@ public class StartModel : PageModel
         {
             if (!workflow.IsLive || workflow.TriggerType != TriggerTypes.Form
                 || !SchoolFlow.Web.Services.AccessService.CanSubmit(User, workflow)) return NotFound();
-            form = Json.ParseDefinition(workflow.PublishedJson!).Form;
+            form = SchoolFlow.Core.Workflows.ApproverSignatures.LockForRequester(Json.ParseDefinition(workflow.PublishedJson!)).Form;
             ClosedMessage = form.ClosedMessage(DateTime.Today);
         }
         Workflow = workflow;

@@ -11,7 +11,7 @@ public sealed class JobHeartbeats
 {
     public sealed record Job(string Key, string Name, string What, TimeSpan Every, TimeSpan FirstAfter);
 
-    public const string Tickets = "tickets", FollowUp = "followup", Email = "email", Retention = "retention", Uploads = "uploads", ForeignRates = "foreign-rates";
+    public const string Tickets = "tickets", FollowUp = "followup", Email = "email", Retention = "retention", Uploads = "uploads", ForeignRates = "foreign-rates", PdfSaving = "pdf-saving";
 
     public static readonly IReadOnlyList<Job> Jobs = new[]
     {
@@ -21,6 +21,7 @@ public sealed class JobHeartbeats
         new Job(Retention, "Clean-up of old and test requests", "Deletes requests past the retention period and test requests after 7 days.", TimeSpan.FromHours(24), TimeSpan.FromMinutes(20)),
         new Job(Uploads, "Clean-up of unused uploads", "Deletes files uploaded to forms that were never sent or saved (after 30 days).", TimeSpan.FromHours(24), TimeSpan.FromMinutes(10)),
         new Job(ForeignRates, "International per diem rates", "On or after the 1st of each month, fetches the State Department's new foreign per diem rates (allowances.state.gov).", TimeSpan.FromHours(6), TimeSpan.FromMinutes(5)),
+        new Job(PdfSaving, "Saving PDFs to network folders", "Saves a PDF of each finished request whose form says to, in its network folder (tries again if it fails).", TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30)),
     };
 
     public sealed record Beat(DateTime AtUtc, bool Ok, string Summary);

@@ -174,7 +174,7 @@ public sealed class LocationTests : IDisposable
         public Task AttachFilesAsync(long ticketId, IReadOnlyList<TicketFile> files, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<Dictionary<string, object?>?> GetTicketAsync(long ticketId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<Dictionary<string, object?>?> FindRequesterAsync(string email, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<Dictionary<string, object?>> PlaceServiceRequestAsync(long itemDisplayId, string requesterEmail, int quantity, Dictionary<string, object?> customFields, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<Dictionary<string, object?>> PlaceServiceRequestAsync(long itemDisplayId, string requesterEmail, int quantity, Dictionary<string, object?> customFields, List<string>? notes = null, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<string> TestConnectionAsync(CancellationToken ct = default) => throw new NotSupportedException();
     }
 

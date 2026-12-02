@@ -165,7 +165,7 @@ public sealed class FormsController : ControllerBase
             var revising = await RevisableAsync(revisingId, ct);
             if (revising is null) return NotFound();
             locked = Json.ToValues(revising.ContextJson);
-            whole = Json.ParseDefinition(revising.DefinitionJson);
+            whole = SchoolFlow.Core.Workflows.ApproverSignatures.LockForRequester(Json.ParseDefinition(revising.DefinitionJson));
             form = whole.Form;
             usableFiles = await _attachments.UsableForRunAsync(User.Email(), revising, ct);
         }
@@ -182,7 +182,7 @@ public sealed class FormsController : ControllerBase
         {
             var workflow = request.Test ? await TestableFormAsync(request.WorkflowId, ct) : await LiveFormAsync(request.WorkflowId, ct);
             if (workflow is null) return NotFound();
-            whole = Json.ParseDefinition(request.Test ? workflow.DraftJson : workflow.PublishedJson!);
+            whole = SchoolFlow.Core.Workflows.ApproverSignatures.LockForRequester(Json.ParseDefinition(request.Test ? workflow.DraftJson : workflow.PublishedJson!));
             form = whole.Form;
         }
         var result = FormEvaluator.Evaluate(form, Json.ToValues(request.Values), await AmbientAsync(ct), applyDefaults: request.Init,
@@ -282,14 +282,14 @@ public sealed class FormsController : ControllerBase
             // Adding a file while editing a request that was sent back: use that request's own form.
             var revising = await RevisableAsync(revisingId, ct);
             if (revising is null) return NotFound(new { error = "This request is not waiting for changes." });
-            form = Json.ParseDefinition(revising.DefinitionJson).Form;
+            form = SchoolFlow.Core.Workflows.ApproverSignatures.LockForRequester(Json.ParseDefinition(revising.DefinitionJson)).Form;
             workflowId = revising.WorkflowId;
         }
         else
         {
             var workflow = test ? await TestableFormAsync(workflowId, ct) : await LiveFormAsync(workflowId, ct);
             if (workflow is null) return NotFound(new { error = "This form is no longer available." });
-            form = Json.ParseDefinition(test ? workflow.DraftJson : workflow.PublishedJson!).Form;
+            form = SchoolFlow.Core.Workflows.ApproverSignatures.LockForRequester(Json.ParseDefinition(test ? workflow.DraftJson : workflow.PublishedJson!)).Form;
         }
         // Uploads are only accepted for a form that actually asks for files.
         if (!form.Fields.Any(f => f.Type == FieldTypes.Attachments && string.Equals(f.Key, field, StringComparison.OrdinalIgnoreCase)))

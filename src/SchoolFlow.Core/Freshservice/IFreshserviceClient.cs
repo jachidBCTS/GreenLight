@@ -78,9 +78,13 @@ public interface IFreshserviceClient
 
     Task<Dictionary<string, object?>?> FindRequesterAsync(string email, CancellationToken ct = default);
 
-    /// <summary>Places a service catalog request. Returns the resulting service request ticket record.</summary>
+    /// <summary>
+    /// Places a service catalog request. Returns the resulting service request ticket record. The item's own fields
+    /// are matched by name or label, and dropdown values to their choices, like a ticket's (queue #52); what does not
+    /// fit is left out and said in <paramref name="notes"/>.
+    /// </summary>
     Task<Dictionary<string, object?>> PlaceServiceRequestAsync(long itemDisplayId, string requesterEmail, int quantity,
-        Dictionary<string, object?> customFields, CancellationToken ct = default);
+        Dictionary<string, object?> customFields, List<string>? notes = null, CancellationToken ct = default);
 
     /// <summary>Values for lookup fields and builder dropdowns. <paramref name="userEmail"/> scopes "my_assets".</summary>
     Task<IReadOnlyList<LookupItem>> LookupAsync(string source, string? query, string? userEmail, CancellationToken ct = default);

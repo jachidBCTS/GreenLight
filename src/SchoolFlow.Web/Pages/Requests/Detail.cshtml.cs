@@ -44,7 +44,7 @@ public class DetailModel : PageModel
 
     public sealed record FileLink(string Name, string Size, string Url);
     public sealed record Answer(string Label, string Value, List<string>? Columns = null, List<List<string>>? Rows = null, List<FileLink>? Files = null, bool Heading = false,
-        string? PreviousValue = null, DateTime? SignedAt = null, string? SignatureUrl = null);
+        string? PreviousValue = null, DateTime? SignedAt = null, string? SignatureUrl = null, bool Waiting = false);
     /// <summary>Tasks (fill-in steps) waiting for this person on this request.</summary>
     public List<ApprovalTask> MyWork { get; private set; } = new();
     public string TaskFormJson { get; private set; } = "{}";
@@ -79,8 +79,15 @@ public class DetailModel : PageModel
     public bool CanRevise { get; private set; }
     /// <summary>What the approver asked to be changed, when the request has been sent back.</summary>
     public ApprovalTask? ReturnedBy { get; private set; }
+    /// <summary>Approval step id → the label of the form's signature line that approving it signs (queue #49).</summary>
+    public Dictionary<string, string> SignsOnApprove { get; private set; } = new();
+    public bool HasSignaturePicture { get; private set; }
     /// <summary>Retry and cancel are for the workflow's owners and admins.</summary>
     public bool CanManage { get; private set; }
+    /// <summary>"Email a link" (queue #50): a finished, real request; its requester or someone who manages it.</summary>
+    public bool CanShareLink { get; private set; }
+    /// <summary>Saving this request's PDF to its network folder gave up (queue #51); admins can try again.</summary>
+    public string? PdfProblem { get; private set; }
     public string? TicketUrl { get; private set; }
     /// <summary>Link to start a new request prefilled from this one, when the form allows it for this person.</summary>
     public string? CopyUrl { get; private set; }
@@ -95,6 +102,10 @@ public class DetailModel : PageModel
         var tasks = await _db.ApprovalTasks.AsNoTracking().Where(t => t.RunId == id).ToListAsync();
         if (!await _access.CanViewRunAsync(User, run)) return false;
         CanManage = await _access.CanManageRunAsync(User, run);
+        CanShareLink = RunStatus.IsFinished(run.Status) && !run.IsTest && (CanManage || run.SubmitterEmail == email);
+        if (User.IsAdmin())
+            PdfProblem = await _db.PdfExports.AsNoTracking().Where(x => x.RunId == id).OrderByDescending(x => x.Id)
+                .Select(x => x.Status == PdfExportStatus.Failed ? x.LastError ?? "" : null).FirstOrDefaultAsync();
 
         Run = run;
         LetterheadUrl = await Letterhead.UrlAsync(_db, run.WorkflowId);
@@ -192,6 +203,11 @@ public class DetailModel : PageModel
         Stops = Journey.Build(def, run, context, tasks, DateTime.UtcNow, await _calendar.ClosedDaysAsync(), nameOf,
             seesStudents ? new HashSet<string>() : studentKeys);
         string? Was(string key) => previous is not null && previous.TryGetValue(key, out var was) && !studentKeys.Contains(key) ? Values.ToText(was) : null;
+        // Signature lines an approval step signs (queue #49): signed when that step was approved.
+        var approverLines = SchoolFlow.Core.Workflows.ApproverSignatures.Lines(def);
+        SignsOnApprove = approverLines.GroupBy(kv => kv.Value.Id).ToDictionary(g => g.Key,
+            g => def.Form.Fields.First(f => string.Equals(f.Key, g.First().Key, StringComparison.OrdinalIgnoreCase)).Label);
+        if (SignsOnApprove.Count > 0) HasSignaturePicture = await Signatures.CurrentAsync(_db, User.Email(), HttpContext.RequestAborted) is not null;
         AddAnswers(def.Form.Fields, run.CreatedAt);
         // What was added along the way by completed tasks (the latest time each task was done).
         foreach (var done in tasks.Where(t => t.Kind == TaskKinds.Task && t.Status == ApprovalStatus.Done).GroupBy(t => t.NodeId).Select(g => g.OrderBy(t => t.Id).Last()).OrderBy(t => t.Id))
@@ -207,6 +223,18 @@ public class DetailModel : PageModel
         foreach (var f in answered.Where(f => !FieldTypes.IsLayout(f.Type)))
         {
             var value = context.GetValueOrDefault(f.Key);
+            var fieldSignedAt = signedAt;
+            if (f.Type == FieldTypes.Signature && approverLines.TryGetValue(f.Key, out var signingStep))
+            {
+                if (Values.IsBlank(value))
+                {
+                    Fields.Add(new Answer(f.Label, RunStatus.IsFinished(run.Status) ? "Not signed"
+                        : $"To be signed by the approver at “{SchoolFlow.Core.Workflows.ApproverSignatures.StepName(signingStep)}”", Waiting: true));
+                    continue;
+                }
+                fieldSignedAt = tasks.Where(t => t.NodeId == signingStep.Id && t.Status == ApprovalStatus.Approved)
+                    .OrderBy(t => t.Id).LastOrDefault()?.DecidedAt ?? signedAt;
+            }
             if (Values.IsBlank(value)) continue; // hidden or unanswered (an unticked box is "No", not blank)
             if (!seesStudents && studentKeys.Contains(f.Key))
             {
@@ -230,7 +258,7 @@ public class DetailModel : PageModel
             }
             else if (f.Type == FieldTypes.Signature)
             {
-                Fields.Add(new Answer(f.Label, Values.ToText(value).Trim(), PreviousValue: Was(f.Key), SignedAt: signedAt,
+                Fields.Add(new Answer(f.Label, Values.ToText(value).Trim(), PreviousValue: Was(f.Key), SignedAt: fieldSignedAt,
                     SignatureUrl: Signatures.PictureFor(context, f.Key) is not null ? Signatures.UrlFor(run.Id, f.Key) : null));
             }
             else
@@ -260,6 +288,16 @@ public class DetailModel : PageModel
         if (run is null || !await _access.CanViewRunAsync(User, run, ct)) return NotFound();
         Flash(await _runs.CommentAsync(run, User.Email(), User.DisplayName(), body, ct), "Message added.");
         return Redirect($"/Requests/Detail/{id}#discussion");
+    }
+
+    public async Task<IActionResult> OnPostShareLinkAsync(int id, string? to, string? note, CancellationToken ct)
+    {
+        var run = await _db.Runs.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
+        if (run is null || !await _access.CanViewRunAsync(User, run, ct)) return NotFound();
+        if (run.SubmitterEmail != User.Email() && !await _access.CanManageRunAsync(User, run, ct)) return NotFound();
+        var domains = HttpContext.RequestServices.GetRequiredService<DomainPolicy>().Domains;
+        Flash(await _runs.ShareLinkAsync(id, User.Email(), User.DisplayName(), to, note, domains, ct), "Link sent. They can now open this request.");
+        return RedirectToPage(new { id });
     }
 
     public async Task<IActionResult> OnPostWithdrawAsync(int id, CancellationToken ct)
@@ -304,6 +342,17 @@ public class DetailModel : PageModel
             ApprovalAction.Return => "Sent back. The requester has been told what to change.",
             _ => "Rejected. The requester will see your decision.",
         });
+        return RedirectToPage(new { id });
+    }
+
+    public async Task<IActionResult> OnPostRetryPdfAsync(int id, CancellationToken ct)
+    {
+        var run = await _db.Runs.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
+        if (run is null || !User.IsAdmin() || !await _access.CanViewRunAsync(User, run, ct)) return NotFound();
+        var ok = await HttpContext.RequestServices.GetRequiredService<PdfExportService>().RetryAsync(id, ct);
+        if (ok) _audit.Record(User, "request.pdf-retried", $"{run.WorkflowName} #{run.Id}", "");
+        await _db.SaveChangesAsync(ct);
+        Flash(ok ? new SchoolFlow.Web.Services.ActionResult(true) : SchoolFlow.Web.Services.ActionResult.Fail("There is no failed PDF to save again."), "The PDF will be saved again within a minute. The request's history shows how it went.");
         return RedirectToPage(new { id });
     }
 

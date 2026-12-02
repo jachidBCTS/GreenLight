@@ -28,7 +28,7 @@
         <dt>Submitted</dt><dd>@Ui.Local(Model.Run.CreatedAt).ToString("MMM d, yyyy h:mm tt")</dd>
         @if (Model.Run.DepartmentName.Length > 0) { <dt>Department</dt><dd>@Model.Run.DepartmentName</dd> }
         @if (Model.Run.TicketId is long ticket) { <dt>Freshservice ticket</dt><dd>#@ticket</dd> }
-        <dt>Printed</dt><dd>@DateTime.Now.ToString("MMM d, yyyy h:mm tt") by @User.DisplayName()</dd>
+        <dt>Printed</dt><dd>@DateTime.Now.ToString("MMM d, yyyy h:mm tt") by @(SchoolFlow.Web.Services.PdfExportPasses.RunOf(User) is null ? User.DisplayName() : "Greenlight (saved automatically)")</dd>
     </dl>
 
     <h2>Request</h2>
@@ -57,7 +57,7 @@
                     <span class="muted small">@(f.SignatureUrl is null ? "" : f.Value + " · ")Signed electronically · @Ui.Local(signed).ToString("MMM d, yyyy h:mm tt")</span>
                 </dd>
             }
-            else { <dd class="pre">@f.Value</dd> }
+            else { <dd class="pre @(f.Waiting ? "muted" : "")">@f.Value</dd> }
         }
     </dl>
 

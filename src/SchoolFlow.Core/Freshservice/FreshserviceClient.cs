@@ -182,8 +182,16 @@ public sealed class FreshserviceClient : IFreshserviceClient
     }
 
     public async Task<Dictionary<string, object?>> PlaceServiceRequestAsync(long itemDisplayId, string requesterEmail, int quantity,
-        Dictionary<string, object?> customFields, CancellationToken ct = default)
+        Dictionary<string, object?> customFields, List<string>? notes = null, CancellationToken ct = default)
     {
+        notes ??= new List<string>();
+        if (customFields.Count > 0)
+        {
+            if (await ItemFieldsAsync(itemDisplayId, ct) is { Count: > 0 } itemFields)
+                customFields = MatchCustomFields(itemFields, customFields, notes, await LocationsForMatchingAsync(itemFields, ct), "catalog item " + itemDisplayId);
+            else
+                notes.Add($"the fields of catalog item {itemDisplayId} could not be read, so its custom fields were sent as typed");
+        }
         var body = new Dictionary<string, object?>
         {
             ["quantity"] = quantity,
@@ -297,6 +305,47 @@ public sealed class FreshserviceClient : IFreshserviceClient
     private DateTime _placesAt;
 
     /// <summary>The ticket form (kept 30 minutes), or null when it cannot be read: values are then sent as given.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, (DateTime At, IReadOnlyList<TicketField> Fields)> _items = new();
+
+    /// <summary>
+    /// A catalog item's own fields (GET api/v2/service_catalog/items/{id}, "custom_fields"), kept 30 minutes.
+    /// Null when they cannot be read. The response shape is unverified against a real Freshservice (queue #52).
+    /// </summary>
+    private async Task<IReadOnlyList<TicketField>?> ItemFieldsAsync(long itemDisplayId, CancellationToken ct)
+    {
+        if (_items.TryGetValue(itemDisplayId, out var kept) && DateTime.UtcNow - kept.At < TimeSpan.FromMinutes(30)) return kept.Fields;
+        try
+        {
+            using var doc = await SendAsync(HttpMethod.Get, $"api/v2/service_catalog/items/{itemDisplayId}", null, ct);
+            var fields = ParseItemFields(doc.RootElement);
+            if (fields.Count == 0) return null;
+            _items[itemDisplayId] = (DateTime.UtcNow, fields);
+            return fields;
+        }
+        catch (Exception ex) when (ex is FreshserviceException or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The fields of a catalog item: { "service_item": { "custom_fields": [ { name, label, field_type, choices } ] } }.</summary>
+    public static IReadOnlyList<TicketField> ParseItemFields(JsonElement root)
+    {
+        var item = root.TryGetProperty("service_item", out var wrapped) && wrapped.ValueKind == JsonValueKind.Object ? wrapped : root;
+        var list = new List<TicketField>();
+        if (!item.TryGetProperty("custom_fields", out var fields) || fields.ValueKind != JsonValueKind.Array) return list;
+        foreach (var f in fields.EnumerateArray())
+        {
+            if (f.ValueKind != JsonValueKind.Object) continue;
+            var name = Str(f, "name") ?? "";
+            if (name.Length == 0) continue;
+            var choices = new List<string>();
+            if (f.TryGetProperty("choices", out var c)) Choices(c, "", choices);
+            list.Add(new TicketField(name, Str(f, "label") ?? name, Str(f, "field_type") ?? "", false, choices.Distinct().ToList(), null));
+        }
+        return list;
+    }
+
     private async Task<IReadOnlyList<TicketField>?> FieldsForMatchingAsync(CancellationToken ct)
     {
         if (_form is not null && DateTime.UtcNow - _formAt < TimeSpan.FromMinutes(30)) return _form;
@@ -358,7 +407,7 @@ public sealed class FreshserviceClient : IFreshserviceClient
     /// making Freshservice refuse the whole ticket.
     /// </summary>
     public static Dictionary<string, object?> MatchCustomFields(IReadOnlyList<TicketField> form, Dictionary<string, object?> given,
-        List<string> notes, IReadOnlyList<LookupItem>? locations = null)
+        List<string> notes, IReadOnlyList<LookupItem>? locations = null, string where = "the Freshservice ticket form")
     {
         var result = new Dictionary<string, object?>();
         var custom = form.Where(f => !f.IsDefault).ToList();
@@ -371,7 +420,7 @@ public sealed class FreshserviceClient : IFreshserviceClient
                 ?? custom.FirstOrDefault(f => f.CustomerLabel is not null && Simple(f.CustomerLabel) == Simple(key));
             if (field is null)
             {
-                notes.Add($"“{key}” is not a field on the Freshservice ticket form, so it was left out");
+                notes.Add($"“{key}” is not a field on {where}, so it was left out");
                 continue;
             }
             var output = value;

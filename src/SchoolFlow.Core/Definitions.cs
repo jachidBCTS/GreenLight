@@ -49,6 +49,19 @@ public sealed class FormDefinition
     public string? AllowCopy { get; set; }
     /// <summary>How the form is drawn: blank for the standard look, "paper" for a printed-form look.</summary>
     public string? Style { get; set; }
+    /// <summary>
+    /// When a request of this form is completed, also email these people a link to it (queue #50): emails
+    /// and [Team name]s, separated by commas. They may then open that request (read-only). Blank for nobody.
+    /// The requester always gets their own "Completed" email.
+    /// </summary>
+    public string? NotifyWhenDone { get; set; }
+    /// <summary>
+    /// When a request of this form is completed, save a PDF of its printout in this network folder (queue #51),
+    /// e.g. \\imageserver\ingest\Greenlight, for the document repository to pick up. Administrators only. Blank for off.
+    /// </summary>
+    public string? SavePdfFolder { get; set; }
+    /// <summary>The saved PDF's file name, with {form}, {id}, {title}, {requester}, {department} and {date}; blank for <see cref="PdfFileName.DefaultPattern"/>.</summary>
+    public string? SavePdfName { get; set; }
     /// <summary>First day the form accepts requests ("yyyy-MM-dd"); blank means it is already open.</summary>
     public string? OpensOn { get; set; }
     /// <summary>Last day the form accepts requests ("yyyy-MM-dd", inclusive); blank means no closing date.</summary>

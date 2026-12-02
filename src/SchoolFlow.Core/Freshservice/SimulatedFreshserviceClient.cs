@@ -104,7 +104,7 @@ public sealed class SimulatedFreshserviceClient : IFreshserviceClient
     }
 
     public Task<Dictionary<string, object?>> PlaceServiceRequestAsync(long itemDisplayId, string requesterEmail, int quantity,
-        Dictionary<string, object?> customFields, CancellationToken ct = default)
+        Dictionary<string, object?> customFields, List<string>? notes = null, CancellationToken ct = default)
     {
         lock (_gate)
         {

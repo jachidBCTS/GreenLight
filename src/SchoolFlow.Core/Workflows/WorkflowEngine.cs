@@ -635,9 +635,14 @@ public sealed class WorkflowEngine
                 var email = Template.RenderAddresses(Default(node.Get("requesterEmail"), "{{submitter.email}}"), scope).Trim();
                 if (email.Length == 0) throw new ExpressionException($"{Name(node)}: the requester email is empty.");
                 var quantity = (int)Math.Clamp(Values.ToNumber(Template.RenderValue(Default(node.Get("quantity"), "1"), scope)), 1, 1000);
-                var ticket = await _freshservice.PlaceServiceRequestAsync(itemId, email, quantity, ResolveCustomFields(node, scope), ct);
+                var notes = new List<string>();
+                var ticket = await _freshservice.PlaceServiceRequestAsync(itemId, email, quantity, ResolveCustomFields(node, scope), notes, ct);
                 state.Context["ticket"] = ticket;
                 Log(state, node.Id, "ticket", $"{Sim()}Placed service request #{Values.ToText(ticket.GetValueOrDefault("id"))} for catalog item {itemId}");
+                if (notes.Count > 0) Log(state, node.Id, "warning", $"On the service request: {string.Join("; ", notes)}.");
+                // A service request is a ticket in Freshservice, so the request's files are added the same way (queue #52).
+                if (node.Get("attachFiles") == "true" && Values.TryToNumber(ticket.GetValueOrDefault("id"), out var requestTicketId))
+                    await AttachRequestFilesAsync(state, node, (long)requestTicketId, ct);
                 Follow(flow, state, node, "next");
                 break;
             }

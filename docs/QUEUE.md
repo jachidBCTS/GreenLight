@@ -7,39 +7,18 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- #47 Builder wording (Dec 1): the per diem field's help text in the builder (`builder.js`, "Destination outside the US
-  field") still says to "upload them each month under Admin → Rates"; say the rates update automatically each month
-  (upload is the backup). Check the "Suggest international per diem places" help too.
-- #48 Side-by-side fields (Dec 1): on the travel form, when School/Department shows its note under the box ("This
-  department has no final approver set yet…", `.sf-listed` from #42), the field next to it in the same row (# of
-  Students) drops down to the middle instead of staying level with School/Department. Keep neighbours top-aligned
-  (label and box level with the department's), whatever notes sit under either box. Owner's screenshot, Dec 1.
-- #49 Assigned signature lines, DocuSign-style (Dec 2): an approval step gets an option "Approver signs:
-  [pick a Signature field on the form]". That line is locked for everyone else (requester can't fill it; server
-  enforces, not just the browser) and shows "To be signed by <step/person>" until then. The approver signs it when
-  they click Approve (one step, one inbox item; their picture via `Signatures.Stamp`). Requester-signed lines stay
-  as today. Sent back / rejected: line stays empty. Request page + printout show it on that line in the form.
-- #50 "Request completed" email with a link (Dec 2; owner changed it from a PDF attachment — too many attachments):
-  when a request finishes, email chosen people/teams (optionally the requester) "<form> #id is complete" with a link
-  to the request page, where Print → Save as PDF works. Builder: a simple per-form setting (or Notify step at the
-  end). Found: today Notify recipients can NOT open the request (`CanViewRunAsync` has no rule for them → 404), so
-  add "people told can view this request" (read-only, stored per run, audited). Also a manual "Email a link" button
-  on finished requests (pick people; sender must be able to view it). Follows each person's email setting
-  (right away / daily summary; not urgent). No server-side PDF here (#51 still needs one).
-- #51 Save the PDF to a folder on another server (Dec 2): same PDF written to a network share (UNC path, e.g.
-  \\imageserver\ingest\Greenlight) on the image repository server, so the doc repository auto-ingests it. Per
-  workflow: folder path + file name pattern (e.g. form, request #, requester, date; no unsafe characters, never
-  overwrite). Admin-only setting. IIS app pool account needs write access to the share (DEPLOY-IIS steps + a
-  System check light that tests writing). Failed write: retry, then warn admins; never lose the request. Ask owner
-  first: does the ingest system need a side file (index/metadata .xml/.csv) or a naming rule?
-- #52 Service request step like the ticket step (Dec 2): `PlaceServiceRequestAsync` sends custom field names raw.
-  Match by label or API name against the catalog item's own fields (fetch the item's fields from Freshservice,
-  cached like the ticket form), match dropdown values to choices, leave out what doesn't fit and note it on the
-  timeline (as tickets do). Add "Attach the request's files" (as Create ticket; check the real API supports it —
-  may need a note/attachment on the resulting ticket). Fix the builder help text for this step. Unverified vs real FS.
+(none)
 
 ## Done
 
+- #47 Builder wording (Dec 2): per diem help says the international rates update automatically each month (upload = backup).
+- #48 Side-by-side fields (Dec 2): fields next to one with a note under its box stay level (travel form).
+- #49 Assigned signature lines (Dec 2): approval step → "Approver signs"; the requester cannot fill that line; approving signs it.
+- #50 "Request complete" email with a link (Dec 2): form setting "When a request is finished, also email"; "Email a link"
+  on finished requests; people emailed (and "Send notification" recipients) can open the request read-only.
+- #51 PDF to a network folder (Dec 2): form setting (admins) "Save a PDF to a folder" + file name pattern; Edge makes it;
+  retried, admins told on failure; System check light; deploy guide "Saving PDFs". See NOTES.
+- #52 Service request step (Dec 2): item's fields matched by label or API name, dropdown values checked, files attachable.
 - #45 Automatic international per diem (Dec 1): fetched from allowances.state.gov (POST, "All Locations") on or after the
   1st, every 6 hours until the new month's rates are in; "Update now" on Admin → Rates; upload (now also .html) stays the backup.
 - #46 System check light for the State Dept page (Dec 1): reads the page and shows when the rates in use were last updated.

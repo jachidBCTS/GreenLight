@@ -387,7 +387,7 @@ public class WorkflowEngineTests
         public Task AttachFilesAsync(long ticketId, IReadOnlyList<TicketFile> files, CancellationToken ct = default) => throw new FreshserviceException("boom");
         public Task<Dictionary<string, object?>?> GetTicketAsync(long ticketId, CancellationToken ct = default) => throw new FreshserviceException("boom");
         public Task<Dictionary<string, object?>?> FindRequesterAsync(string email, CancellationToken ct = default) => throw new FreshserviceException("boom");
-        public Task<Dictionary<string, object?>> PlaceServiceRequestAsync(long itemDisplayId, string requesterEmail, int quantity, Dictionary<string, object?> customFields, CancellationToken ct = default) => throw new FreshserviceException("boom");
+        public Task<Dictionary<string, object?>> PlaceServiceRequestAsync(long itemDisplayId, string requesterEmail, int quantity, Dictionary<string, object?> customFields, List<string>? notes = null, CancellationToken ct = default) => throw new FreshserviceException("boom");
         public Task<IReadOnlyList<LookupItem>> LookupAsync(string source, string? query, string? userEmail, CancellationToken ct = default) => throw new FreshserviceException("boom");
         public Task<string> TestConnectionAsync(CancellationToken ct = default) => throw new FreshserviceException("boom");
     }

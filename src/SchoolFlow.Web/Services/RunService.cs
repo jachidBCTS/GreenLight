@@ -81,6 +81,31 @@ public sealed class RunService
     /// Every notification about a request goes through here. On a test request (queue #28) it goes to the
     /// tester alone, marked [Test], and says who it would really have gone to.
     /// </summary>
+    /// <summary>
+    /// The form's "When a request is finished, also email" list (queue #50): a link to the request, which they
+    /// may then open. A team that cannot be found is noted on the timeline; it never stops the request.
+    /// </summary>
+    private async Task NotifyWhenDoneAsync(WorkflowRun run, string link, CancellationToken ct)
+    {
+        var list = Json.ParseDefinition(run.DefinitionJson).Form.NotifyWhenDone;
+        if (string.IsNullOrWhiteSpace(list)) return;
+        List<string> people;
+        try { people = (await EngineAsync(run, ct)).ResolvePeople(list, "When finished, also email"); }
+        catch (ExpressionException ex)
+        {
+            _db.RunEvents.Add(new RunEventRow { RunId = run.Id, At = DateTime.UtcNow.AddTicks(1000), Kind = "warning", Message = ex.Message + " Nobody else was emailed." });
+            return;
+        }
+        people = people.Where(p => !string.Equals(p, run.SubmitterEmail, StringComparison.OrdinalIgnoreCase)).Take(50).ToList();
+        if (people.Count == 0) return;
+        if (!run.IsTest) run.ShareWith(people);
+        _db.RunEvents.Add(new RunEventRow { RunId = run.Id, At = DateTime.UtcNow.AddTicks(1000), Kind = "info", Message = $"Emailed a link to {string.Join(", ", people)} (form setting “When a request is finished”)." });
+        await NotifyAsync(run, people, $"Complete: {run.Label}", $"{run.Label} is complete. Open it to see the details, print it or save it as a PDF.", link, ct,
+            card: Card(run, "Complete", EmailTones.Green, $"{run.Label} is complete",
+                "Every step of this request is done. Open it to see the details, or use **Print** to print it or save it as a PDF.", "View request",
+                $"You got this because the form “{run.WorkflowName}” is set to tell you when its requests are finished."));
+    }
+
     private Task NotifyAsync(WorkflowRun run, IEnumerable<string> emails, string title, string body, string link, CancellationToken ct, bool urgent = false,
         EmailCard? card = null)
     {
@@ -149,7 +174,8 @@ public sealed class RunService
     public async Task<(FormResult Form, int? RunId)> SubmitFormAsync(Workflow workflow, Dictionary<string, object?> input,
         string email, string name, CancellationToken ct, bool test = false)
     {
-        var def = Json.ParseDefinition((test ? workflow.DraftJson : workflow.PublishedJson) ?? "{}");
+        // The approvers' signature lines are read-only for the requester (queue #49).
+        var def = ApproverSignatures.LockForRequester(Json.ParseDefinition((test ? workflow.DraftJson : workflow.PublishedJson) ?? "{}"));
         var ambient = Values.NewDict();
         ambient["submitter"] = SubmitterRecord(email, name);
         ambient["rates"] = await _calendar.RatesAsync(ct);
@@ -488,6 +514,17 @@ public sealed class RunService
 
         var def = Json.ParseDefinition(run.DefinitionJson);
         var resumed = await LoadAsync(run, ct);
+        // Approving signs the form's line assigned to this step (queue #49), with the approver's own name and picture.
+        if (approved && def.Flow.Nodes.FirstOrDefault(n => n.Id == task.NodeId) is { } decidedNode
+            && ApproverSignatures.LineFor(def, decidedNode) is { } line)
+        {
+            var signer = string.IsNullOrWhiteSpace(name) ? email : name.Trim();
+            resumed.Context[line.Key] = signer;
+            await Signatures.MarkUsedAsync(_db, Signatures.Stamp(resumed.Context, new[] { line },
+                new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { [line.Key] = signer }, null, signer,
+                await Signatures.CurrentAsync(_db, email, ct)), ct);
+            resumed.NewEvents.Add(new RunEvent(DateTime.Now, task.NodeId, "info", $"“{line.Label}” signed by {signer}."));
+        }
         await (await EngineAsync(run, ct)).ResumeWithDecisionAsync(def.Flow, resumed, new ApprovalDecision { Approved = approved, By = who, Comment = comment }, ct);
         return await TrySaveAsync(run, resumed, ct) ? new ActionResult(true, RunId: run.Id) : ActionResult.Fail(Raced);
     }
@@ -683,7 +720,7 @@ public sealed class RunService
         if (run is null || run.SubmitterEmail != email || email.Length == 0) return (null, ActionResult.Fail("Request not found."));
         if (run.Status != RunStatus.ChangesRequested) return (null, ActionResult.Fail("This request is not waiting for changes."));
 
-        var def = Json.ParseDefinition(run.DefinitionJson);
+        var def = ApproverSignatures.LockForRequester(Json.ParseDefinition(run.DefinitionJson));
         var ambient = Values.NewDict();
         ambient["submitter"] = SubmitterRecord(email, run.SubmitterName);
         ambient["rates"] = await _calendar.RatesAsync(ct);
@@ -703,6 +740,8 @@ public sealed class RunService
         var restart = state.Context.Remove("_restart") ||
             (before.GetValueOrDefault("approvals") is List<object?> { Count: > 0 }
              && ResubmitGuard.Reasons(def.Flow, run.CurrentNodeId, def.Form.Fields, before, form.Values).Count > 0);
+        // Approvals start again: the lines approvers signed are cleared, to be signed again (queue #49).
+        if (restart) foreach (var line in ApproverSignatures.Lines(def).Keys) form.Values[line] = null;
         foreach (var kv in form.Values) state.Context[kv.Key] = kv.Value;
         if (input.ContainsKey(WorkflowRun.TitleKey)) run.Title = WorkflowRun.CleanTitle(input[WorkflowRun.TitleKey]);
         RememberPrevious(state.Context, def.Form.Fields, previous);
@@ -767,6 +806,57 @@ public sealed class RunService
     }
 
     /// <summary>Adds a message to a request's discussion and tells the other people involved.</summary>
+    /// <summary>
+    /// "Email a link" on a finished request (queue #50): the requester or someone who manages the request sends
+    /// a link to up to 10 district addresses, who may then open it (read-only). Recorded on the timeline and audited.
+    /// The caller checks who may send.
+    /// </summary>
+    public async Task<ActionResult> ShareLinkAsync(int runId, string email, string name, string? to, string? note,
+        IReadOnlyCollection<string>? allowedDomains, CancellationToken ct)
+    {
+        var run = await _db.Runs.FirstOrDefaultAsync(r => r.Id == runId, ct);
+        if (run is null) return ActionResult.Fail("That request no longer exists.");
+        if (!RunStatus.IsFinished(run.Status)) return ActionResult.Fail("A link can be emailed once the request is finished.");
+        if (run.IsTest) return ActionResult.Fail("A test request cannot be shared: it only ever goes to the person testing.");
+        var people = (to ?? "").Split(new[] { ',', ';', ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => p.Trim().ToLowerInvariant()).Distinct().ToList();
+        if (people.Count == 0) return ActionResult.Fail("Enter at least one email address.");
+        if (people.Count > 10) return ActionResult.Fail("Up to 10 people at a time.");
+        if (people.FirstOrDefault(p => !EmailShape.IsMatch(p) || p.Length > 254) is { } bad) return ActionResult.Fail($"“{bad}” is not an email address.");
+        if (allowedDomains is { Count: > 0 } domains && people.FirstOrDefault(p => !domains.Any(d => p.EndsWith("@" + d, StringComparison.OrdinalIgnoreCase))) is { } outsider)
+            return ActionResult.Fail($"Only district addresses can be chosen ({string.Join(" or ", domains.Select(d => "@" + d))}); “{outsider}” is not one.");
+        people.Remove(email);
+        if (people.Count == 0) return ActionResult.Fail("You already have this request.");
+        note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        if (note?.Length > 1000) note = note[..1000];
+
+        run.ShareWith(people);
+        run.UpdatedAt = DateTime.UtcNow;
+        run.Version++;
+        var sender = string.IsNullOrWhiteSpace(name) ? email : name;
+        _db.RunEvents.Add(new RunEventRow { RunId = run.Id, At = DateTime.UtcNow, Kind = "info",
+            Message = $"{sender} emailed a link to {string.Join(", ", people)}." + (note is null ? "" : $" — “{note}”") });
+        _db.AuditEntries.Add(new AuditEntry { At = DateTime.UtcNow, ActorEmail = email, ActorName = name, Action = "request.link-emailed",
+            Target = $"{run.WorkflowName} #{run.Id}", Detail = $"To {string.Join(", ", people)}." + (note is null ? "" : $" Note: {note}") });
+        await NotifyAsync(run, people, $"Shared with you: {run.Label}",
+            $"{sender} sent you a link to {run.Label}." + (note is null ? "" : $"\n\n{note}") + "\n\nOpen it to see the details, print it or save it as a PDF.",
+            $"/Requests/Detail/{run.Id}", ct,
+            card: Card(run, "Shared with you", EmailTones.Brand, $"{sender} sent you {run.Label}",
+                $"**{sender}** sent you a link to this request. Open it to see the details, or use **Print** to print it or save it as a PDF.", "View request",
+                $"You got this because {sender} chose to send it to you.",
+                notes: note is null ? null : new[] { new EmailNote($"{sender} wrote", note) }));
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+            return new ActionResult(true, RunId: run.Id);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            _db.ChangeTracker.Clear();
+            return ActionResult.Fail("The request changed at the same moment. Refresh and try again.");
+        }
+    }
+
     public async Task<ActionResult> CommentAsync(WorkflowRun run, string email, string name, string? body, CancellationToken ct)
     {
         body = (body ?? "").Trim();
@@ -1282,7 +1372,11 @@ public sealed class RunService
 
         // Messages from "Send notification" steps.
         foreach (var group in state.NewNotifications.GroupBy(n => (n.Title, n.Body)))
+        {
+            // The email links to the request, so the people told can open it (queue #50).
+            if (!run.IsTest) run.ShareWith(group.Select(n => n.Email));
             await NotifyAsync(run, group.Select(n => n.Email), group.Key.Title, group.Key.Body, link, ct);
+        }
         state.NewNotifications.Clear();
 
         // Tell the people who are waiting on the outcome.
@@ -1297,6 +1391,11 @@ public sealed class RunService
                     await NotifyAsync(run, submitter, $"Completed: {label}", "Your request has been completed.", link, ct,
                         card: Card(run, "Completed", EmailTones.Green, "Your request is complete", "Good news: every step is done.", "View request", WhySubmitter,
                             run.TicketId is long ticketNo ? new[] { new EmailRow("Help desk ticket", "#" + ticketNo) } : null));
+                    await NotifyWhenDoneAsync(run, link, ct);
+                    // Queue #51: a PDF for the document repository, saved in the background.
+                    var pdfEvents = new List<RunEventRow>();
+                    PdfExportService.Enqueue(_db, run, Json.ParseDefinition(run.DefinitionJson).Form, pdfEvents);
+                    foreach (var e in pdfEvents) { e.At = DateTime.UtcNow.AddTicks(2000); _db.RunEvents.Add(e); }
                     break;
                 case RunStatus.Rejected:
                     await NotifyAsync(run, submitter, $"Not approved: {label}",

@@ -722,7 +722,9 @@ html.a11y .pal-group > summary::after { transition: none; }
 .sf-paper .sf-section { border-top: 0; padding-top: 6px; }
 .sf-paper .sf-section h3, .sf-paper .sf-worksheet h3 { text-decoration: underline; text-underline-offset: 3px; }
 @media (min-width: 641px) {
-  .sf-paper .sf-field:not(.sf-stack):not(.sf-section):not(.sf-worksheet) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: end; }
+  .sf-paper .sf-field:not(.sf-stack):not(.sf-section):not(.sf-worksheet) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: end;
+    /* Rows pack at the top, so a neighbour of a field with a note under its box stays level with it (queue #48). */
+    align-content: start; }
   .sf-paper .sf-field:not(.sf-stack) > .sf-label { margin-bottom: 3px; white-space: nowrap; }
   .sf-paper .sf-field:not(.sf-stack) > .sf-help, .sf-paper .sf-field:not(.sf-stack) > .sf-error { grid-column: 1 / -1; }
   /* A department's "Final approval: …" line goes under the box, so the label stays level with the box (queue #42). */
@@ -1003,6 +1005,9 @@ html.a11y .form-group > summary::after { transition: none; }
 
 /* ---- read-only fields: filled in by the form, not by the person ---- */
 .sf-readonly input, .sf-readonly select, .sf-readonly textarea { background: #f1f2f7 !important; color: var(--ink-2); cursor: not-allowed; }
+/* An approver's signature line (queue #49): signed later, so no "Sign" button and its own badge. */
+.sf-readonly:has(.sf-signature) .sf-label::after { content: "Signed by the approver"; }
+.sf-readonly .sf-sign-row button { display: none; }
 .sf-readonly .sf-label::after { content: "Filled in for you"; margin-left: 8px; font-size: 11px; font-weight: 600; color: var(--muted); background: #eceef4; border-radius: 999px; padding: 1px 7px; vertical-align: middle; white-space: nowrap; }
 .ws-input.sf-readonly input { background: #f1f2f7 !important; }
 
@@ -1261,3 +1266,7 @@ body.outage { background: var(--bg, #f4f7f5); }
 .team-body > h3 { margin: 14px 0 6px; font-size: 15px; }
 .foreign-steps { margin: 0 0 12px; padding-left: 22px; }
 .foreign-steps li { margin: 4px 0; }
+
+/* Approving signs a line on the form (queue #49). */
+.sign-on-approve { display: flex; gap: 8px; align-items: flex-start; background: var(--tone-soft, #eef7f1); border-radius: 8px; padding: 8px 10px; font-size: 14px; }
+.sign-on-approve svg { flex: none; margin-top: 2px; }
