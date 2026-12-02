@@ -11,6 +11,11 @@ Ask clarifying questions for unclear items in ONE message before starting.
   (name etc., as the request page does for approvers), not "Restricted". Only that export identity; the pass rules
   stay (one request, printout only). Roster unreachable at export time: retry later rather than save a PDF without
   names. Note in NOTES + deploy guide that the doc repository then holds student names.
+- #54 Build warnings (Dec 2): (a) `.github/workflows/build.yml` uses checkout/setup-dotnet/upload-artifact/download-artifact
+  @v4 (Node 20, deprecated on GitHub runners) — move to the current major versions (check each action's releases
+  first; upload/download must stay compatible with each other). (b) Nullable warnings from the Dec 2 batch:
+  `Pages/Admin/SystemCheck.cshtml.cs` ~L284 (`folder` may be null for TryWriteAsync) and
+  `Core/Freshservice/FreshserviceClient.cs` ~L320 (`ItemFieldsAsync`, possibly null doc). Build with 0 warnings.
 
 ## Done
 
