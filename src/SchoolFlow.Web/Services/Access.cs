@@ -151,7 +151,7 @@ public sealed class AccessService
     public async Task<bool> CanViewRunAsync(ClaimsPrincipal user, WorkflowRun run, CancellationToken ct = default)
     {
         // The server's browser making this request's PDF (queue #51): this request only, read-only.
-        if (PdfExportPasses.RunOf(user) is int exportRun) return exportRun == run.Id && !run.IsTest;
+        if (PdfExportPasses.RunOf(user) is int exportRun) return exportRun == run.Id && (!run.IsTest || PdfExportPasses.MayOpenTest(user));
         if (run.IsTest) return IsTester(user, run);
         var email = user.Email();
         if (email.Length > 0 && run.SubmitterEmail == email) return true;

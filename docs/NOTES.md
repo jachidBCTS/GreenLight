@@ -808,3 +808,9 @@ Known gaps (not requested yet, worth raising):
   Test requests make memos but save no PDFs. Migration `RunMemos` (both engines). Retention/Go live delete `RunMemos`.
 - **Verified**: unit tests (`MemoTests`, two RunService tests), browser test section 16 incl. a real PDF from Chromium.
   Not verified: Edge on the school's server making the memo PDF (same path as #51), the owner's own form.
+- **Review fixes (Dec 2, PR #11 review)**: (1) `PdfMaker` runs at most `MaxAtOnce` = 2 browsers site-wide (others
+  wait up to 2 min, then "server is busy"); "Download PDF" also has a per-person limit in `MemoModel` (3 at once, then
+  one per 20 s) shown as a plain message. (2) Test requests: `PdfExportPasses.Issue(runId, allowTest)` — only
+  `MemoPdfAsync` sets it (claim `sf:pdf-test`), so the tester can download a test memo; folder copies still skip test
+  requests. (3) Request page shows any failed PDF (not just the newest row); "Save the PDF again" resets all failed rows.
+  (4) "Approved line words" is plain text now (no `{{…}}`; not checked as a template). Verified: unit + browser tests.

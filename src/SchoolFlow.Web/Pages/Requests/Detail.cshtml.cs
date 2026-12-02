@@ -113,8 +113,9 @@ public class DetailModel : PageModel
         CanManage = await _access.CanManageRunAsync(User, run);
         CanShareLink = RunStatus.IsFinished(run.Status) && !run.IsTest && (CanManage || run.SubmitterEmail == email);
         if (User.IsAdmin())
-            PdfProblem = await _db.PdfExports.AsNoTracking().Where(x => x.RunId == id).OrderByDescending(x => x.Id)
-                .Select(x => x.Status == PdfExportStatus.Failed ? x.LastError ?? "" : null).FirstOrDefaultAsync();
+            // Any failed PDF (the request's printout or one of its memos), not just the newest one.
+            PdfProblem = await _db.PdfExports.AsNoTracking().Where(x => x.RunId == id && x.Status == PdfExportStatus.Failed)
+                .OrderByDescending(x => x.Id).Select(x => x.LastError ?? "").FirstOrDefaultAsync();
 
         Run = run;
         LetterheadUrl = await Letterhead.UrlAsync(_db, run.WorkflowId);

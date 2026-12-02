@@ -424,7 +424,7 @@ public static class DefinitionValidator
                     // Queue #58/#59.
                     var memo = n.Memo ?? new MemoDef();
                     foreach (var (text, what) in new[] { (memo.Heading, "heading"), (memo.Subheading, "subheading"), (memo.To, "TO line"),
-                                 (memo.From, "FROM line"), (memo.Date, "DATE line"), (memo.Re, "RE line"), (memo.ApprovedLabel, "approved line") })
+                                 (memo.From, "FROM line"), (memo.Date, "DATE line"), (memo.Re, "RE line") })
                         if (!string.IsNullOrWhiteSpace(text)) CheckTemplate(text, n.Id, $"“{name}” {what}", known, issues);
                     if (memo.Paragraphs.Count(p => !string.IsNullOrWhiteSpace(p.Text)) == 0) Error(n.Id, $"“{name}”: write at least one paragraph of the memo.");
                     if (memo.Paragraphs.Count > Memos.MaxParagraphs) Error(n.Id, $"“{name}”: a memo can have at most {Memos.MaxParagraphs} paragraphs.");

@@ -156,6 +156,14 @@ public sealed class Dec2BatchTests
         Assert.True(await access.CanViewRunAsync(who, new WorkflowRun { Id = 7 }));
         Assert.False(await access.CanViewRunAsync(who, new WorkflowRun { Id = 8 }));
         Assert.False(await access.CanViewRunAsync(who, new WorkflowRun { Id = 7, IsTest = true }));
+
+        // "Download PDF" on a test request's memo: that pass alone may open the test request.
+        var testPass = passes.Issue(7, allowTest: true);
+        var tester = await Visit("/Requests/Memo/3", query: testPass);
+        Assert.True(PdfExportPasses.MayOpenTest(tester));
+        Assert.True(await access.CanViewRunAsync(tester, new WorkflowRun { Id = 7, IsTest = true }));
+        Assert.False(await access.CanViewRunAsync(tester, new WorkflowRun { Id = 8, IsTest = true }));
+        Assert.False(PdfExportPasses.MayOpenTest(await Visit("/Requests/Print/7", query: passes.Issue(7))));
     }
 
     [Fact]

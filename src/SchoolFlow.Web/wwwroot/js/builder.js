@@ -1735,7 +1735,7 @@
           row('Under the heading', mtpl('subheading', 1, 'Interoffice Memorandum')),
           row('Approved line', select(m.approvedBy || '', signers, (v) => { mset('approvedBy')(v); }),
             'Signed with the name, title and date of whoever approved that step (so it follows each district\'s approver). Put this step after that approval.'),
-          row('Approved line words', mtpl('approvedLabel', 1, 'Administratively Approved:')),
+          row('Approved line words', textInput(m.approvedLabel, mset('approvedLabel'), { placeholder: 'Administratively Approved:', maxlength: 120 })),
           h('h4', { class: 'b-section' }, 'Memo lines'),
           row('TO', mtpl('to', 1, 'e.g. Andrea Sheridan, Assistant Superintendent')),
           row('FROM', mtpl('from', 1, 'e.g. {{submitter.name}}, Supervisor of Special Education')),
