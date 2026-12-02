@@ -1591,7 +1591,8 @@
             const choose = (slot, label) => row(label, select(c['signs.' + slot] || '', [['', 'No signature line']].concat(lines), (v) => { set('signs.' + slot)(v); draw(); }));
             let last = 0;
             for (let i = 1; i <= 8; i++) if (c['signs.' + i]) last = i;
-            for (let i = 1; i <= Math.min(8, last + 1); i++) box.append(choose(String(i), 'Step ' + i + ' signs'));
+            // Numbered steps only come from a template or the requester's chain.
+            if (c.chainSource) for (let i = 1; i <= Math.min(8, last + 1); i++) box.append(choose(String(i), 'Step ' + i + ' signs'));
             if (c.departmentSource === 'field' || c.departmentSource === 'fixed') box.append(choose('final', 'The department\'s final approver signs'));
           };
           draw();
