@@ -7,7 +7,8 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- #60 Instructions block (Dec 2): a new form piece builders drag in like a field that shows plain text,
+  always visible (not an ⓘ tip), anywhere in the form; supports "Show only when" rules. Holds no value.
 
 ## Done
 
