@@ -29,6 +29,11 @@ Ask clarifying questions for unclear items in ONE message before starting.
   picture; stand-in or escalated person in their own name). Positions the chain doesn't reach show "Not signed".
   Same locking for the requester (`ApproverSignatures.Lines` must include chain lines), checker rules (one owner per
   line across steps and chains), restart clears them, "Approving signs …" note on the chain step's approve box.
+- #57 Table fields fit the form (Dec 2; owner's screenshot: 4-column "Teacher List" scrolls sideways): a form with a
+  Table field gets the wider layout (like `.form-shell:has(.sf-worksheet)`); columns share the width
+  (`minmax(0, 1fr)`, headings wrap) instead of fixed minimum widths; on phones each row stacks as a card with
+  labels. Scroll only as a last resort for very wide tables (~7+ columns). Also the error "Add at least one row"
+  while empty rows are shown → "Fill in at least one row". Check builder preview, Revise, request page, print.
 
 ## Done
 
