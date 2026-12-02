@@ -7,7 +7,10 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- #53 Student names in saved PDFs (Dec 2): the PDF saved to the network folder (#51) shows full student details
+  (name etc., as the request page does for approvers), not "Restricted". Only that export identity; the pass rules
+  stay (one request, printout only). Roster unreachable at export time: retry later rather than save a PDF without
+  names. Note in NOTES + deploy guide that the doc repository then holds student names.
 
 ## Done
 
