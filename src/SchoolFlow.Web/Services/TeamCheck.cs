@@ -14,17 +14,20 @@ public static class TeamCheck
 {
     public static async Task<List<Issue>> IssuesAsync(AppDbContext db, WorkflowDefinition def, CancellationToken ct = default)
     {
-        var used = def.Flow.Nodes.SelectMany(n => WorkflowEngine.TeamsNamedBy(n).Select(team => (Node: n, Team: team))).ToList();
+        var used = def.Flow.Nodes.SelectMany(n => WorkflowEngine.TeamsNamedBy(n).Select(team => (Node: (NodeDef?)n, Team: team)))
+            // The form's "When a request is finished, also email" can name teams too.
+            .Concat(WorkflowEngine.TeamsNamedIn(def.Form.NotifyWhenDone).Select(team => (Node: (NodeDef?)null, Team: team))).ToList();
         if (used.Count == 0) return new List<Issue>();
         var teams = (await db.Teams.AsNoTracking().ToListAsync(ct)).ToDictionary(t => t.Name, StringComparer.OrdinalIgnoreCase);
         var issues = new List<Issue>();
-        foreach (var (node, name) in used.DistinctBy(u => (u.Node.Id, u.Team.ToLowerInvariant())))
+        foreach (var (node, name) in used.DistinctBy(u => (u.Node?.Id, u.Team.ToLowerInvariant())))
         {
-            var step = string.IsNullOrWhiteSpace(node.Label) ? node.Type : node.Label;
+            var step = node is null ? "When a request is finished, also email" : string.IsNullOrWhiteSpace(node.Label) ? node.Type : node.Label;
+            var (area, id) = node is null ? ("form", (string?)null) : ("flow", node.Id);
             if (!teams.TryGetValue(name, out var team))
-                issues.Add(new Issue("error", "flow", node.Id, $"“{step}”: there is no team called “{name}”. Add it under Admin → Teams, or correct the name."));
+                issues.Add(new Issue("error", area, id, $"“{step}”: there is no team called “{name}”. Add it under Admin → Teams, or correct the name."));
             else if (!team.MemberList.Any())
-                issues.Add(new Issue("error", "flow", node.Id, $"“{step}”: the team “{team.Name}” has nobody in it yet. Add people under Admin → Teams before publishing."));
+                issues.Add(new Issue("error", area, id, $"“{step}”: the team “{team.Name}” has nobody in it yet. Add people under Admin → Teams before publishing."));
         }
         return issues;
     }

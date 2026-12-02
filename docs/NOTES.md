@@ -759,3 +759,14 @@ Known gaps (not requested yet, worth raising):
 - **#57 Tables**: `.form-shell:has(.sf-table)` 1100px; desktop tables use `table-layout: fixed` (headings wrap,
   columns share the width); 7+ columns get `many-cols` and may still scroll. Phones already stacked rows as cards.
   Empty-table message is now "Fill in at least one row."
+
+## Dec 2, 2026 review fixes (PRs #4–#9)
+
+- **PDF only counts if the printout was really served**: Edge makes a PDF of any page (error, sign-in). The pass
+  entry records `PrintedCleanly` when `/Requests/Print/{id}` answered 200 and the roster was reachable
+  (`Detail` sets `HttpContext.Items[PdfExportPasses.RosterProblemItem]`); otherwise the try fails and is retried.
+- `/api/perdiem/places` uses the `LookupLimit` rate limit like the other search-as-you-type lookups.
+- Resubmit with a new title also updates `{{run.title}}` in the run context.
+- `[Team name]` in "When a request is finished, also email" is checked at publish (`TeamCheck`, area "form") and
+  counted in Admin → Teams usage (`WorkflowEngine.TeamsNamedBy(def)`).
+- `_signedat` and `_title` are reserved names (validator + `builder.js`).

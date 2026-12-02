@@ -653,6 +653,23 @@ public sealed class RunServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Resubmitted_WithANewTitle_UpdatesRunTitleForLaterSteps()
+    {
+        var runId = await SubmitPurchaseAsync(600);
+        Assert.True((await ActAsync(runId, "boss@school.org", ApprovalAction.Return, "Rename it")).Ok);
+        await using (var db = Db())
+        {
+            var input = PurchaseInput(600);
+            input[WorkflowRun.TitleKey] = "Laptops for room 12";
+            Assert.True((await Service(db).ResubmitAsync(runId, input, "t@school.org", "T Teacher", default)).Result.Ok);
+        }
+        await using var check = Db();
+        var run = await check.Runs.SingleAsync(r => r.Id == runId);
+        Assert.Equal("Laptops for room 12", run.Title);
+        Assert.Contains("\"title\":\"Laptops for room 12\"", run.ContextJson);   // {{run.title}} reads the new title
+    }
+
+    [Fact]
     public async Task Resubmitted_WithADifferentDepartmentOrChain_RebuildsTheChain()
     {
         var chain = new Dictionary<string, object?>
@@ -1336,6 +1353,18 @@ public sealed class RunServiceTests : IDisposable
         Assert.Contains(issues, i => i.Message.Contains("no team called “Nobody Here”"));
         Assert.Contains(issues, i => i.Message.Contains("the team “Superintendent” has nobody in it yet"));
         Assert.Empty(await TeamCheck.IssuesAsync(db, Json.ParseDefinition(SeedData.Templates.Single(t => t.Name == "Purchase").Json)));   // names no team
+    }
+
+    [Fact]
+    public async Task TeamCheck_AlsoReadsTheFormsWhenFinishedEmailList()
+    {
+        await using var db = Db();
+        var def = Json.ParseDefinition(SeedData.Templates.Single(t => t.Name == "Purchase").Json);
+        def.Form.NotifyWhenDone = "office@school.org, [Nobody Here]";
+        var issue = Assert.Single(await TeamCheck.IssuesAsync(db, def));
+        Assert.Equal(("form", (string?)null), (issue.Area, issue.Target));
+        Assert.Contains("no team called “Nobody Here”", issue.Message);
+        Assert.Equal(new[] { "Nobody Here" }, WorkflowEngine.TeamsNamedBy(def).ToArray());
     }
 
     // ---- student information ---------------------------------------------------------------

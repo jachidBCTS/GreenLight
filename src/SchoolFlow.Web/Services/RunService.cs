@@ -745,7 +745,12 @@ public sealed class RunService
         // Approvals start again: the lines approvers signed are cleared, to be signed again (queue #49).
         if (restart) foreach (var line in ApproverSignatures.Lines(def).Keys) form.Values[line] = null;
         foreach (var kv in form.Values) state.Context[kv.Key] = kv.Value;
-        if (input.ContainsKey(WorkflowRun.TitleKey)) run.Title = WorkflowRun.CleanTitle(input[WorkflowRun.TitleKey]);
+        if (input.ContainsKey(WorkflowRun.TitleKey))
+        {
+            run.Title = WorkflowRun.CleanTitle(input[WorkflowRun.TitleKey]);
+            // {{run.title}} in later steps, emails and tickets reads the new title.
+            if (state.Context.GetValueOrDefault("run") is Dictionary<string, object?> runInfo) runInfo["title"] = run.Title;
+        }
         RememberPrevious(state.Context, def.Form.Fields, previous);
         await Signatures.MarkUsedAsync(_db, Signatures.Stamp(state.Context, def.Form.Fields, form.Values, before, name,
             await Signatures.CurrentAsync(_db, email, ct)), ct);
