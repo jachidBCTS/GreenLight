@@ -49,11 +49,20 @@ public sealed class PdfExportPasses
     /// </summary>
     public bool PrintedCleanly(string pass) => _passes.TryGetValue(pass, out var p) && p.PrintedCleanly;
 
-    /// <summary>The pages a pass opens: this request's printout and signatures, and form letterheads (pictures only).</summary>
+    /// <summary>
+    /// The pages a pass opens: this request's printout, its memos (the memo page checks the memo is this request's),
+    /// signatures, and form letterheads (pictures only).
+    /// </summary>
     public static bool Allows(PathString path, int runId) =>
-        path.Equals($"/Requests/Print/{runId}", StringComparison.OrdinalIgnoreCase)
+        IsPrintout(path, runId)
         || path.StartsWithSegments($"/signatures/run/{runId}", StringComparison.OrdinalIgnoreCase)
         || (path.StartsWithSegments("/forms", StringComparison.OrdinalIgnoreCase) && path.Value!.EndsWith("/letterhead", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The pages a PDF is made of: the request's printout, or one of its memos (queue #58).</summary>
+    public static bool IsPrintout(PathString path, int runId) =>
+        path.Equals($"/Requests/Print/{runId}", StringComparison.OrdinalIgnoreCase)
+        || (path.StartsWithSegments("/Requests/Memo", StringComparison.OrdinalIgnoreCase, out var rest)
+            && int.TryParse(rest.Value?.Trim('/'), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _));
 
     /// <summary>
     /// Runs after sign-in is read. A GET with a valid pass for an allowed page is served as the "PDF export"
@@ -67,7 +76,7 @@ public sealed class PdfExportPasses
             var pass = fromQuery.Length > 0 ? fromQuery : context.Request.Cookies[Cookie];
             if (RunFor(pass) is int runId && Allows(context.Request.Path, runId))
             {
-                var printout = context.Request.Path.Equals($"/Requests/Print/{runId}", StringComparison.OrdinalIgnoreCase);
+                var printout = IsPrintout(context.Request.Path, runId);
                 context.User = new ClaimsPrincipal(new ClaimsIdentity(new[]
                 {
                     new Claim(ClaimTypes.Name, "Greenlight PDF export"),
@@ -249,6 +258,38 @@ public sealed class PdfExportService
         events.Add(new RunEventRow { RunId = run.Id, Kind = "info", Message = $"A PDF will be saved to {folder} as “{name}”." });
     }
 
+    /// <summary>Queues a memo's PDF (queue #58) for the form's network folder, if it has one: "… - {memo title}.pdf".</summary>
+    public static void EnqueueMemo(AppDbContext db, WorkflowRun run, FormDefinition form, RunMemo memo, List<RunEventRow> events)
+    {
+        if (run.IsTest || string.IsNullOrWhiteSpace(form.SavePdfFolder)) return;
+        var folder = form.SavePdfFolder.Trim();
+        var values = new Dictionary<string, string>
+        {
+            ["form"] = run.WorkflowName, ["id"] = run.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), ["title"] = run.Title,
+            ["requester"] = string.IsNullOrWhiteSpace(run.SubmitterName) ? run.SubmitterEmail : run.SubmitterName,
+            ["department"] = run.DepartmentName, ["date"] = Ui.Local(DateTime.UtcNow).ToString("yyyy-MM-dd"),
+        };
+        var request = PdfFileName.Make(form.SavePdfName, values, run.Id);
+        var name = PdfFileName.Make(request[..^4] + " - " + memo.Title.Replace("{", "(").Replace("}", ")"), new Dictionary<string, string>(), run.Id);
+        db.PdfExports.Add(new PdfExport { RunId = run.Id, Memo = memo, Folder = folder, FileName = name, CreatedAt = DateTime.UtcNow, NextTryAt = DateTime.UtcNow });
+        events.Add(new RunEventRow { RunId = run.Id, Kind = "info", Message = $"The memo “{memo.Title}” will be saved as a PDF to {folder} as “{name}”." });
+    }
+
+    /// <summary>A memo's PDF made now, for "Download PDF" (queue #58). Throws with a plain message on failure.</summary>
+    public async Task<byte[]> MemoPdfAsync(int runId, int memoId, CancellationToken ct)
+    {
+        var site = SiteUrl ?? throw new InvalidOperationException("The site's address is not set (PdfExport:SiteUrl or Email:BaseUrl), so the server cannot make the PDF.");
+        var pass = _passes.Issue(runId);
+        try
+        {
+            var pdf = await _maker.MakeAsync($"{site}/Requests/Memo/{memoId}?{PdfExportPasses.Query}={pass}", ct);
+            if (!_passes.PrintedCleanly(pass))
+                throw new InvalidOperationException("The server's browser could not open the memo (or the student roster could not be reached), so no PDF was made.");
+            return pdf;
+        }
+        finally { _passes.Revoke(pass); }
+    }
+
     /// <summary>Works through PDFs that are due. Returns (saved, failed tries).</summary>
     public async Task<(int Saved, int Failed)> ProcessDueAsync(CancellationToken ct)
     {
@@ -282,7 +323,8 @@ public sealed class PdfExportService
             byte[] pdf;
             try
             {
-                pdf = await _maker.MakeAsync($"{site}/Requests/Print/{job.RunId}?{PdfExportPasses.Query}={pass}", ct);
+                var page = job.MemoId is int memoId ? $"/Requests/Memo/{memoId}" : $"/Requests/Print/{job.RunId}";
+                pdf = await _maker.MakeAsync($"{site}{page}?{PdfExportPasses.Query}={pass}", ct);
                 // Edge makes a PDF of an error or sign-in page too; only keep it if the printout itself was served.
                 if (!_passes.PrintedCleanly(pass))
                     throw new InvalidOperationException($"The server's browser did not get the printout from {site} (an error or sign-in page, or the student roster could not be reached), so no PDF was saved.");
@@ -293,7 +335,7 @@ public sealed class PdfExportService
             job.SavedAs = path;
             job.DoneAt = DateTime.UtcNow;
             job.LastError = null;
-            _db.RunEvents.Add(new RunEventRow { RunId = job.RunId, At = DateTime.UtcNow, Kind = "info", Message = $"Saved a PDF to {path}." });
+            _db.RunEvents.Add(new RunEventRow { RunId = job.RunId, At = DateTime.UtcNow, Kind = "info", Message = $"Saved {(job.MemoId is null ? "a PDF" : "the memo's PDF")} to {path}." });
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException

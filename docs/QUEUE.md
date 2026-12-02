@@ -11,6 +11,9 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Done
 
+- #58 Board memos (Dec 2): "Make memo" step (letterhead, heading, TO/FROM/DATE/RE, approved line signed by whoever
+  approved, paragraphs shown by rules, INITIALS() for students); kept on the request, Download PDF, network folder.
+- #59 Checking a memo's wording (Dec 2): optional reviewer edits the paragraphs, then makes the memo final.
 - #53 Student names in saved PDFs (Dec 3): the PDF for the document repository shows students; waits for the roster.
 - #54 Build warnings (Dec 3): GitHub build steps on their current versions; 0 compiler warnings.
 - #55 Email look in Outlook (Dec 3): tag, logo, details box, note bar, button and spacing rebuilt from table cells (+ Outlook button).

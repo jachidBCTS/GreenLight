@@ -718,6 +718,9 @@ namespace SchoolFlow.Web.Migrations.SqlServer
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<int?>("MemoId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("NextTryAt")
                         .HasColumnType("datetime2");
 
@@ -734,6 +737,8 @@ namespace SchoolFlow.Web.Migrations.SqlServer
                         .HasColumnType("nvarchar(20)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("MemoId");
 
                     b.HasIndex("RunId");
 
@@ -875,6 +880,53 @@ namespace SchoolFlow.Web.Migrations.SqlServer
                     b.HasIndex("RunId");
 
                     b.ToTable("RunEvents");
+                });
+
+            modelBuilder.Entity("SchoolFlow.Web.Data.RunMemo", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ContentJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("NodeId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ReviewedBy")
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
+
+                    b.Property<int>("RunId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RunId");
+
+                    b.ToTable("RunMemos");
                 });
 
             modelBuilder.Entity("SchoolFlow.Web.Data.SignatureImage", b =>
@@ -1220,6 +1272,16 @@ namespace SchoolFlow.Web.Migrations.SqlServer
                         .IsUnique();
 
                     b.ToTable("WorkflowVersions");
+                });
+
+            modelBuilder.Entity("SchoolFlow.Web.Data.PdfExport", b =>
+                {
+                    b.HasOne("SchoolFlow.Web.Data.RunMemo", "Memo")
+                        .WithMany()
+                        .HasForeignKey("MemoId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Memo");
                 });
 
             modelBuilder.Entity("SchoolFlow.Web.Data.WorkflowRun", b =>

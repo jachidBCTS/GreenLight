@@ -3003,4 +3003,113 @@ public sealed class RunServiceTests : IDisposable
         var file = Json.Serialize(Json.ParseDefinition(doc.RootElement.GetProperty("definition").GetRawText()));
         Assert.Equal(Json.Serialize(Json.ParseDefinition(SeedData.Templates.Single(t => t.Name == "Travel").Json)), file);
     }
+
+    // ---- Dec 2 batch: board memos (#58, #59) ----
+
+    private static WorkflowDefinition MemoWorkflow(string reviewers = "", string? folder = null) => new()
+    {
+        Form =
+        {
+            SavePdfFolder = folder,
+            Fields =
+            {
+                new FieldDef { Key = "student", Label = "Student", Type = FieldTypes.Student, Required = true },
+                new FieldDef { Key = "school", Label = "School", Type = FieldTypes.Text, Required = true },
+                new FieldDef { Key = "start", Label = "Began", Type = FieldTypes.Date, Required = true },
+                new FieldDef { Key = "rate", Label = "Rate", Type = FieldTypes.Currency, Required = true },
+            },
+        },
+        Flow =
+        {
+            Nodes =
+            {
+                new NodeDef { Id = "start", Type = NodeTypes.Start },
+                new NodeDef { Id = "ok", Type = NodeTypes.Approval, Label = "Assistant Superintendent", Config = { ["approvers"] = "boss@school.org" } },
+                new NodeDef
+                {
+                    Id = "memo", Type = NodeTypes.Memo, Label = "Board memo", Config = { ["reviewers"] = reviewers },
+                    Memo = new MemoDef
+                    {
+                        Re = "Home Instruction Request for {{INITIALS(student)}} – {{school}}", ApprovedBy = "ok",
+                        Paragraphs =
+                        {
+                            new MemoParagraph { Text = "For a {{school}} student, {{INITIALS(student)}}, which began {{TEXT(start, \"MMMM d, yyyy\")}}, at {{TEXT(rate, \"C2\")}}." },
+                            new MemoParagraph { Text = "Over the usual rate.", When = "rate > 100" },
+                        },
+                    },
+                },
+                new NodeDef { Id = "end", Type = NodeTypes.End },
+            },
+            Edges = { new EdgeDef { From = "start", To = "ok" }, new EdgeDef { From = "ok", Port = "approved", To = "memo" }, new EdgeDef { From = "memo", To = "end" } },
+        },
+    };
+
+    private async Task<int> SubmitMemoRequestAsync(Workflow workflow)
+    {
+        await using var db = Db();
+        if (!await db.Users.AnyAsync(u => u.Email == "nurse@school.org"))
+        {
+            db.Users.Add(new AppUser { Email = "nurse@school.org", Name = "N Nurse", StudentAccess = true, LastSeenAt = DateTime.UtcNow });
+            db.Users.Add(new AppUser { Email = "boss@school.org", Name = "Andrea Boss", LastSeenAt = DateTime.UtcNow });
+            await db.SaveChangesAsync();
+        }
+        var (form, runId) = await Service(db).SubmitFormAsync(workflow, new Dictionary<string, object?>
+        {
+            ["student"] = new Dictionary<string, object?> { ["id"] = "20451" }, ["school"] = "BCA", ["start"] = "2026-11-23", ["rate"] = 97,
+        }, "nurse@school.org", "N Nurse", default);
+        Assert.True(form.IsValid, string.Join(" | ", form.Fields.SelectMany(f => f.Value.Errors)));
+        await DecideAsync(runId!.Value, "boss@school.org");
+        return runId.Value;
+    }
+
+    [Fact]
+    public async Task MakeMemo_FillsInTheMemo_KeepsNoStudentDetails_AndSavesItsPdf()
+    {
+        var def = MemoWorkflow(folder: @"\\server\board");
+        Assert.DoesNotContain(DefinitionValidator.Validate(def), i => i.IsError);
+        var runId = await SubmitMemoRequestAsync(await AddWorkflowAsync(def, "Home Instruction"));
+        await using var db = Db();
+        Assert.Equal(RunStatus.Completed, (await db.Runs.SingleAsync(r => r.Id == runId)).Status);
+        var row = await db.RunMemos.SingleAsync(m => m.RunId == runId);
+        Assert.Equal((RunMemoStatus.Final, "Board memo"), (row.Status, row.Title));
+        foreach (var detail in new[] { "Okafor", "Maya", "M.O." }) Assert.DoesNotContain(detail, row.ContentJson);
+        var memo = System.Text.Json.JsonSerializer.Deserialize<FrozenMemo>(row.ContentJson, Json.Options)!;
+        var initials = Values.ToText(Formula.Evaluate("INITIALS(student)", new Scope(new Dictionary<string, object?> { ["student"] = new Dictionary<string, object?> { ["first"] = "Maya", ["last"] = "Okafor" } })));
+        Assert.Equal("For a BCA student, M.O., which began November 23, 2026, at $97.00.", Memos.Show(memo.Paragraphs.Single(), _ => initials));
+        Assert.Equal(("boss@school.org", "Andrea Boss"), (memo.Approved!.Email, memo.Approved.Name));
+        Assert.Equal(DateTime.Today, memo.Approved.At!.Value.Date);
+        // The request's printout and the memo both go to the folder.
+        var exports = await db.PdfExports.Where(x => x.RunId == runId).OrderBy(x => x.Id).ToListAsync();
+        Assert.Equal(2, exports.Count);
+        Assert.Equal(row.Id, exports.Single(x => x.MemoId is not null).MemoId);
+        Assert.EndsWith(" - Board memo.pdf", exports.Single(x => x.MemoId is not null).FileName);
+    }
+
+    [Fact]
+    public async Task MemoReview_LetsTheReviewerFixTheWording_ThenMakesItFinal()
+    {
+        var runId = await SubmitMemoRequestAsync(await AddWorkflowAsync(MemoWorkflow(reviewers: "rev@school.org"), "Home Instruction reviewed"));
+        await using (var db = Db())
+        {
+            Assert.Equal(RunStatus.WaitingTask, (await db.Runs.SingleAsync(r => r.Id == runId)).Status);
+            Assert.Equal(RunMemoStatus.Draft, (await db.RunMemos.SingleAsync(m => m.RunId == runId)).Status);
+        }
+        // A placeholder the memo did not have is refused; the reviewer's wording is kept.
+        var (_, refused) = await DoTaskAsync(runId, "rev@school.org", new Dictionary<string, object?> { ["_memo"] = new List<object?> { "For {{student.name}}." } });
+        Assert.False(refused.Ok);
+        Assert.Contains("was not in the memo", refused.Error);
+        var (_, done) = await DoTaskAsync(runId, "rev@school.org", new Dictionary<string, object?>
+        {
+            ["_memo"] = new List<object?> { "Home instruction for {{INITIALS(student)}} at BCA.", "Thank you," },
+        });
+        Assert.True(done.Ok, done.Error);
+        await using var check = Db();
+        Assert.Equal(RunStatus.Completed, (await check.Runs.SingleAsync(r => r.Id == runId)).Status);
+        var row = await check.RunMemos.SingleAsync(m => m.RunId == runId);
+        Assert.Equal((RunMemoStatus.Final, "rev@school.org"), (row.Status, row.ReviewedBy));
+        var memo = System.Text.Json.JsonSerializer.Deserialize<FrozenMemo>(row.ContentJson, Json.Options)!;
+        Assert.False(memo.Draft);
+        Assert.Equal(new[] { "Home instruction for M.O. at BCA.", "Thank you," }, memo.Paragraphs.Select(p => Memos.Show(p, _ => "M.O.")));
+        Assert.Contains(await check.RunEvents.Where(e => e.RunId == runId).Select(e => e.Message).ToListAsync(), m => m.Contains("memo made final by"));
+    }
 }

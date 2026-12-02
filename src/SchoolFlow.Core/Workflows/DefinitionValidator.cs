@@ -419,6 +419,39 @@ public static class DefinitionValidator
                     Text("subject", "subject", true);
                     Text("message", "message", false);
                     break;
+                case NodeTypes.Memo:
+                {
+                    // Queue #58/#59.
+                    var memo = n.Memo ?? new MemoDef();
+                    foreach (var (text, what) in new[] { (memo.Heading, "heading"), (memo.Subheading, "subheading"), (memo.To, "TO line"),
+                                 (memo.From, "FROM line"), (memo.Date, "DATE line"), (memo.Re, "RE line"), (memo.ApprovedLabel, "approved line") })
+                        if (!string.IsNullOrWhiteSpace(text)) CheckTemplate(text, n.Id, $"“{name}” {what}", known, issues);
+                    if (memo.Paragraphs.Count(p => !string.IsNullOrWhiteSpace(p.Text)) == 0) Error(n.Id, $"“{name}”: write at least one paragraph of the memo.");
+                    if (memo.Paragraphs.Count > Memos.MaxParagraphs) Error(n.Id, $"“{name}”: a memo can have at most {Memos.MaxParagraphs} paragraphs.");
+                    var studentKeys = Forms.StudentData.KeysOf(def);
+                    for (var i = 0; i < memo.Paragraphs.Count; i++)
+                    {
+                        var paragraph = memo.Paragraphs[i];
+                        if (paragraph.Text.Length > Memos.MaxParagraphLength) Error(n.Id, $"“{name}”: paragraph {i + 1} is longer than {Memos.MaxParagraphLength} characters.");
+                        if (!string.IsNullOrWhiteSpace(paragraph.Text)) CheckTemplate(paragraph.Text, n.Id, $"“{name}” paragraph {i + 1}", known, issues);
+                        if (string.IsNullOrWhiteSpace(paragraph.When)) continue;
+                        CheckFormula(paragraph.When, "flow", n.Id, $"“{name}” paragraph {i + 1} “Show only when”", known, issues);
+                        // Which paragraphs a memo has is kept with it, so it may not depend on student details (only the number is kept).
+                        if (Memos.UsesAny(paragraph.When, studentKeys))
+                            Error(n.Id, $"“{name}”: paragraph {i + 1}'s “Show only when” uses student details. Paragraphs can show student details, but not depend on them.");
+                    }
+                    if (!string.IsNullOrWhiteSpace(memo.ApprovedBy) && !Memos.IsValidApprover(flow, memo.ApprovedBy))
+                        Error(n.Id, $"“{name}”: the approved line must name an approval step, or a position of an approval chain, in this flow.");
+                    Text("reviewers", "“Who checks the wording”", false);
+                    if (!string.IsNullOrWhiteSpace(n.Get("reviewers")))
+                    {
+                        Text("instructions", "instructions", false);
+                        CheckFollowUp(n, name, Text, Error);
+                        Formula_("dueDate", "due date", false);
+                    }
+                    if (!flow.Edges.Any(e => e.From == n.Id)) Warn(n.Id, $"“{name}”: nothing is connected after this step, so the request completes once the memo is made.");
+                    break;
+                }
                 case NodeTypes.SetVariable:
                     if (!IsValidKey(n.Get("name").Trim())) Error(n.Id, $"“{name}”: the value name must start with a letter and use only letters, digits and underscores.");
                     else if (Reserved.Contains(n.Get("name").Trim())) Error(n.Id, $"“{name}”: '{n.Get("name").Trim()}' is a reserved name.");

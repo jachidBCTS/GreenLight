@@ -51,6 +51,8 @@ public sealed class ApprovalDecision
 {
     public bool Approved { get; set; }
     public string By { get; set; } = "";
+    /// <summary>The deciding person's email (By is how they are described, e.g. "Jane Doe (jane@school.org)").</summary>
+    public string? Email { get; set; }
     public string? Comment { get; set; }
 }
 
@@ -67,6 +69,8 @@ public sealed class RunState
     public ISet<string> PrivateKeys { get; set; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     public List<RunEvent> NewEvents { get; } = new();
     public List<OutgoingNotification> NewNotifications { get; } = new();
+    /// <summary>Memos made by "Make memo" steps since the run was loaded (queue #58); the web app keeps them.</summary>
+    public List<FrozenMemo> NewMemos { get; } = new();
     public PendingApproval? PendingApproval { get; set; }
     public long? WaitingTicketId { get; set; }
     public string? Error { get; set; }
@@ -113,7 +117,7 @@ public sealed class WorkflowEngine
     private static readonly System.Text.RegularExpressions.Regex TeamReference = new(@"\[([^\[\]]{1,200})\]");
 
     /// <summary>The step settings that name people, and so may name a team as [Team name]. Nothing else is read for teams.</summary>
-    public static readonly string[] PeopleSettings = { "approvers", "assignees", "to", "escalateTo", "dueNotify" };
+    public static readonly string[] PeopleSettings = { "approvers", "assignees", "to", "escalateTo", "dueNotify", "reviewers" };
 
     /// <summary>The team names a step's "who" settings mention, whether written directly or inside a {{formula}}.</summary>
     public static IEnumerable<string> TeamsNamedBy(NodeDef node) => PeopleSettings.SelectMany(key => TeamsNamedIn(node.Get(key)));
@@ -171,7 +175,7 @@ public sealed class WorkflowEngine
         if (state.Status != RunStatus.WaitingTask)
             throw new InvalidOperationException("This request is not waiting for a task.");
         var node = FindNode(flow, state.CurrentNodeId);
-        if (node is null || node.Type != NodeTypes.Task)
+        if (node is null || node.Type is not (NodeTypes.Task or NodeTypes.Memo))
         {
             Fail(state, state.CurrentNodeId, "The task step no longer exists in this workflow version.");
             return Task.CompletedTask;
@@ -184,7 +188,7 @@ public sealed class WorkflowEngine
         record["by"] = by;
         record["at"] = _now();
         state.Context["task"] = record;
-        Log(state, node.Id, "approved", $"{Name(node)}: completed by {by}");
+        Log(state, node.Id, "approved", node.Type == NodeTypes.Memo ? $"{Name(node)}: wording checked and memo made final by {by}" : $"{Name(node)}: completed by {by}");
         state.PendingApproval = null;
         state.Status = RunStatus.Running;
         Follow(flow, state, node, "next");
@@ -237,6 +241,7 @@ public sealed class WorkflowEngine
         record["decision"] = decision.Approved ? "approved" : "rejected";
         record["approved"] = decision.Approved;
         record["by"] = decision.By;
+        record["email"] = (decision.Email ?? "").Trim().ToLowerInvariant();
         record["comment"] = decision.Comment ?? "";
         record["step"] = node.Label ?? "";
         record["node"] = node.Id;
@@ -269,6 +274,8 @@ public sealed class WorkflowEngine
             {
                 current["status"] = decision.Approved ? "approved" : "rejected";
                 current["by"] = decision.By;
+                current["email"] = (decision.Email ?? "").Trim().ToLowerInvariant();
+                current["at"] = _now();
             }
             if (decision.Approved && index + 1 < steps.Count)
             {
@@ -600,6 +607,43 @@ public sealed class WorkflowEngine
                 break;
             }
 
+            case NodeTypes.Memo:
+            {
+                // Queue #58: the memo is filled in now and kept as made; student details stay formulas (see Memos).
+                var memo = Memos.Freeze(node, flow, state.Context, scope, state.PrivateKeys);
+                if (memo.Paragraphs.Count == 0) throw new ExpressionException($"{Name(node)}: the memo has no paragraphs to show for this request.");
+                if (memo.Approved is { } line && line.Email.Length == 0 && line.Name.Length == 0)
+                    Log(state, node.Id, "warning", $"{Name(node)}: nobody has approved the step the memo's “{line.Label.TrimEnd(':')}” line names yet, so it is left blank.");
+                var reviewers = node.Get("reviewers");
+                if (string.IsNullOrWhiteSpace(reviewers))
+                {
+                    state.NewMemos.Add(memo);
+                    Log(state, node.Id, "info", $"{Name(node)}: memo made.");
+                    Follow(flow, state, node, "next");
+                    break;
+                }
+                // Queue #59: someone checks the wording first; the memo is final when they are done.
+                var assignees = ResolveActingPeople(Template.RenderAddresses(reviewers, scope), Name(node));
+                if (assignees.Count == 0)
+                    throw new ExpressionException($"{Name(node)}: nobody to check the memo. Check the “Who checks the wording” setting.");
+                memo.Draft = true;
+                state.NewMemos.Add(memo);
+                var instructions = Template.Render(node.Get("instructions"), scope).Trim();
+                state.PendingApproval = new PendingApproval
+                {
+                    NodeId = node.Id,
+                    Kind = "task",
+                    Title = Name(node),
+                    Instructions = instructions.Length > 0 ? instructions : "Check the memo's wording, change it if needed, then make it final.",
+                    Assignees = assignees,
+                    Rule = ApprovalRules.Any,
+                };
+                ApplyFollowUp(node, state.PendingApproval, state);
+                state.Status = RunStatus.WaitingTask;
+                Log(state, node.Id, "waiting", $"{Name(node)}: memo made; waiting for {string.Join(", ", assignees)} to check the wording");
+                break;
+            }
+
             case NodeTypes.CreateTicket:
             {
                 var request = new TicketCreate
@@ -879,7 +923,9 @@ public sealed class WorkflowEngine
                     record["approvers"] = step.Approvers.Cast<object?>().ToList();
                     record["rule"] = step.Rule;
                     record["status"] = keep && k < index ? "approved" : "pending";
-                    if (keep && k < index && oldSteps[k] is Dictionary<string, object?> old) record["by"] = old.GetValueOrDefault("by");
+                    if (keep && k < index && oldSteps[k] is Dictionary<string, object?> old)
+                        foreach (var kept in new[] { "by", "email", "at" })
+                            if (old.TryGetValue(kept, out var value)) record[kept] = value;
                     return (object?)record;
                 }).ToList();
                 chain["steps"] = records;
