@@ -145,7 +145,7 @@ public static class FormEvaluator
             {
                 // Don't stack "required" on top of a more specific message such as "must be a number".
                 if (state.Required && state.Errors.Count == 0)
-                    state.Errors.Add(field.Type == FieldTypes.Table ? "Add at least one row." : "This field is required.");
+                    state.Errors.Add(field.Type == FieldTypes.Table ? "Fill in at least one row." : "This field is required.");
                 if (field.Type != FieldTypes.Table) continue;
             }
 

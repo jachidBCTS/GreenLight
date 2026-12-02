@@ -357,8 +357,8 @@ public static class DefinitionValidator
                         var line = def.Form.Fields.FirstOrDefault(f => string.Equals(f.Key, signs, StringComparison.OrdinalIgnoreCase));
                         if (line is null || line.Type != FieldTypes.Signature)
                             Error(n.Id, $"“{name}”: “Approver signs” must be a Signature field on the form ('{signs}' is not one).");
-                        else if (ApproverSignatures.Lines(def).TryGetValue(signs, out var owner) && owner.Id != n.Id)
-                            Error(n.Id, $"“{name}”: “{line.Label}” is already signed at “{ApproverSignatures.StepName(owner)}”. Each signature line belongs to one approval step.");
+                        else if (ApproverSignatures.Lines(def).TryGetValue(signs, out var owner) && (owner.Node.Id != n.Id || owner.Slot != ""))
+                            Error(n.Id, $"“{name}”: “{line.Label}” is already signed by {ApproverSignatures.Who(owner)}. Each signature line belongs to one approver.");
                         else if (ApprovalRules.Normalize(n.Get("rule")) == ApprovalRules.All)
                             Warn(n.Id, $"“{name}”: everyone must approve this step, but only one name fits on “{line.Label}”: the last person to approve signs it.");
                     }
@@ -375,6 +375,18 @@ public static class DefinitionValidator
                 case NodeTypes.ApprovalChain:
                 {
                     Text("instructions", "instructions", false);
+                    // Signature lines per position (queue #56).
+                    foreach (var (slot, chainSigns) in ApproverSignatures.Named(n))
+                    {
+                        var where = slot == ApproverSignatures.Final ? "the final approver" : "step " + slot;
+                        var line = def.Form.Fields.FirstOrDefault(f => string.Equals(f.Key, chainSigns, StringComparison.OrdinalIgnoreCase));
+                        if (line is null || line.Type != FieldTypes.Signature)
+                            Error(n.Id, $"“{name}”: the line {where} signs must be a Signature field on the form ('{chainSigns}' is not one).");
+                        else if (ApproverSignatures.Lines(def).TryGetValue(chainSigns, out var owner) && (owner.Node.Id != n.Id || owner.Slot != slot))
+                            Error(n.Id, $"“{name}”: “{line.Label}” is already signed by {ApproverSignatures.Who(owner)}. Each signature line belongs to one approver.");
+                        else if (slot == ApproverSignatures.Final && n.Get("departmentSource") is not ("field" or "fixed"))
+                            Warn(n.Id, $"“{name}”: “{line.Label}” is for the department's final approver, but this chain has none, so it is never signed.");
+                    }
                     CheckFollowUp(n, name, Text, Error);
                     Formula_("dueDate", "due date", false);
                     var chainSource = n.Get("chainSource");

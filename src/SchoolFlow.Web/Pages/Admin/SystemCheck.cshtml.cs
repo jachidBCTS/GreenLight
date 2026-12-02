@@ -271,7 +271,7 @@ public class SystemCheckModel : PageModel
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var pdf = scope.ServiceProvider.GetRequiredService<PdfExportService>();
         var folders = (await db.Workflows.AsNoTracking().Where(w => w.PublishedJson != null).Select(w => w.PublishedJson!).ToListAsync(ct))
-            .Select(j => SchoolFlow.Core.Json.ParseDefinition(j).Form.SavePdfFolder?.Trim()).Where(f => !string.IsNullOrEmpty(f))
+            .Select(j => SchoolFlow.Core.Json.ParseDefinition(j).Form.SavePdfFolder?.Trim() ?? "").Where(f => f.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (folders.Count == 0) return new Light(name, "off", "No published form saves PDFs to a folder: nothing to try.");
         var maker = _services.GetRequiredService<PdfMaker>();

@@ -7,13 +7,15 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- #53 Student names in saved PDFs (Dec 2): the PDF saved to the network folder (#51) shows full student details
-  (name etc., as the request page does for approvers), not "Restricted". Only that export identity; the pass rules
-  stay (one request, printout only). Roster unreachable at export time: retry later rather than save a PDF without
-  names. Note in NOTES + deploy guide that the doc repository then holds student names.
+(none)
 
 ## Done
 
+- #53 Student names in saved PDFs (Dec 3): the PDF for the document repository shows students; waits for the roster.
+- #54 Build warnings (Dec 3): GitHub build steps on their current versions; 0 compiler warnings.
+- #55 Email look in Outlook (Dec 3): tag, logo, details box, note bar, button and spacing rebuilt from table cells (+ Outlook button).
+- #56 Signature lines on approval chains (Dec 3): "Step N signs" and "The department's final approver signs" on the chain step.
+- #57 Tables fit the form (Dec 3): wider form, columns share the width, headings wrap; "Fill in at least one row."
 - #47 Builder wording (Dec 2): per diem help says the international rates update automatically each month (upload = backup).
 - #48 Side-by-side fields (Dec 2): fields next to one with a note under its box stay level (travel form).
 - #49 Assigned signature lines (Dec 2): approval step → "Approver signs"; the requester cannot fill that line; approving signs it.

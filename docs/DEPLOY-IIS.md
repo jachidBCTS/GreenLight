@@ -271,8 +271,9 @@ background, within about a minute of the request finishing.
    test file in every folder a published form uses. Green means ready.
 
 If a PDF cannot be saved it is tried again (after 1, 5, 15, 60 and 240 minutes); then admins get an email and
-the request page shows **Save the PDF again** to admins. The request itself is never affected. Student details
-are not in these PDFs (they show as “Restricted”); only the student number is.
+the request page shows **Save the PDF again** to admins. The request itself is never affected. These PDFs show the
+students' names and details (looked up in the roster as the PDF is made; if the roster cannot be reached, saving waits
+and tries again), so the document repository holds student names: limit who can read that folder accordingly.
 
 ## 8. Upgrading to a new version
 

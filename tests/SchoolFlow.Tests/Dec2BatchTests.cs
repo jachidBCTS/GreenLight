@@ -45,7 +45,7 @@ public sealed class Dec2BatchTests
         Assert.False(def.Form.Fields.Single(f => f.Key == "note").IsReadOnly);
 
         Assert.Contains(DefinitionValidator.Validate(SignedBy(("a", "note", ""))), i => i.IsError && i.Message.Contains("must be a Signature field"));
-        Assert.Contains(DefinitionValidator.Validate(SignedBy(("a", "head_sig", ""), ("b", "head_sig", ""))), i => i.IsError && i.Message.Contains("already signed at"));
+        Assert.Contains(DefinitionValidator.Validate(SignedBy(("a", "head_sig", ""), ("b", "head_sig", ""))), i => i.IsError && i.Message.Contains("is already signed by the approver at"));
         Assert.Contains(DefinitionValidator.Validate(SignedBy(("a", "head_sig", "all"))), i => !i.IsError && i.Message.Contains("the last person to approve signs it"));
     }
 
@@ -146,5 +146,29 @@ public sealed class Dec2BatchTests
         Assert.Equal("Laptop", matched["device"]);
         Assert.False(matched.ContainsKey("Color"));
         Assert.Contains(notes, n => n.Contains("“Color” is not a field on catalog item 42"));
+    }
+
+    [Fact]
+    public void ChainPositions_MapToTheirSignatureLines()
+    {
+        var chain = new NodeDef { Id = "c", Type = NodeTypes.ApprovalChain, Label = "Approvals",
+            Config = { ["departmentSource"] = "field", ["signs.1"] = "head_sig", ["signs.final"] = "note" } };
+        var def = new WorkflowDefinition
+        {
+            Form = { Fields = { new FieldDef { Key = "head_sig", Label = "Head", Type = FieldTypes.Signature }, new FieldDef { Key = "note", Label = "Note", Type = FieldTypes.Text } } },
+            Flow = { Nodes = { new NodeDef { Id = "start", Type = NodeTypes.Start }, chain } },
+        };
+        Dictionary<string, object?> At(int index) => new()
+        {
+            ["chain"] = new Dictionary<string, object?> { ["index"] = (decimal)index, ["steps"] = new List<object?> { new Dictionary<string, object?>(), new Dictionary<string, object?>(), new Dictionary<string, object?>() } },
+        };
+        Assert.Equal("1", ApproverSignatures.SlotNow(chain, At(0)));
+        Assert.Equal("2", ApproverSignatures.SlotNow(chain, At(1)));
+        Assert.Equal("final", ApproverSignatures.SlotNow(chain, At(2)));
+        Assert.Equal("head_sig", ApproverSignatures.LineAt(def, chain, "1")!.Key);
+        Assert.Null(ApproverSignatures.LineAt(def, chain, "2"));
+        Assert.Equal("Signed by the approver at step 1 of “Approvals”.", ApproverSignatures.LockForRequester(def).Form.Fields[0].Help);
+        // "note" is not a signature field: the checker says so.
+        Assert.Contains(DefinitionValidator.Validate(def), i => i.IsError && i.Message.Contains("the line the final approver signs must be a Signature field"));
     }
 }

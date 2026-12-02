@@ -2558,6 +2558,49 @@ public sealed class RunServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ChainFinalApprover_SignsTheLineForThatPosition()
+    {
+        long science;
+        await using (var db = Db()) science = (await db.Departments.SingleAsync(d => d.Name == "Science")).Id;
+        var def = new WorkflowDefinition
+        {
+            Form = { Fields = { new FieldDef { Key = "head_sig", Label = "Head signature", Type = FieldTypes.Signature, Required = true } } },
+            Flow =
+            {
+                Nodes =
+                {
+                    new NodeDef { Id = "start", Type = NodeTypes.Start },
+                    new NodeDef { Id = "chain", Type = NodeTypes.ApprovalChain, Label = "Approvals",
+                        Config = { ["departmentSource"] = "fixed", ["departmentId"] = science.ToString(), [ApproverSignatures.ChainKey(ApproverSignatures.Final)] = "head_sig" } },
+                    new NodeDef { Id = "end", Type = NodeTypes.End },
+                },
+                Edges = { new EdgeDef { From = "start", To = "chain" }, new EdgeDef { From = "chain", Port = "approved", To = "end" }, new EdgeDef { From = "chain", Port = "rejected", To = "end" } },
+            },
+        };
+        Assert.DoesNotContain(DefinitionValidator.Validate(def), i => i.IsError);
+        var workflow = await AddWorkflowAsync(def, "Chain signed");
+        int runId;
+        await using (var db = Db())
+        {
+            var (form, id) = await Service(db).SubmitFormAsync(workflow, new Dictionary<string, object?> { ["head_sig"] = "T Teacher" }, "t@school.org", "T Teacher", default);
+            Assert.True(form.IsValid, string.Join(" | ", form.Fields.SelectMany(f => f.Value.Errors)));
+            runId = id!.Value;
+            Assert.True(Values.IsBlank(Json.ToValues((await db.Runs.SingleAsync(r => r.Id == runId)).ContextJson).GetValueOrDefault("head_sig")));
+        }
+        await using (var db = Db())
+        {
+            var task = await db.ApprovalTasks.SingleAsync(t => t.RunId == runId);
+            var approver = task.AssigneeList.First();
+            var ok = await Service(db).DecideAsync(task.Id, approver, "Pat Principal", false, true, null, default);
+            Assert.True(ok.Ok, ok.Error);
+        }
+        await using var check = Db();
+        var context = Json.ToValues((await check.Runs.SingleAsync(r => r.Id == runId)).ContextJson);
+        Assert.Equal("Pat Principal", Values.ToText(context["head_sig"]));
+        Assert.NotNull(ApproverSignatures.SignedAt(context, "head_sig"));
+    }
+
+    [Fact]
     public async Task FinishedRequest_EmailsTheFormsList_SharesIt_AndQueuesItsPdf()
     {
         var def = new WorkflowDefinition

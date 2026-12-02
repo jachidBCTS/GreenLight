@@ -83,7 +83,10 @@ public static class EmailLayout
     public static string Tag(string text, string tone)
     {
         var (fg, bg) = Colours(tone);
-        return $"<span style=\"display:inline-block;background:{bg};color:{fg};font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:4px 10px;border-radius:999px\">{E(text)}</span>";
+        // A table cell, not a span: Outlook for Windows ignores padding on inline elements (queue #55).
+        return "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"border-collapse:separate\"><tr>" +
+               $"<td bgcolor=\"{bg}\" style=\"background:{bg};color:{fg};font-family:{Font};font-size:11.5px;line-height:14px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:5px 11px;border-radius:999px;mso-line-height-rule:exactly\">{E(text)}</td>" +
+               "</tr></table>";
     }
 
     private static string Details(IReadOnlyList<EmailRow> rows)
@@ -91,25 +94,46 @@ public static class EmailLayout
         if (rows.Count == 0) return "";
         var sb = new StringBuilder();
         foreach (var r in rows)
-            sb.Append($"<tr><td style=\"padding:7px 12px 7px 0;color:#4b5d53;font-size:13px;width:120px;vertical-align:top\">{E(r.Label)}</td>" +
-                      $"<td style=\"padding:7px 0;color:#0f1d16;font-size:14px;font-weight:600;vertical-align:top\">{E(r.Value).Replace("\n", "<br>")}</td></tr>");
-        return "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f6f9f7;border:1px solid #dde6e0;border-radius:10px;margin:18px 0\">" +
-               $"<tr><td style=\"padding:10px 16px\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">{sb}</table></td></tr></table>";
+            sb.Append($"<tr><td width=\"120\" valign=\"top\" style=\"width:120px;padding:6px 12px 6px 0;border:0;color:#4b5d53;font-family:{Font};font-size:13px;line-height:20px;vertical-align:top;mso-line-height-rule:exactly\">{E(r.Label)}</td>" +
+                      $"<td valign=\"top\" style=\"padding:6px 0;border:0;color:#0f1d16;font-family:{Font};font-size:14px;line-height:20px;font-weight:600;vertical-align:top;mso-line-height-rule:exactly\">{E(r.Value).Replace("\n", "<br>")}</td></tr>");
+        return Space(16) + "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#f6f9f7\" style=\"background:#f6f9f7;border:1px solid #dde6e0;border-radius:10px;border-collapse:separate\">" +
+               $"<tr><td style=\"padding:8px 16px\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"border-collapse:collapse\">{sb}</table></td></tr></table>" + Space(16);
     }
 
     private static string Note(EmailNote n)
     {
         var (fg, _) = Colours(n.Tone);
-        return "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:0 0 18px\">" +
-               $"<tr><td style=\"border-left:4px solid {fg};padding:4px 0 4px 14px\">" +
+        return "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">" +
+               $"<tr><td width=\"4\" bgcolor=\"{fg}\" style=\"width:4px;background:{fg};font-size:0;line-height:0\">&nbsp;</td>" +
+               $"<td style=\"padding:4px 0 4px 14px;font-family:{Font}\">" +
                (n.Label.Length > 0 ? $"<div style=\"font-size:12px;font-weight:700;color:#4b5d53;text-transform:uppercase;letter-spacing:.05em\">{E(n.Label)}</div>" : "") +
-               Paragraphs(n.Text, "font-size:15px;line-height:1.5;color:#0f1d16;margin:2px 0 6px") + "</td></tr></table>";
+               Paragraphs(n.Text, "font-size:15px;line-height:1.5;color:#0f1d16;margin:2px 0 0") + "</td></tr></table>" + Space(16);
     }
 
-    private static string Button(string text, string url) =>
-        "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:22px 0 6px\"><tr><td style=\"background:#047857;border-radius:10px\">" +
-        $"<a href=\"{E(url)}\" style=\"display:inline-block;padding:13px 24px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none\">{E(text)} &rarr;</a></td></tr></table>" +
-        $"<div style=\"font-size:12.5px;color:#4b5d53;overflow-wrap:anywhere\">Or go to <span style=\"color:#065f46\">{E(Plain(url))}</span></div>";
+    /// <summary>
+    /// A "bulletproof" button (queue #55): Outlook for Windows ignores padding on links, so the padding is on the
+    /// table cell, and Outlook gets a rounded VML shape of its own. Other mail apps use the cell.
+    /// </summary>
+    private static string Button(string text, string url)
+    {
+        var label = E(text) + " &rarr;";
+        var width = Math.Clamp(60 + text.Length * 9, 160, 320);
+        return Space(8) +
+               "<!--[if mso]>" +
+               $"<v:roundrect xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:w=\"urn:schemas-microsoft-com:office:word\" href=\"{E(url)}\" style=\"height:46px;v-text-anchor:middle;width:{width}px\" arcsize=\"20%\" stroke=\"f\" fillcolor=\"#047857\">" +
+               $"<w:anchorlock/><center style=\"color:#ffffff;font-family:{Font};font-size:15px;font-weight:bold\">{label}</center></v:roundrect>" +
+               "<![endif]--><!--[if !mso]><!-->" +
+               "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"border-collapse:separate\"><tr>" +
+               $"<td bgcolor=\"#047857\" style=\"background:#047857;border-radius:10px;padding:13px 24px\">" +
+               $"<a href=\"{E(url)}\" style=\"color:#ffffff;font-family:{Font};font-size:15px;line-height:20px;font-weight:700;text-decoration:none;display:block\">{label}</a></td></tr></table>" +
+               "<!--<![endif]-->" + Space(10) +
+               $"<div style=\"font-family:{Font};font-size:12.5px;line-height:18px;color:#4b5d53;overflow-wrap:anywhere;word-break:break-word\">Or go to <a href=\"{E(url)}\" style=\"color:#065f46;text-decoration:underline\">{E(Plain(url))}</a></div>";
+    }
+
+    /// <summary>Vertical space that every mail app keeps (Outlook drops margins on tables).</summary>
+    private static string Space(int px) =>
+        $"<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td height=\"{px}\" style=\"height:{px}px;font-size:0;line-height:0;mso-line-height-rule:exactly\">&nbsp;</td></tr></table>";
+
 
     /// <summary>The address as people would type it: no https://.</summary>
     private static string Plain(string url) => Regex.Replace(url, "^https?://", "", RegexOptions.IgnoreCase);
@@ -121,13 +145,13 @@ public static class EmailLayout
     public static string Render(EmailCard card, string? link, string baseUrl, string district, bool forStaff = true)
     {
         var body = new StringBuilder();
-        if (card.Tag.Length > 0) body.Append(Tag(card.Tag, card.Tone));
-        body.Append($"<h1 style=\"font-size:22px;line-height:1.3;color:#0f1d16;margin:{(card.Tag.Length > 0 ? 14 : 0)}px 0 8px;font-weight:800\">{E(card.Headline)}</h1>");
+        if (card.Tag.Length > 0) body.Append(Tag(card.Tag, card.Tone)).Append(Space(12));
+        body.Append($"<h1 style=\"font-family:{Font};font-size:22px;line-height:28px;color:#0f1d16;margin:0 0 10px;font-weight:800;mso-line-height-rule:exactly\">{E(card.Headline)}</h1>");
         if (card.Intro.Length > 0)
             body.Append(string.Join("", card.Intro.Replace("\r\n", "\n").Split("\n\n", StringSplitOptions.RemoveEmptyEntries)
-                .Select(p => $"<p style=\"font-size:15px;line-height:1.55;color:#34453b;margin:0 0 10px\">{Rich(p.Trim())}</p>")));
+                .Select(p => $"<p style=\"font-family:{Font};font-size:15px;line-height:23px;color:#34453b;margin:0 0 8px;mso-line-height-rule:exactly\">{Rich(p.Trim())}</p>")));
         body.Append(Details(card.Rows));
-        if (card.Rows.Count == 0 && card.Notes.Count > 0) body.Append("<div style=\"height:8px\"></div>");
+        if (card.Rows.Count == 0 && card.Notes.Count > 0) body.Append(Space(10));
         foreach (var n in card.Notes) body.Append(Note(n));
         if (!string.IsNullOrEmpty(link)) body.Append(Button(card.Button.Length > 0 ? card.Button : "View request", link));
         return Page(card.Preview, body.ToString(), card.Why, baseUrl, district, forStaff);
@@ -164,10 +188,10 @@ public static class EmailLayout
                         $"<div style=\"font-size:14px;line-height:1.5;color:#34453b;margin-top:2px\">{E(text).Replace("\n", "<br>")}</div></td></tr>");
         }
         var count = $"{items.Count} update{(items.Count == 1 ? "" : "s")}";
-        var body = Tag("Daily summary", EmailTones.Grey) +
-                   $"<h1 style=\"font-size:22px;line-height:1.3;color:#0f1d16;margin:14px 0 8px;font-weight:800\">Your Greenlight summary for {E(localDay.ToString("dddd"))}</h1>" +
+        var body = Tag("Daily summary", EmailTones.Grey) + Space(12) +
+                   $"<h1 style=\"font-family:{Font};font-size:22px;line-height:28px;color:#0f1d16;margin:0 0 8px;font-weight:800\">Your Greenlight summary for {E(localDay.ToString("dddd"))}</h1>" +
                    $"<p style=\"font-size:15px;line-height:1.55;color:#34453b;margin:0\">{count} since your last summary.</p>" +
-                   $"<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:10px 0 0\">{rows}</table>" +
+                   Space(6) + $"<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">{rows}</table>" + Space(10) +
                    (baseUrl.Length > 0 ? Button("Open Greenlight", baseUrl + "/") : "");
         return Page($"{count} from Greenlight.", body,
             "You chose one summary a day. Urgent ones (sent back for changes, escalated, overdue) still come right away.", baseUrl, district, true);
@@ -191,17 +215,25 @@ public static class EmailLayout
             : "Greenlight never asks for your password in an email.");
         if (forStaff && baseUrl.Length > 0)
             footer.Append($"<br><a href=\"{E(baseUrl + "/Notifications")}\" style=\"color:#065f46\">Change your email settings</a> &middot; get them right away or as one summary a day.");
-        return $"<div style=\"background:#eef2ef;padding:24px 12px;font-family:{Font}\">" +
+        // Tables with bgcolor and cell padding throughout: Outlook for Windows ignores padding, margins and sizes on
+        // divs and spans, and max-width (hence the fixed 600px table it gets instead) (queue #55).
+        return "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#eef2ef\" style=\"background:#eef2ef\"><tr><td align=\"center\" style=\"padding:24px 12px\">" +
                $"<div style=\"display:none;max-height:0;overflow:hidden;mso-hide:all\">{E(preview)}</div>" +
-               "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;margin:0 auto;background:#ffffff;border-radius:14px;border:1px solid #dde6e0\">" +
-               "<tr><td style=\"background:#0f2e22;padding:16px 24px;border-radius:14px 14px 0 0\">" +
-               "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr>" +
-               "<td style=\"vertical-align:middle;white-space:nowrap\"><span style=\"display:inline-block;width:30px;height:30px;line-height:30px;text-align:center;background:#22c55e;color:#06281a;border-radius:8px;font-weight:800;font-size:18px;vertical-align:middle\">&#10003;</span>" +
-               $"<span style=\"color:#ffffff;font-size:19px;font-weight:800;vertical-align:middle;margin-left:8px;font-family:{Font}\">Greenlight</span></td>" +
-               (district.Length > 0 ? $"<td style=\"text-align:right;color:#9fd8b5;font-size:12.5px;vertical-align:middle;font-family:{Font}\">{E(district)}</td>" : "") +
+               "<!--[if mso]><table role=\"presentation\" width=\"600\" align=\"center\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td><![endif]-->" +
+               "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#ffffff\" style=\"max-width:600px;margin:0 auto;background:#ffffff;border-radius:14px;border:1px solid #dde6e0;border-collapse:separate\">" +
+               "<tr><td bgcolor=\"#0f2e22\" style=\"background:#0f2e22;padding:16px 24px;border-radius:14px 14px 0 0\">" +
+               "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>" +
+               "<td valign=\"middle\" style=\"vertical-align:middle\"><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"border-collapse:separate\"><tr>" +
+               $"<td width=\"30\" height=\"30\" align=\"center\" valign=\"middle\" bgcolor=\"#22c55e\" style=\"width:30px;height:30px;background:#22c55e;border-radius:8px;color:#06281a;font-family:{Font};font-size:17px;line-height:30px;font-weight:800;text-align:center;mso-line-height-rule:exactly\">&#10003;</td>" +
+               "<td width=\"10\" style=\"width:10px;font-size:0;line-height:0\">&nbsp;</td>" +
+               $"<td valign=\"middle\" style=\"color:#ffffff;font-family:{Font};font-size:19px;line-height:30px;font-weight:800;white-space:nowrap;mso-line-height-rule:exactly\">Greenlight</td>" +
+               "</tr></table></td>" +
+               (district.Length > 0 ? $"<td align=\"right\" valign=\"middle\" style=\"text-align:right;color:#9fd8b5;font-size:12.5px;vertical-align:middle;font-family:{Font}\">{E(district)}</td>" : "") +
                "</tr></table></td></tr>" +
-               $"<tr><td style=\"padding:26px 24px 8px;font-family:{Font}\">{inner}</td></tr>" +
-               $"<tr><td style=\"padding:22px 24px 24px;font-family:{Font}\"><div style=\"border-top:1px solid #dde6e0;padding-top:16px;font-size:12.5px;line-height:1.55;color:#4b5d53\">{footer}</div></td></tr>" +
-               "</table></div>";
+               $"<tr><td style=\"padding:26px 24px 6px;font-family:{Font}\">{inner}</td></tr>" +
+               $"<tr><td style=\"padding:16px 24px 24px;font-family:{Font}\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td style=\"border-top:1px solid #dde6e0;padding-top:16px;font-family:{Font};font-size:12.5px;line-height:20px;color:#4b5d53;mso-line-height-rule:exactly\">{footer}</td></tr></table></td></tr>" +
+               "</table>" +
+               "<!--[if mso]></td></tr></table><![endif]-->" +
+               "</td></tr></table>";
     }
 }

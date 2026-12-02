@@ -24,9 +24,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 8.0.x
 
@@ -49,7 +49,7 @@ jobs:
           }
           if ((Get-Content publish/web.config -Raw) -notmatch 'hostingModel="inprocess"') { throw 'web.config is not set up for in-process IIS hosting' }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: SchoolFlow-windows
           path: publish
@@ -63,11 +63,11 @@ jobs:
     timeout-minutes: 25
     # Windows PowerShell (5.1) is used here because the IIS administration module is built for it.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: deploy
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: SchoolFlow-windows
           path: C:\inetpub\SchoolFlow
@@ -212,8 +212,8 @@ jobs:
     needs: iis
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: SchoolFlow-windows
           path: kit/site
@@ -226,7 +226,7 @@ jobs:
           cp docs/DEPLOY-IIS.md kit/
           echo "Built from commit ${GITHUB_SHA::7} on $(date -u +'%Y-%m-%d %H:%M') UTC (run ${GITHUB_RUN_NUMBER})" > kit/VERSION.txt
           test -f kit/site/SchoolFlow.Web.exe
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Greenlight-update-run-${{ github.run_number }}
           path: kit

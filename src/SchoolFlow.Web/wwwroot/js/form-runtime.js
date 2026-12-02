@@ -1100,7 +1100,8 @@
       const rows = []; // { id, data, cells: {colKey: {el, error, out}}, tr }
       const tbody = h('tbody');
       const addButton = h('button', { type: 'button', class: 'btn small', onclick: () => { addRow(); sync(true); } }, '+ Add row');
-      const table = h('table', { class: 'sf-table' },
+      // Seven or more columns cannot share one row's width, so those (only) may still scroll sideways.
+      const table = h('table', { class: 'sf-table' + (columns.length >= 7 ? ' many-cols' : '') },
         h('thead', null, h('tr', null, columns.map((c) => h('th', { class: 'col-' + c.type }, c.label || c.key, c.required ? h('span', { class: 'sf-req' }, ' *') : null)), h('th', { class: 'col-x' }))),
         tbody);
 

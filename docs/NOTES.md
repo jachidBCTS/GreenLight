@@ -720,7 +720,8 @@ Known gaps (not requested yet, worth raising):
   letterheads; query once then a Strict cookie) → `PdfMaker` runs headless Edge `--print-to-pdf` on
   `{PdfExport:SiteUrl or Email:BaseUrl}/Requests/Print/{id}?pdfpass=` → writes with `FileMode.CreateNew`.
   The pass identity can view only that request (`AccessService`), manage nothing, has no email → student
-  answers show "Restricted" (owner, Dec 2: the saved PDF should show student names → queue #53). Retries 1/5/15/60/240 min, then
+  answers would show "Restricted", so it counts as acting on its request in `Detail` (queue #53, owner: PDFs show
+  student names); `PdfExportService` checks the roster first and retries rather than save a PDF without names. Retries 1/5/15/60/240 min, then
   Failed + urgent admin email + "Save the PDF again" (admins) on the request page. System check light makes a test
   PDF and writes/deletes a test file in each published form's folder. Dev: `PdfExport:DevFolder` replaces every
   folder (Development only), `PdfExport:BrowserPath=/opt/pw-browsers/chromium` (adds `--no-sandbox` off Windows).
@@ -736,3 +737,25 @@ Known gaps (not requested yet, worth raising):
 - **Student names and emailed links (owner, Dec 2, 2026)**: people who can open a request only because they were
   emailed a link (`SharedWith`: "When a request is finished", "Email a link", Send notification steps) keep seeing
   students as "Restricted" unless their own student access covers them. Do not treat them as acting on the request.
+
+## Dec 3, 2026 batch (queue #53–#57)
+
+- **#53** Saved PDFs show student names (see the #51 notes above); the deploy guide says the folder then holds them.
+- **#54** CI actions moved to their Node 24 majors (checked on the official releases pages Dec 2, 2026): checkout@v7,
+  setup-dotnet@v6, upload-artifact@v7, download-artifact@v8 (v8 fails on an artifact digest mismatch by default).
+  Not verified until the PR's CI run. Build has 0 compiler warnings again.
+- **#55 Email look in Outlook** (`Services/EmailLayout.cs`): Outlook for Windows (Word engine) ignores padding, margins
+  and sizes on spans/divs/links and max-width. Tag = a padded table cell; logo = 30×30 table cell with bgcolor +
+  spacer cell; vertical gaps = `Space(px)` spacer tables (not margins); note bar = its own 4px cell; button = padded
+  cell for other apps plus a VML roundrect inside `<!--[if mso]>`; outer background on a table with bgcolor, and a
+  fixed 600px mso table around the card. Checked in Chromium only; **Outlook desktop itself not available here** —
+  the owner's next real email is the test.
+- **#56 Signature lines on approval chains**: chain config `signs.1` … `signs.8` and `signs.final`
+  (`ApproverSignatures.Named/SlotNow/LineAt`). The position = the chain's current index; the department's final
+  approver is always the last step when `departmentSource` is set. `ApproverSignatures.TimesKey` ("_signedat") keeps
+  when each line was signed (request page/printout time). A chain rebuilt from scratch after a resubmit clears its
+  lines (`ApproverSignatures.Clear`). Checker: one approver per line across steps and chains; "final" without a
+  department is a warning.
+- **#57 Tables**: `.form-shell:has(.sf-table)` 1100px; desktop tables use `table-layout: fixed` (headings wrap,
+  columns share the width); 7+ columns get `many-cols` and may still scroll. Phones already stacked rows as cards.
+  Empty-table message is now "Fill in at least one row."

@@ -183,7 +183,8 @@ public class DetailModel : PageModel
         var seesStudents = studentKeys.Count == 0;
         if (!seesStudents)
         {
-            var actsOnIt = tasks.Any(t => StudentVisibility.Involves(t, email));
+            // The PDF saved for the document repository shows the students (owner, Dec 2, 2026, queue #53).
+            var actsOnIt = PdfExportPasses.RunOf(User) == run.Id || tasks.Any(t => StudentVisibility.Involves(t, email));
             var filter = await HttpContext.RequestServices.GetRequiredService<StudentScopeService>().FilterForAsync(email, HttpContext.RequestAborted);
             var answers = new StudentAnswers(_roster, _calendar);
             var ids = StudentAnswers.IdsOf(def, context).ToList();
@@ -205,8 +206,10 @@ public class DetailModel : PageModel
         string? Was(string key) => previous is not null && previous.TryGetValue(key, out var was) && !studentKeys.Contains(key) ? Values.ToText(was) : null;
         // Signature lines an approval step signs (queue #49): signed when that step was approved.
         var approverLines = SchoolFlow.Core.Workflows.ApproverSignatures.Lines(def);
-        SignsOnApprove = approverLines.GroupBy(kv => kv.Value.Id).ToDictionary(g => g.Key,
-            g => def.Form.Fields.First(f => string.Equals(f.Key, g.First().Key, StringComparison.OrdinalIgnoreCase)).Label);
+        // The step waiting now, and what approving it signs (an approval step, or this position of a chain).
+        foreach (var node in def.Flow.Nodes.Where(n => n.Id == run.CurrentNodeId))
+            if (SchoolFlow.Core.Workflows.ApproverSignatures.LineAt(def, node, SchoolFlow.Core.Workflows.ApproverSignatures.SlotNow(node, context)) is { } signsNow)
+                SignsOnApprove[node.Id] = signsNow.Label;
         if (SignsOnApprove.Count > 0) HasSignaturePicture = await Signatures.CurrentAsync(_db, User.Email(), HttpContext.RequestAborted) is not null;
         AddAnswers(def.Form.Fields, run.CreatedAt);
         // What was added along the way by completed tasks (the latest time each task was done).
@@ -229,10 +232,10 @@ public class DetailModel : PageModel
                 if (Values.IsBlank(value))
                 {
                     Fields.Add(new Answer(f.Label, RunStatus.IsFinished(run.Status) ? "Not signed"
-                        : $"To be signed by the approver at “{SchoolFlow.Core.Workflows.ApproverSignatures.StepName(signingStep)}”", Waiting: true));
+                        : $"To be signed by {SchoolFlow.Core.Workflows.ApproverSignatures.Who(signingStep)}", Waiting: true));
                     continue;
                 }
-                fieldSignedAt = tasks.Where(t => t.NodeId == signingStep.Id && t.Status == ApprovalStatus.Approved)
+                fieldSignedAt = SchoolFlow.Core.Workflows.ApproverSignatures.SignedAt(context, f.Key) ?? tasks.Where(t => t.NodeId == signingStep.Node.Id && t.Status == ApprovalStatus.Approved)
                     .OrderBy(t => t.Id).LastOrDefault()?.DecidedAt ?? signedAt;
             }
             if (Values.IsBlank(value)) continue; // hidden or unanswered (an unticked box is "No", not blank)
