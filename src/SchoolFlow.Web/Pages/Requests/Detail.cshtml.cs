@@ -241,8 +241,11 @@ public class DetailModel : PageModel
         foreach (var done in tasks.Where(t => t.Kind == TaskKinds.Task && t.Status == ApprovalStatus.Done).GroupBy(t => t.NodeId).Select(g => g.OrderBy(t => t.Id).Last()).OrderBy(t => t.Id))
         {
             if (def.Flow.Nodes.FirstOrDefault(n => n.Id == done.NodeId)?.Fields is not { Count: > 0 } taskFields) continue;
-            Fields.Add(new Answer(done.Title, $"Completed by {done.DecidedBy}{(done.DecidedAt is DateTime at ? " · " + Ui.Local(at).ToString("MMM d, yyyy h:mm tt") : "")}", Heading: true));
+            var heading = Fields.Count;
             AddAnswers(taskFields.Where(f => !placed.Contains(f.Key)), done.DecidedAt ?? run.UpdatedAt);
+            // No heading when every answer of the task already has its own spot on the form (nothing left under it).
+            if (Fields.Count > heading)
+                Fields.Insert(heading, new Answer(done.Title, $"Completed by {done.DecidedBy}{(done.DecidedAt is DateTime at ? " · " + Ui.Local(at).ToString("MMM d, yyyy h:mm tt") : "")}", Heading: true));
         }
         return true;
 

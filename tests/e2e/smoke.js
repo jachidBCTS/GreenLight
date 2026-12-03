@@ -1207,7 +1207,7 @@ async function login(page, email) {
   await page.locator('.sf-field:has(> .sf-label:has-text("a.")) input').fill('New lab standards');
   await page.click('.sf-form button:has-text("Next")');
   await page.waitForSelector('.ws:visible');
-  check(await page.locator('.ws-row').count() === 18, 'the cost worksheet has the paper form\'s rows');
+  check(await page.locator('.ws-row').count() === 19, 'the cost worksheet has the paper form\'s rows (plus the meal tick box)');
   {
     // Queue #43: the conference-hotel tick box sits right under Additional Lodging.
     const order = await page.locator('.ws-row').evaluateAll((rows) => rows.map((r) => r.textContent));
@@ -1219,6 +1219,7 @@ async function login(page, email) {
   check(await page.locator('[aria-label="Lodging: rooms"]').evaluate((el) => el.readOnly || el.disabled)
     && await page.locator('[aria-label="Meals, first day: persons"]').evaluate((el) => el.readOnly || el.disabled), 'persons and rooms cannot be changed');
   check((await page.locator('output[aria-label="Meals, full days: number of days"]').textContent()) === '1', 'full meeting days are worked out from the dates (got ' + await page.locator('output[aria-label="Meals, full days: number of days"]').textContent() + ')');
+  check(await page.getByLabel('Claiming a meal allowance').isChecked(), 'meals are claimed by default and can be unticked');
   await page.fill('[aria-label="Mileage: miles"]', '120');
   check(await page.locator('input[aria-label="Mileage: rate per mile"]').count() === 0 && (await page.locator('output[aria-label="Mileage: rate per mile"]').textContent()).includes('0.47'), 'the mileage rate is fixed, not typed in');
   await page.fill('[aria-label="Lodging: nights"]', '2');
@@ -1948,7 +1949,7 @@ async function login(page, email) {
   check((await page.locator('.memo-page').textContent()).includes('M.O.'), 'the approver (asked to act on the request) sees the initials too, as on the request page');
   const memoPdf = await page.request.get(base + memoHref + '?handler=Pdf');
   const pdfBytes = await memoPdf.body();
-  check(memoPdf.headers()['content-type'] === 'application/pdf' && pdfBytes.slice(0, 4).toString() === '%PDF', '“Download PDF” gives the memo as a PDF made by the server (' + memoPdf.headers()['content-type'] + ')');
+  check(memoPdf.headers()['content-type'] === 'application/pdf' && pdfBytes.slice(0, 4).toString() === '%PDF', '“Download PDF” gives the memo as a PDF made by the server (' + memoPdf.headers()['content-type'] + ' ' + (pdfBytes.slice(0, 4).toString() === '%PDF' ? '' : ((pdfBytes.toString().match(/The PDF[^<]*|Too many[^<]*/) || [''])[0])) + ')');
   fs.writeFileSync(S + '/shots/89b-memo.pdf', pdfBytes);
 
   // #31 Go live

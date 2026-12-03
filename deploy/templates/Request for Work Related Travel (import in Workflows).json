@@ -172,7 +172,7 @@
       "from": "from_date",
       "to": "to_date"
      },
-     "requiredWhen": "meal_first_people > 0 || meal_days > 0 || meal_last_people > 0 || lodging_nights > 0 || lodging2_nights > 0",
+     "requiredWhen": "claiming_meals || lodging_nights > 0 || lodging2_nights > 0",
      "help": "Looked up for your destination and dates: from gsa.gov in the US (by ZIP code), from the U.S. State Department outside the US. The meal rates below come from here, and the hotel rate cannot be more than the limit unless it is the conference hotel."
     },
     {
@@ -287,6 +287,9 @@
       {
        "number": "4.",
        "item": "Meal Allowance",
+       "description": "{claiming_meals}"
+      },
+      {
        "description": "1st Day of Meeting/Convention Rate: {meal_first_rate} x {meal_first_people} person(s)",
        "cost": "meal_first"
       },
@@ -406,6 +409,19 @@
      "min": 0
     },
     {
+     "key": "claiming_meals",
+     "label": "Claiming a meal allowance",
+     "type": "checkbox",
+     "default": "TRUE",
+     "help": "Untick for a trip with no meal costs (for example a local trip, or meals included).",
+     "rules": [
+      {
+       "check": "NOT(claiming_meals) || gsa.meals > 0",
+       "message": "The meal rate is not known yet: enter the destination and travel dates above."
+      }
+     ]
+    },
+    {
      "key": "meal_first_rate",
      "label": "Meals, first day: rate",
      "type": "calculated",
@@ -419,13 +435,7 @@
      "type": "number",
      "decimals": 0,
      "default": "1",
-     "readOnly": true,
-     "rules": [
-      {
-       "check": "meal_first_people = 0 || gsa.meals > 0",
-       "message": "The meal rate is not known yet: enter the destination and travel dates above."
-      }
-     ]
+     "readOnly": true
     },
     {
      "key": "meal_first",
@@ -433,7 +443,7 @@
      "type": "calculated",
      "format": "currency",
      "decimals": 2,
-     "formula": "ROUND(meal_first_rate * meal_first_people, 2)"
+     "formula": "IF(claiming_meals, ROUND(meal_first_rate * meal_first_people, 2), 0)"
     },
     {
      "key": "meal_days",
@@ -464,7 +474,7 @@
      "type": "calculated",
      "format": "currency",
      "decimals": 2,
-     "formula": "ROUND(meal_days * meal_day_rate * meal_day_people, 2)"
+     "formula": "IF(claiming_meals, ROUND(meal_days * meal_day_rate * meal_day_people, 2), 0)"
     },
     {
      "key": "meal_last_rate",
@@ -480,13 +490,7 @@
      "type": "number",
      "decimals": 0,
      "default": "1",
-     "readOnly": true,
-     "rules": [
-      {
-       "check": "meal_last_people = 0 || gsa.meals > 0",
-       "message": "The meal rate is not known yet: enter the destination and travel dates above."
-      }
-     ]
+     "readOnly": true
     },
     {
      "key": "meal_last",
@@ -494,7 +498,7 @@
      "type": "calculated",
      "format": "currency",
      "decimals": 2,
-     "formula": "IF(trip_days >= 2, ROUND(meal_last_rate * meal_last_people, 2), 0)"
+     "formula": "IF(claiming_meals && trip_days >= 2, ROUND(meal_last_rate * meal_last_people, 2), 0)"
     },
     {
      "key": "lodging_nights",

@@ -1038,7 +1038,7 @@ public sealed class RunServiceTests : IDisposable
         {
             // The browser sends the defaults it was given when the form opened (today, the person's name, "1 room").
             ["request_date"] = "2027-01-15", ["employee_name"] = "T Teacher", ["meal_day_people"] = 1m, ["lodging_rooms"] = 1m,
-            ["district"] = district,
+            ["claiming_meals"] = true, ["district"] = district,
             ["department"] = new Dictionary<string, object?> { ["id"] = (decimal)dept.Id, ["name"] = "Science" },
             ["event_title"] = "NJ Science Convention", ["location"] = "Princeton, NJ", ["dest_zip"] = "08540",
             ["from_date"] = "2027-03-12", ["to_date"] = "2027-03-12", ["from_time"] = "8:00 AM",   // a day trip: one first-day meal (queue #63)
@@ -1503,10 +1503,10 @@ public sealed class RunServiceTests : IDisposable
             (await db.Rates.SingleAsync(r => r.Key == "mileage")).Value = 0m;
             await db.SaveChangesAsync();
             var workflow = await db.Workflows.SingleAsync(w => w.Name == "Request for Work Related Travel");
-            var (form, id) = await Service(db).SubmitFormAsync(workflow, new Dictionary<string, object?> { ["miles"] = 120m, ["meal_days"] = 2m }, "t@school.org", "T", default);
+            var (form, id) = await Service(db).SubmitFormAsync(workflow, new Dictionary<string, object?> { ["miles"] = 120m, ["claiming_meals"] = true }, "t@school.org", "T", default);
             Assert.Null(id);
             Assert.Contains("mileage rate has not been set", form.Fields["miles"].Errors.Single());
-            Assert.Contains("enter the destination and travel dates", form.Fields["meal_first_people"].Errors.Single());   // meals come from GSA, by ZIP
+            Assert.Contains("enter the destination and travel dates", form.Fields["claiming_meals"].Errors.Single());   // meals come from GSA, by ZIP
         }
     }
 
@@ -2170,7 +2170,7 @@ public sealed class RunServiceTests : IDisposable
             ["department"] = new Dictionary<string, object?> { ["id"] = (decimal)dept.Id, ["name"] = "Science" },
             ["event_title"] = "Convention", ["location"] = "Princeton", ["dest_zip"] = "08540-1234",
             ["from_date"] = "2027-02-27", ["to_date"] = "2027-03-02", ["paid_by"] = new List<object?> { "BOE" }, ["reason_a"] = "x",
-            ["meal_first_people"] = 1m, ["meal_days"] = 2m, ["meal_day_people"] = 1m, ["meal_last_people"] = 1m,
+            ["claiming_meals"] = true,
             ["lodging_nights"] = 3m, ["lodging_rate"] = 215m, ["lodging_rooms"] = 1m,
             ["gsa"] = new Dictionary<string, object?> { ["meals"] = 999m },          // the browser cannot set the rates
         };
@@ -2263,14 +2263,24 @@ public sealed class RunServiceTests : IDisposable
         Assert.Contains("for reference", (string)shown["note"]!);
         Assert.Equal(new[] { current + 1, current }, source.Asked.ToArray());
 
-        // Since queue #63 the travel form is per staff member: one person's meals are always counted, so the browser
-        // cannot clear them to get round GSA's missing year.
-        var none = await EvaluateTravelAsync(i =>
+        // Persons are fixed at 1 (queue #63): clearing them does not get round GSA's missing year while meals are claimed.
+        var cleared = await EvaluateTravelAsync(i =>
         {
             NextOctober(i);
             foreach (var key in new[] { "meal_first_people", "meal_days", "meal_day_people", "meal_last_people", "lodging_nights", "lodging_rate", "lodging_rooms" }) i[key] = null;
         }, new PublishedThrough(current));
-        Assert.Single(none.Fields["gsa"].Errors);
+        Assert.Single(cleared.Fields["gsa"].Errors);
+
+        // No meals claimed (the tick box cleared) and no hotel: the per diem box is not needed and no meals are counted.
+        var none = await EvaluateTravelAsync(i =>
+        {
+            NextOctober(i);
+            i["claiming_meals"] = false;
+            foreach (var key in new[] { "lodging_nights", "lodging_rate" }) i[key] = null;
+        }, new PublishedThrough(current));
+        Assert.Empty(none.Fields["gsa"].Errors);
+        Assert.Empty(none.Fields["claiming_meals"].Errors);
+        Assert.Equal((0m, 0m, 0m), ((decimal)none.Values["meal_first"]!, (decimal)none.Values["meal_full"]!, (decimal)none.Values["meal_last"]!));
 
         // Once GSA publishes the year, its own rates are used and the request can be submitted.
         var published = await EvaluateTravelAsync(NextOctober, new PublishedThrough(current + 1));
