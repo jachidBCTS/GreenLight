@@ -7,7 +7,10 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- #64 Travel worksheet: conference-hotel tick box on the "5. Lodging" line (Dec 3): like the owner's "Claiming a meal
+  allowance" box on "4. Meal Allowance" (their live form; not in the template), the "My hotel is the conference hotel"
+  box moves up to the row that starts section 5, and the nights/rate/rooms line goes under it. Update the template +
+  import file; tell the owner the builder rows to change on their live form.
 
 ## Done
 
