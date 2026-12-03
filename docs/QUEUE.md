@@ -7,7 +7,9 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- #66 Memo approved line from a later step (Dec 3): when the memo's Approved line names a step that comes after the
+  memo (Home Instruction: memo → patcar@ checks wording → andshe@ approves), fill the line in once that person approves;
+  save the memo PDF to the form's folder (if one is set) only then, so a rejected request leaves none.
 
 ## Done
 
