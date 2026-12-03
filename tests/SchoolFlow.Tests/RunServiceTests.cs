@@ -53,13 +53,13 @@ public sealed class RunServiceTests : IDisposable
         new AttachmentSettings(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Attachments:Path"] = _uploads, ["Attachments:MaxFileMb"] = "1" }).Build(), _uploads),
         NullLogger<AttachmentService>.Instance);
 
-    private RunService Service(AppDbContext db, IFreshserviceClient? freshservice = null, IPerDiemSource? perDiem = null, StudentScopeService? scope = null)
+    private RunService Service(AppDbContext db, IFreshserviceClient? freshservice = null, IPerDiemSource? perDiem = null, StudentScopeService? scope = null, StaffLookup? staff = null)
     {
         var calendar = new SchoolCalendar(db, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
         var cache = new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
         return new(db, freshservice ?? _freshservice, new NotificationService(db, new EmailSettings(Config), Config), Files(db), calendar,
             NullLogger<RunService>.Instance, roster: new SampleStudentRoster(), scope: scope, perDiem: new PerDiemService(cache,
-                calendar, NullLogger<PerDiemService>.Instance, new ForeignPerDiemStore(db, cache), perDiem ?? new FixedPerDiem()));
+                calendar, NullLogger<PerDiemService>.Instance, new ForeignPerDiemStore(db, cache), perDiem ?? new FixedPerDiem()), staff: staff);
     }
 
     /// <summary>A stand-in for GSA: $59 a day for meals and a $200 hotel limit everywhere (the rates the travel tests were written with).</summary>
@@ -284,11 +284,11 @@ public sealed class RunServiceTests : IDisposable
         return runId!.Value;
     }
 
-    private async Task DecideAsync(int runId, string email, bool approved = true, bool admin = false, bool expectOk = true)
+    private async Task DecideAsync(int runId, string email, bool approved = true, bool admin = false, bool expectOk = true, StaffLookup? staff = null)
     {
         await using var db = Db();
         var task = await db.ApprovalTasks.SingleAsync(t => t.RunId == runId && t.Status == ApprovalStatus.Pending);
-        var result = await Service(db).DecideAsync(task.Id, email, email, admin, approved, null, default);
+        var result = await Service(db, staff: staff).DecideAsync(task.Id, email, email, admin, approved, null, default);
         Assert.Equal(expectOk, result.Ok);
     }
 
@@ -3021,6 +3021,21 @@ public sealed class RunServiceTests : IDisposable
         Assert.Equal(Json.Serialize(Json.ParseDefinition(SeedData.Templates.Single(t => t.Name == "Travel").Json)), file);
     }
 
+    [Fact]
+    public void HomeInstructionImportFile_PassesTheChecks_AndTakesMemoNamesFromTheStaffList()
+    {
+        // Queue #65: deploy/templates holds the Home Instruction form, TO/FROM from the staff list.
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "CLAUDE.md"))) dir = dir.Parent;
+        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(dir!.FullName, "deploy", "templates", "Home Instruction Admin Notification (import in Workflows).json")));
+        var def = Json.ParseDefinition(doc.RootElement.GetProperty("definition").GetRawText());
+        var issues = DefinitionValidator.Validate(def);
+        Assert.DoesNotContain(issues, i => i.IsError);
+        Assert.DoesNotContain(issues, i => i.Severity == "warning");
+        var memo = def.Flow.Nodes.Single(n => n.Type == NodeTypes.Memo).Memo!;
+        Assert.Equal(("andshe@bergen.org", "jamgui@bergen.org"), (memo.ToPeople, memo.FromPeople));
+    }
+
     // ---- Dec 2 batch: board memos (#58, #59) ----
 
     private static WorkflowDefinition MemoWorkflow(string reviewers = "", string? folder = null) => new()
@@ -3061,7 +3076,7 @@ public sealed class RunServiceTests : IDisposable
         },
     };
 
-    private async Task<int> SubmitMemoRequestAsync(Workflow workflow)
+    private async Task<int> SubmitMemoRequestAsync(Workflow workflow, StaffLookup? staff = null)
     {
         await using var db = Db();
         if (!await db.Users.AnyAsync(u => u.Email == "nurse@school.org"))
@@ -3070,13 +3085,42 @@ public sealed class RunServiceTests : IDisposable
             db.Users.Add(new AppUser { Email = "boss@school.org", Name = "Andrea Boss", LastSeenAt = DateTime.UtcNow });
             await db.SaveChangesAsync();
         }
-        var (form, runId) = await Service(db).SubmitFormAsync(workflow, new Dictionary<string, object?>
+        var (form, runId) = await Service(db, staff: staff).SubmitFormAsync(workflow, new Dictionary<string, object?>
         {
             ["student"] = new Dictionary<string, object?> { ["id"] = "20451" }, ["school"] = "BCA", ["start"] = "2026-11-23", ["rate"] = 97,
         }, "nurse@school.org", "N Nurse", default);
         Assert.True(form.IsValid, string.Join(" | ", form.Fields.SelectMany(f => f.Value.Errors)));
-        await DecideAsync(runId!.Value, "boss@school.org");
+        await DecideAsync(runId!.Value, "boss@school.org", staff: staff);
         return runId.Value;
+    }
+
+    private sealed class OneStaffList : IStaffDirectory
+    {
+        public bool IsConfigured => true;
+        public Task<IReadOnlyList<StaffMember>> FindByEmailAsync(string email, CancellationToken ct) => Task.FromResult<IReadOnlyList<StaffMember>>(
+            email == "boss@school.org" ? new[] { new StaffMember("1", "Andrea", "Sheridan", "Assistant Superintendent", "", "", "", email) } : Array.Empty<StaffMember>());
+        public Task<IReadOnlyList<StaffMember>> SearchAsync(IReadOnlyList<string> words, int max, CancellationToken ct) => Task.FromResult<IReadOnlyList<StaffMember>>(Array.Empty<StaffMember>());
+        public Task<string> TestAsync(CancellationToken ct) => Task.FromResult("ok");
+    }
+
+    [Fact]
+    public async Task MakeMemo_ToAndFromLines_ComeFromTheStaffList()
+    {
+        // Queue #65: TO from the staff list (name and title); FROM is not on the list, so the Greenlight name is used.
+        var def = MemoWorkflow();
+        var memoDef = def.Flow.Nodes.Single(n => n.Id == "memo").Memo!;
+        memoDef.ToPeople = "boss@school.org";
+        memoDef.FromPeople = "{{submitter.email}}";
+        memoDef.From = "Typed, not used";
+        Assert.DoesNotContain(DefinitionValidator.Validate(def), i => i.IsError);
+        Assert.Contains(DefinitionValidator.Validate(def), i => i.Severity == "warning" && i.Message.Contains("FROM line has both"));
+        var staff = new StaffLookup(new OneStaffList(), new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()), NullLogger<StaffLookup>.Instance);
+        var runId = await SubmitMemoRequestAsync(await AddWorkflowAsync(def, "Home Instruction staff lines"), staff);
+        await using var db = Db();
+        var memo = System.Text.Json.JsonSerializer.Deserialize<FrozenMemo>((await db.RunMemos.SingleAsync(m => m.RunId == runId)).ContentJson, Json.Options)!;
+        Assert.Equal("Andrea Sheridan, Assistant Superintendent", Memos.Show(memo.Header.Single(l => l.Label == "TO:").Parts, _ => ""));
+        Assert.Equal("N Nurse", Memos.Show(memo.Header.Single(l => l.Label == "FROM:").Parts, _ => ""));
+        Assert.Equal(new[] { "TO:", "FROM:", "DATE:", "RE:" }, memo.Header.Select(l => l.Label));
     }
 
     [Fact]

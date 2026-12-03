@@ -1740,6 +1740,14 @@
         m.paragraphs = m.paragraphs || [];
         const mset = (key) => (v) => { if (v === '' || v === null) delete m[key]; else m[key] = v; refreshNode(); };
         const mtpl = (key, rows, placeholder) => formulaInput(m[key], mset(key), { template: true, context: 'flow', rows: rows || 1, placeholder });
+        // Queue #65: TO/FROM from the staff list (addresses, {{field}} or [Team]); suggestions as for other people boxes.
+        const STAFF_LINE_HELP = 'Their name and title are taken from the staff list when the memo is made (e.g. “Andrea Sheridan, Assistant Superintendent”). Several people are separated by “;”. Blank = type the line instead.';
+        const mpeople = (key, placeholder) => {
+          const input = mtpl(key, 1, placeholder);
+          const box = input.matches && input.matches('input') ? input : input.querySelector && input.querySelector('input');
+          if (box) { box.setAttribute('data-people', 'multi'); box.setAttribute('autocomplete', 'off'); }
+          return input;
+        };
         // Who can sign the approved line: approval steps, and each position of an approval chain.
         const signers = [['', 'No approved line']];
         state.def.flow.nodes.forEach((n) => {
@@ -1779,8 +1787,10 @@
             'Signed with the name, title and date of whoever approved that step (so it follows each district\'s approver). Put this step after that approval.'),
           row('Approved line words', textInput(m.approvedLabel, mset('approvedLabel'), { placeholder: 'Administratively Approved:', maxlength: 120 })),
           h('h4', { class: 'b-section' }, 'Memo lines'),
-          row('TO', mtpl('to', 1, 'e.g. Andrea Sheridan, Assistant Superintendent')),
-          row('FROM', mtpl('from', 1, 'e.g. {{submitter.name}}, Supervisor of Special Education')),
+          row('TO from the staff list', mpeople('toPeople', 'e.g. assistant.supt@yourschool.org'), STAFF_LINE_HELP),
+          row('TO (typed)', mtpl('to', 1, m.toPeople ? 'Used only if nobody is found' : 'e.g. Andrea Sheridan, Assistant Superintendent')),
+          row('FROM from the staff list', mpeople('fromPeople', 'e.g. {{submitter.email}}'), STAFF_LINE_HELP),
+          row('FROM (typed)', mtpl('from', 1, m.fromPeople ? 'Used only if nobody is found' : 'e.g. {{submitter.name}}, Supervisor of Special Education')),
           row('DATE', mtpl('date', 1, '{{TEXT(TODAY(), "MM/dd/yyyy")}}'), 'Blank for the day the memo is made.'),
           row('RE', mtpl('re', 1, 'e.g. Home Instruction Request for {{INITIALS(student)}} – {{school}}')),
           h('h4', { class: 'b-section' }, 'Paragraphs'),

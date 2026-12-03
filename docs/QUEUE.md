@@ -7,12 +7,12 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- #65 Memo names from the staff table (Dec 3): TO/FROM (and any memo line) can pull a person's name and title
-  from the staff list by email, e.g. andshe@ → "Andrea Sheridan, Assistant Superintendent", so memos stay current
-  and other memos can reuse it. Today these are typed in (Home Instruction form).
+(none)
 
 ## Done
 
+- #65 Memo names from the staff list (Dec 3): "TO/FROM from the staff list" boxes on Make memo; Home
+  Instruction form added to deploy/templates.
 - #64 Conference hotel box on the "5. Lodging" line (Dec 3): worksheet row 5 now holds {conference_hotel}; nights/rate/rooms
   on the next line. Template + import file updated.
 - #60 Instructions block (Dec 2): "Instructions" in the Layout group; always-visible text, optional title, "Show only when".

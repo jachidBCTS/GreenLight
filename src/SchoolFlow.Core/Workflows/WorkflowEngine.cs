@@ -610,7 +610,11 @@ public sealed class WorkflowEngine
             case NodeTypes.Memo:
             {
                 // Queue #58: the memo is filled in now and kept as made; student details stay formulas (see Memos).
-                var memo = Memos.Freeze(node, flow, state.Context, scope, state.PrivateKeys);
+                var memo = Memos.Freeze(node, flow, state.Context, scope, state.PrivateKeys,
+                    who => ResolvePeople(Template.RenderAddresses(who, scope), $"{Name(node)} (memo line)"));
+                foreach (var (label, who) in new[] { ("TO", node.Memo?.ToPeople), ("FROM", node.Memo?.FromPeople) })
+                    if (!string.IsNullOrWhiteSpace(who) && !memo.Header.Any(l => l.Label == label + ":" && l.Emails is not null))
+                        Log(state, node.Id, "warning", $"{Name(node)}: nobody was found for the memo's {label} line from the staff list{(memo.Header.Any(l => l.Label == label + ":") ? ", so the typed line is used" : ", so it is left out")}.");
                 if (memo.Paragraphs.Count == 0) throw new ExpressionException($"{Name(node)}: the memo has no paragraphs to show for this request.");
                 if (memo.Approved is { } line && line.Email.Length == 0 && line.Name.Length == 0)
                     Log(state, node.Id, "warning", $"{Name(node)}: nobody has approved the step the memo's “{line.Label.TrimEnd(':')}” line names yet, so it is left blank.");
