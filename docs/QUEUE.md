@@ -7,7 +7,9 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- #65 Memo names from the staff table (Dec 3): TO/FROM (and any memo line) can pull a person's name and title
+  from the staff list by email, e.g. andshe@ → "Andrea Sheridan, Assistant Superintendent", so memos stay current
+  and other memos can reuse it. Today these are typed in (Home Instruction form).
 
 ## Done
 
