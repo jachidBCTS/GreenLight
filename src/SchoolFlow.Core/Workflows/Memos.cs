@@ -14,6 +14,12 @@ public sealed class MemoDef
     public string? Subheading { get; set; }
     public string? To { get; set; }
     public string? From { get; set; }
+    /// <summary>
+    /// Queue #65: TO/FROM from the staff list — email addresses (or {{field}}, [Team]); each becomes "Name, Title"
+    /// from the staff list when the memo is made. When set, it is used instead of the typed line.
+    /// </summary>
+    public string? ToPeople { get; set; }
+    public string? FromPeople { get; set; }
     /// <summary>Blank for the day the memo is made.</summary>
     public string? Date { get; set; }
     public string? Re { get; set; }
@@ -50,6 +56,8 @@ public sealed class MemoLine
 {
     public string Label { get; set; } = "";
     public List<MemoPart> Parts { get; set; } = new();
+    /// <summary>Queue #65: people from the staff list; the web app fills <see cref="Parts"/> with "Name, Title" for each.</summary>
+    public List<string>? Emails { get; set; }
 }
 
 /// <summary>Who signed the "Administratively Approved" line.</summary>
@@ -89,7 +97,9 @@ public static class Memos
     public const int MaxParagraphs = 40, MaxParagraphLength = 4000;
 
     /// <summary>Fills in a memo from the request as it is now.</summary>
-    public static FrozenMemo Freeze(NodeDef node, FlowDefinition flow, IReadOnlyDictionary<string, object?> context, Scope scope, ISet<string> privateKeys)
+    /// <param name="people">Turns a TO/FROM staff-list setting into addresses (the engine's people rules).</param>
+    public static FrozenMemo Freeze(NodeDef node, FlowDefinition flow, IReadOnlyDictionary<string, object?> context, Scope scope, ISet<string> privateKeys,
+        Func<string, List<string>>? people = null)
     {
         var def = node.Memo ?? new MemoDef();
         var memo = new FrozenMemo
@@ -99,8 +109,19 @@ public static class Memos
             Heading = Parts(def.Heading, scope, privateKeys),
             Subheading = Parts(string.IsNullOrWhiteSpace(def.Subheading) ? DefaultSubheading : def.Subheading, scope, privateKeys),
         };
-        foreach (var (label, text) in new[] { ("TO:", def.To), ("FROM:", def.From), ("DATE:", string.IsNullOrWhiteSpace(def.Date) ? DefaultDate : def.Date), ("RE:", def.Re) })
+        foreach (var (label, text, who) in new[] { ("TO:", def.To, def.ToPeople), ("FROM:", def.From, def.FromPeople),
+                     ("DATE:", string.IsNullOrWhiteSpace(def.Date) ? DefaultDate : def.Date, null), ("RE:", def.Re, null) })
         {
+            if (!string.IsNullOrWhiteSpace(who) && people is not null)
+            {
+                var emails = people(who!).Take(20).ToList();
+                if (emails.Count > 0)
+                {
+                    // Until the web app looks the names up, the line shows the addresses.
+                    memo.Header.Add(new MemoLine { Label = label, Emails = emails, Parts = { new MemoPart { T = string.Join("; ", emails) } } });
+                    continue;
+                }
+            }
             var parts = Parts(text, scope, privateKeys);
             if (parts.Count > 0) memo.Header.Add(new MemoLine { Label = label, Parts = parts });
         }
@@ -160,6 +181,10 @@ public static class Memos
         Flush();
         return parts.Any(p => p.F is not null || !string.IsNullOrWhiteSpace(p.T)) ? parts : new List<MemoPart>();
     }
+
+    /// <summary>One person on a TO/FROM line: "Name, Title" (either may be missing).</summary>
+    public static string PersonLine(string name, string title) =>
+        string.Join(", ", new[] { name.Trim(), title.Trim() }.Where(p => p.Length > 0));
 
     /// <summary>Whether a formula reads any of these names.</summary>
     public static bool UsesAny(string? source, ICollection<string> keys) =>

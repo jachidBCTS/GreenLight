@@ -839,3 +839,17 @@ Known gaps (not requested yet, worth raising):
   `MemoPdfAsync` sets it (claim `sf:pdf-test`), so the tester can download a test memo; folder copies still skip test
   requests. (3) Request page shows any failed PDF (not just the newest row); "Save the PDF again" resets all failed rows.
   (4) "Approved line words" is plain text now (no `{{…}}`; not checked as a template). Verified: unit + browser tests.
+
+## Dec 3, 2026 (queue #65, memo names from the staff list)
+
+- **TO/FROM from the staff list**: `MemoDef.ToPeople`/`FromPeople` (people setting: addresses, `{{field}}`, `[Team]`).
+  The engine resolves them when the memo step runs (`Memos.Freeze(..., people)`) into `MemoLine.Emails`; `RunService
+  .FillPeopleLinesAsync` turns each into "Name, Title" (`Memos.PersonLine`, staff list via `StaffLookup`; else the
+  Greenlight name; else the address), several joined with "; ". Frozen with the memo like everything else. Set = the
+  typed TO/FROM is only used if nobody is found (timeline warning; checker warns when both are filled in). Builder: "TO
+  from the staff list" / "FROM from the staff list" rows above the typed ones.
+- **Template**: `deploy/templates/Home Instruction Admin Notification (import in Workflows).json` — the owner's form
+  (Supervisor or Get Contract → BA (Outside Agency, signs BA line) → Assistant Superintendent → Board memo), TO
+  andshe@, FROM jamgui@ from the staff list. `HomeInstructionImportFile_…` test checks it passes the checker.
+- **Verified**: unit tests (staff-list lines, fallback to Greenlight name, template file), browser test, builder
+  screenshot. Not verified: the school's real staff list giving the titles; the owner importing the file.

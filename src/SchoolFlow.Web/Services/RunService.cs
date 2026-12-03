@@ -1292,6 +1292,27 @@ public sealed class RunService
         else if (line.Name.Length == 0) line.Name = line.Email;
     }
 
+    /// <summary>Queue #65: TO/FROM lines from the staff list — "Name, Title" for each person (else their Greenlight name, else the address).</summary>
+    private async Task FillPeopleLinesAsync(FrozenMemo memo, CancellationToken ct)
+    {
+        foreach (var line in memo.Header.Where(l => l.Emails is { Count: > 0 }))
+        {
+            var shown = new List<string>();
+            foreach (var email in line.Emails!)
+            {
+                var address = email.Trim().ToLowerInvariant();
+                if (_staff is not null && await _staff.FindAsync(address, ct) is { } person && (person.Name.Length > 0 || person.Title.Length > 0))
+                {
+                    shown.Add(Memos.PersonLine(PersonName.Tidy(person.Name), person.Title));
+                    continue;
+                }
+                var known = await _db.Users.AsNoTracking().Where(u => u.Email == address).Select(u => u.Name).FirstOrDefaultAsync(ct);
+                shown.Add(string.IsNullOrWhiteSpace(known) ? address : PersonName.Tidy(known));
+            }
+            line.Parts = new List<MemoPart> { new() { T = string.Join("; ", shown) } };
+        }
+    }
+
     /// <summary>A final memo goes to the form's network folder too, when it has one (queue #58).</summary>
     private void EnqueueMemoPdf(WorkflowRun run, RunMemo memo, DateTime at)
     {
@@ -1422,6 +1443,7 @@ public sealed class RunService
         foreach (var memo in state.NewMemos)
         {
             await FillApproverAsync(memo, ct);
+            await FillPeopleLinesAsync(memo, ct);
             foreach (var old in await _db.RunMemos.Where(m => m.RunId == run.Id && m.NodeId == memo.NodeId && m.Status != RunMemoStatus.Replaced).ToListAsync(ct))
                 old.Status = RunMemoStatus.Replaced;
             var row = new RunMemo

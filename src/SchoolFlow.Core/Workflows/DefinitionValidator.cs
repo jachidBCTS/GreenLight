@@ -441,6 +441,14 @@ public static class DefinitionValidator
                     foreach (var (text, what) in new[] { (memo.Heading, "heading"), (memo.Subheading, "subheading"), (memo.To, "TO line"),
                                  (memo.From, "FROM line"), (memo.Date, "DATE line"), (memo.Re, "RE line") })
                         if (!string.IsNullOrWhiteSpace(text)) CheckTemplate(text, n.Id, $"“{name}” {what}", known, issues);
+                    // Queue #65: TO/FROM from the staff list.
+                    foreach (var (who, typed, line) in new[] { (memo.ToPeople, memo.To, "TO"), (memo.FromPeople, memo.From, "FROM") })
+                    {
+                        if (string.IsNullOrWhiteSpace(who)) continue;
+                        CheckTemplate(who, n.Id, $"“{name}” {line} from the staff list", known, issues);
+                        if (!string.IsNullOrWhiteSpace(typed))
+                            Warn(n.Id, $"“{name}”: the {line} line has both a person from the staff list and typed text. The typed text is only used if nobody is found.");
+                    }
                     if (memo.Paragraphs.Count(p => !string.IsNullOrWhiteSpace(p.Text)) == 0) Error(n.Id, $"“{name}”: write at least one paragraph of the memo.");
                     if (memo.Paragraphs.Count > Memos.MaxParagraphs) Error(n.Id, $"“{name}”: a memo can have at most {Memos.MaxParagraphs} paragraphs.");
                     var studentKeys = Forms.StudentData.KeysOf(def);
