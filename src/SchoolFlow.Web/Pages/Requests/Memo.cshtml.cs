@@ -16,6 +16,13 @@ namespace SchoolFlow.Web.Pages.Requests;
 public class MemoModel : DetailModel
 {
     private readonly AppDbContext _db;
+    /// <summary>"Download PDF" starts the server's Edge: each person gets 3 at once, then one more every 20 seconds.</summary>
+    private static readonly System.Threading.RateLimiting.PartitionedRateLimiter<string> PdfLimit =
+        System.Threading.RateLimiting.PartitionedRateLimiter.Create<string, string>(who =>
+            System.Threading.RateLimiting.RateLimitPartition.GetTokenBucketLimiter(who, _ => new System.Threading.RateLimiting.TokenBucketRateLimiterOptions
+            {
+                TokenLimit = 3, TokensPerPeriod = 1, ReplenishmentPeriod = TimeSpan.FromSeconds(20), QueueLimit = 0, AutoReplenishment = true,
+            }));
 
     public MemoModel(AppDbContext db, RunService runs, IFreshserviceClient freshservice, IConfiguration config, AccessService access, AuditService audit,
         SchoolCalendar calendar, IStudentRoster roster)
@@ -72,9 +79,15 @@ public class MemoModel : DetailModel
             PdfError = "The PDF shows the student details, which you cannot see. Use “Print” instead.";
             return Page();
         }
+        using var lease = PdfLimit.AttemptAcquire(User.Email());
+        if (!lease.IsAcquired)
+        {
+            PdfError = "Too many PDFs in a short time. Wait a minute and try again, or use “Print” instead.";
+            return Page();
+        }
         try
         {
-            var pdf = await HttpContext.RequestServices.GetRequiredService<PdfExportService>().MemoPdfAsync(Run.Id, Memo.Id, ct);
+            var pdf = await HttpContext.RequestServices.GetRequiredService<PdfExportService>().MemoPdfAsync(Run.Id, Memo.Id, Run.IsTest, ct);
             var name = PdfFileName.Make($"{Run.WorkflowName} - {Run.Id} - {Memo.Title}".Replace("{", "(").Replace("}", ")"), new Dictionary<string, string>(), Run.Id);
             return File(pdf, "application/pdf", name);
         }

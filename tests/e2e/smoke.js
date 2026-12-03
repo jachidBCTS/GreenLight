@@ -199,7 +199,7 @@ async function login(page, email) {
   await page.fill('#new-name', 'Room Booking');
   await page.click('dialog button.primary');
   await page.waitForSelector('.bld-palette');
-  check(await page.locator('.bld-palette .pal-group').count() === 6 && await page.locator('.bld-palette .pal-group[open]').count() === 1, 'the field list is in six fold-out groups, only the first open');
+  check(await page.locator('.bld-palette .pal-group').count() === 7 && await page.locator('.bld-palette .pal-group[open]').count() === 1, 'the field list is in seven fold-out groups, only the first open');
   const addField = async (type, label) => {
     const item = page.locator(`.bld-palette .pal-item:has(strong:text-is("${type}"))`);
     if (!(await item.isVisible())) await page.locator('.bld-palette .pal-group', { has: page.locator(`.pal-item:has(strong:text-is("${type}"))`) }).locator('summary').click();
@@ -248,6 +248,10 @@ async function login(page, email) {
   await page.click('.bld-palette .pal-item:has(strong:text-is("Line break"))');
   await page.locator('.bld-inspector label:has-text("Draw a line across") input').check();
   check(await page.locator('.fld-card.selected:has-text("Line break")').count() === 1, 'a line break can be added from the Layout group');
+  // Queue #60: an instructions block, always shown as text.
+  await page.click('.bld-palette .pal-item:has(strong:text-is("Instructions"))');
+  await page.locator('.bld-inspector .b-row:has(> label:text-is("Text")) textarea').fill('Bring your staff ID to the front desk.');
+  check(await page.locator('.fld-card.selected:has-text("Bring your staff ID")').count() === 1, 'an instructions block can be added, and its card shows the text');
   // flow: add create-ticket after start
   await page.click('.bld-tabs button:has-text("Flow")');
   await page.locator('.fl-node:has-text("Form submitted")').click();
@@ -277,6 +281,9 @@ async function login(page, email) {
   await page.goto(base + '/');
   await page.click('.wf-card:has-text("Room Booking")');
   await page.waitForSelector('.sf-form');
+  check(await page.locator('.sf-instructions:has-text("Bring your staff ID to the front desk.")').isVisible()
+    && await page.locator('.sf-instructions .tip-btn, .sf-instructions [data-tip]').count() === 0, 'the instructions block shows as text on the form, not behind an ⓘ');
+  await page.locator('.sf-instructions').screenshot({ path: S + '/shots/11b-instructions-block.png' });
   await field('Hours').locator('input').fill('3');
   await field('Hourly rate').locator('input').fill('12.50');
   await page.waitForFunction(() => document.querySelector('.sf-calc')?.textContent === '37.5');
@@ -1208,6 +1215,10 @@ async function login(page, email) {
     check(extra > 0 && order[extra + 1].includes('My hotel is the conference hotel'), 'the conference hotel tick box is right under Additional Lodging');
   }
   check((await page.locator('[aria-label="Lodging: rooms"]').inputValue()) === '1', 'rooms and persons start at 1 as on the paper form');
+  // Queue #63: per staff member, so persons and rooms stay 1; full meeting days = trip days - 2 (Mar 10-12: 3 days, 1 full day).
+  check(await page.locator('[aria-label="Lodging: rooms"]').evaluate((el) => el.readOnly || el.disabled)
+    && await page.locator('[aria-label="Meals, first day: persons"]').evaluate((el) => el.readOnly || el.disabled), 'persons and rooms cannot be changed');
+  check((await page.locator('output[aria-label="Meals, full days: number of days"]').textContent()) === '1', 'full meeting days are worked out from the dates (got ' + await page.locator('output[aria-label="Meals, full days: number of days"]').textContent() + ')');
   await page.fill('[aria-label="Mileage: miles"]', '120');
   check(await page.locator('input[aria-label="Mileage: rate per mile"]').count() === 0 && (await page.locator('output[aria-label="Mileage: rate per mile"]').textContent()).includes('0.47'), 'the mileage rate is fixed, not typed in');
   await page.fill('[aria-label="Lodging: nights"]', '2');
@@ -1222,8 +1233,8 @@ async function login(page, email) {
   await page.fill('[aria-label="Miscellaneous expenses"]', '30');
   await page.fill('[aria-label="Registration/meeting fee"]', '250');
   await page.keyboard.press('Tab');
-  await page.waitForFunction(() => document.querySelector('.ws-row.is-sum output')?.textContent === '$656.40', null, { timeout: 5000 }).catch(() => {});
-  check((await page.locator('.ws-row.is-sum output').textContent()) === '$656.40', 'the worksheet adds itself up (got ' + await page.locator('.ws-row.is-sum output').textContent() + ')');
+  await page.waitForFunction(() => document.querySelector('.ws-row.is-sum output')?.textContent === '$841.40', null, { timeout: 5000 }).catch(() => {});
+  check((await page.locator('.ws-row.is-sum output').textContent()) === '$841.40', 'the worksheet adds itself up (got ' + await page.locator('.ws-row.is-sum output').textContent() + ')');
   await page.screenshot({ path: S + '/shots/45-travel-worksheet.png', fullPage: true });
   await page.click('.sf-form button[type=submit]');
   await page.waitForSelector('.sf-banner:not([hidden])');
@@ -1233,7 +1244,7 @@ async function login(page, email) {
   await page.waitForURL(/Requests\/Detail\/\d+/);
   const travelUrl = page.url();
   const travelAnswers = await page.locator('.answers').textContent();
-  check(travelAnswers.includes('$656.40') && travelAnswers.includes('Poster printing') && !travelAnswers.includes('Estimated Cost Worksheet'), 'the request shows the worksheet answers and the total');
+  check(travelAnswers.includes('$841.40') && travelAnswers.includes('Poster printing') && !travelAnswers.includes('Estimated Cost Worksheet'), 'the request shows the worksheet answers and the total');
   check((await page.locator('.timeline').textContent()).includes('Final approval — Science'), 'it goes to the department head first');
   check((await page.locator('.req-title-line').textContent()) === 'NJ convention – March', 'the request page shows its own title');
   await login(page, 'admin@example.org');
@@ -1262,7 +1273,7 @@ async function login(page, email) {
   await page.waitForSelector('.flash.bad');
   check((await page.locator('.flash.bad').textContent()).includes('Request for Work Related Travel'), 'a rate a form uses cannot be removed');
   await page.goto(travelUrl);
-  check((await page.locator('.answers').textContent()).includes('$656.40'), 'a request already submitted keeps the rate it was submitted with');
+  check((await page.locator('.answers').textContent()).includes('$841.40'), 'a request already submitted keeps the rate it was submitted with');
   await login(page, 'teacher@example.org');
   await page.goto(base + '/Start/5');
   await page.waitForSelector('.sf-form.sf-paper');

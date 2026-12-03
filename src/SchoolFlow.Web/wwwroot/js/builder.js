@@ -37,6 +37,8 @@
     { type: 'table', label: 'Table', hint: 'Repeating rows' },
     { type: 'signature', label: 'Signature', hint: 'Type your name to sign' },
     { type: 'section', label: 'Section heading', hint: 'Group fields' },
+    { type: 'instructions', label: 'Instructions', hint: 'Text that is always shown' },
+    { type: 'task_answer', label: 'Answer from a task', hint: 'Filled in later by a Task step' },
     { type: 'page', label: 'Page break', hint: 'Start a new page' },
     { type: 'break', label: 'Line break', hint: 'Next field starts on a new line' },
     { type: 'worksheet', label: 'Worksheet', hint: 'Table with fields inside its rows' },
@@ -48,7 +50,8 @@
     { name: 'School information', types: ['department', 'location', 'staff', 'student', 'approval_chain', 'lookup'] },
     { name: 'Calculations and tables', types: ['calculated', 'table', 'worksheet', 'perdiem'] },
     { name: 'Files and signing', types: ['attachments', 'signature'] },
-    { name: 'Layout', types: ['section', 'break', 'page'] },
+    { name: 'Layout', types: ['section', 'instructions', 'break', 'page'] },
+    { name: 'Filled in later', types: ['task_answer'] },
   ];
   const openGroups = new Set(['Basic answers']);
   const COLUMN_TYPES = [['text', 'Text'], ['number', 'Number'], ['currency', 'Currency'], ['date', 'Date'], ['select', 'Dropdown'], ['checkbox', 'Yes / no'], ['calculated', 'Calculated']];
@@ -69,7 +72,7 @@
     { type: 'set_variable', label: 'Set value', hint: 'Calculate and remember a value', tone: 'slate' },
     { type: 'end', label: 'End', hint: 'Finish the request', tone: 'green' },
   ];
-  const LAYOUT = ['section', 'page', 'worksheet', 'break'];
+  const LAYOUT = ['section', 'page', 'worksheet', 'break', 'instructions', 'task_answer'];
   const NODE_INFO = Object.fromEntries(NODE_TYPES.map((n) => [n.type, n]));
   // Steps and fields that reach into the Freshservice help desk: administrators only.
   const HELP_DESK_STEPS = ['fs_create_ticket', 'fs_update_ticket', 'fs_add_note', 'fs_service_request', 'fs_lookup', 'wait_ticket'];
@@ -629,9 +632,10 @@
 
   function addField(type) {
     const info = FIELD_TYPES.find((t) => t.type === type);
-    const label = type === 'section' ? 'New section' : type === 'page' ? 'Next page' : type === 'worksheet' ? 'Worksheet' : type === 'break' ? 'Line break' : 'New ' + info.label.toLowerCase();
+    const label = type === 'section' ? 'New section' : type === 'page' ? 'Next page' : type === 'worksheet' ? 'Worksheet' : type === 'break' ? 'Line break'
+      : type === 'instructions' ? '' : type === 'task_answer' ? 'Filled in later' : 'New ' + info.label.toLowerCase();
     remember();
-    const field = { key: uniqueKey(slug(label), fieldKeys()), label, type };
+    const field = { key: uniqueKey(slug(label || type), fieldKeys()), label, type };
     if (type === 'worksheet') field.rows = [{ number: '1.', item: 'Item', description: 'Description' }];
     if (['select', 'radio', 'multiselect'].includes(type)) field.options = ['Option 1', 'Option 2'];
     if (type === 'lookup') field.source = 'departments';
@@ -694,7 +698,7 @@
       },
       h('span', { class: 'fld-grip', 'aria-hidden': 'true' }, '⋮⋮'),
       h('div', { class: 'grow' },
-        h('div', { class: 'fld-label' }, f.label || '(no label)'),
+        h('div', { class: 'fld-label' }, f.label || (f.type === 'instructions' && f.help ? f.help.slice(0, 60) + (f.help.length > 60 ? '…' : '') : '(no label)')),
         h('div', { class: 'fld-meta' }, h('span', null, info.label), !LAYOUT.includes(f.type) ? h('code', null, f.key) : null, fieldBadges(f))),
       h('div', { class: 'fld-tools' },
         h('button', { type: 'button', class: 'icon-btn', title: 'Move up', 'aria-label': 'Move up', disabled: index === 0, onclick: (e) => { e.stopPropagation(); moveField(index, -1); } }, '↑'),
@@ -830,9 +834,47 @@
         'Usually a district question, such as choice buttons with "Bergen County Technical Schools" and "Bergen County Special Services" — the full names and the short codes (BCTS, BCSS) both work. It can also be a location or staff field: then its district is used.'));
   }
 
+  // Instructions block (queue #60) and a spot for a later task's answer (queue #61): no answer of their own.
+  function renderTextSpotInspector(panel, field, info, refresh) {
+    const isText = field.type === 'instructions';
+    const keyInput = textInput(field.key, (v) => { field.key = v.trim(); autoKeys.delete(field); refresh(); }, { spellcheck: 'false', class: 'mono' });
+    panel.append(
+      h('div', { class: 'row-between' }, h('h3', null, info.label),
+        h('button', { type: 'button', class: 'btn small', onclick: () => { state.selField = -1; renderAll(); } }, 'Form settings')),
+      row(isText ? 'Title (optional)' : 'Label', textInput(field.label, (v) => {
+        field.label = v;
+        if (autoKeys.has(field)) { field.key = uniqueKey(slug(v || field.type), fieldKeys(field)); keyInput.value = field.key; }
+        refresh();
+      })),
+      row('Key', keyInput, 'Internal name for this ' + (isText ? 'block.' : 'spot.')));
+    if (isText) {
+      panel.append(row('Text', textArea(field.help, (v) => { field.help = clean(v); refresh(); }, 5),
+        'Shown on the form as written, always visible (not behind an ⓘ). Line breaks are kept.'));
+    } else {
+      const choices = [['', 'Choose a task answer…']];
+      state.def.flow.nodes.filter((n) => n.type === 'task').forEach((n) =>
+        (n.fields || []).filter((f) => f.key && !LAYOUT.includes(f.type)).forEach((f) => choices.push([f.key, (n.label || 'Task') + ': ' + (f.label || f.key)])));
+      const fromStep = (key) => state.def.flow.nodes.find((n) => n.type === 'task' && (n.fields || []).some((f) => f.key === key));
+      panel.append(
+        row('Answer from', select(field.source || '', choices, (v) => {
+          field.source = clean(v);
+          const step = fromStep(v);
+          if (step && !field.placeholder) { field.placeholder = 'Filled in by ' + (step.label || 'a later task'); refresh(); renderAll(); return; }
+          refresh();
+        }), choices.length === 1 ? 'Add a Task step with fields on the Flow tab first.' : null),
+        row('Shown on the form', textInput(field.placeholder, (v) => { field.placeholder = clean(v); refresh(); }, { placeholder: 'Filled in later' }),
+          'Grey text people see here while filling in the form.'),
+        row('Width', select(field.width || '', [['', 'Full width'], ['half', 'Half width (side by side)']], (v) => { field.width = clean(v); refresh(); })),
+        h('p', { class: 'b-help' }, 'Keeps a place on the form for something a Task step fills in later, such as a PO number from the business office. The request page and the printout show the task\'s answer here (and not again under the task) once the task is done.'));
+    }
+    panel.append(row('Show this only when', rules.condition(field.visibleWhen, (v) => { field.visibleWhen = clean(v); refresh(); },
+      { placeholder: 'Always shown. e.g. kind == "Software"', empty: 'Always shown.' })));
+  }
+
   function renderFieldInspector(panel, field) {
     const refresh = () => renderFieldList();
     const info = FIELD_TYPES.find((t) => t.type === field.type) || { label: field.type };
+    if (field.type === 'instructions' || field.type === 'task_answer') { renderTextSpotInspector(panel, field, info, refresh); return; }
     if (field.type === 'break') {
       panel.append(
         h('div', { class: 'row-between' }, h('h3', null, info.label),
@@ -1735,7 +1777,7 @@
           row('Under the heading', mtpl('subheading', 1, 'Interoffice Memorandum')),
           row('Approved line', select(m.approvedBy || '', signers, (v) => { mset('approvedBy')(v); }),
             'Signed with the name, title and date of whoever approved that step (so it follows each district\'s approver). Put this step after that approval.'),
-          row('Approved line words', mtpl('approvedLabel', 1, 'Administratively Approved:')),
+          row('Approved line words', textInput(m.approvedLabel, mset('approvedLabel'), { placeholder: 'Administratively Approved:', maxlength: 120 })),
           h('h4', { class: 'b-section' }, 'Memo lines'),
           row('TO', mtpl('to', 1, 'e.g. Andrea Sheridan, Assistant Superintendent')),
           row('FROM', mtpl('from', 1, 'e.g. {{submitter.name}}, Supervisor of Special Education')),

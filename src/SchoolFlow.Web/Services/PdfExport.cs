@@ -16,7 +16,7 @@ namespace SchoolFlow.Web.Services;
 /// </summary>
 public sealed class PdfExportPasses
 {
-    public const string Query = "pdfpass", Cookie = "sf_pdfpass", RunClaim = "sf:pdf-run", AuthType = "PdfExport";
+    public const string Query = "pdfpass", Cookie = "sf_pdfpass", RunClaim = "sf:pdf-run", TestClaim = "sf:pdf-test", AuthType = "PdfExport";
     /// <summary>Set in HttpContext.Items by the printout when the student roster could not be reached.</summary>
     public const string RosterProblemItem = "sf:pdf-roster-problem";
     private static readonly TimeSpan Life = TimeSpan.FromMinutes(3);
@@ -26,19 +26,23 @@ public sealed class PdfExportPasses
     {
         public required int RunId { get; init; }
         public required DateTime Expires { get; init; }
+        /// <summary>May open a test request: only for "Download PDF" by the tester; folder copies skip test requests.</summary>
+        public bool AllowTest { get; init; }
         /// <summary>The printout was served with this pass: HTTP 200, students looked up fine.</summary>
         public volatile bool PrintedCleanly;
     }
 
-    public string Issue(int runId)
+    public string Issue(int runId, bool allowTest = false)
     {
         foreach (var old in _passes.Where(p => p.Value.Expires < DateTime.UtcNow).Select(p => p.Key).ToList()) _passes.TryRemove(old, out _);
         var pass = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
-        _passes[pass] = new Entry { RunId = runId, Expires = DateTime.UtcNow + Life };
+        _passes[pass] = new Entry { RunId = runId, Expires = DateTime.UtcNow + Life, AllowTest = allowTest };
         return pass;
     }
 
     public void Revoke(string pass) => _passes.TryRemove(pass, out _);
+
+    private bool AllowsTest(string? pass) => pass is { Length: 64 } && _passes.TryGetValue(pass, out var p) && p.AllowTest;
 
     public int? RunFor(string? pass) =>
         pass is { Length: 64 } && _passes.TryGetValue(pass, out var p) && p.Expires > DateTime.UtcNow ? p.RunId : null;
@@ -81,7 +85,7 @@ public sealed class PdfExportPasses
                 {
                     new Claim(ClaimTypes.Name, "Greenlight PDF export"),
                     new Claim(RunClaim, runId.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                }, AuthType));
+                }.Concat(AllowsTest(pass) ? new[] { new Claim(TestClaim, "1") } : Array.Empty<Claim>()), AuthType));
                 if (fromQuery.Length > 0)
                     context.Response.Cookies.Append(Cookie, pass!, new CookieOptions
                     {
@@ -98,6 +102,10 @@ public sealed class PdfExportPasses
     }
 
     /// <summary>The request a "PDF export" identity may view, if this is one.</summary>
+    /// <summary>Whether this "PDF export" identity may open a test request (see <see cref="Issue"/>).</summary>
+    public static bool MayOpenTest(ClaimsPrincipal user) =>
+        user.Identity?.AuthenticationType == AuthType && user.HasClaim(c => c.Type == TestClaim);
+
     public static int? RunOf(ClaimsPrincipal user) =>
         user.Identity?.AuthenticationType == AuthType && int.TryParse(user.FindFirst(RunClaim)?.Value, out var id) ? id : null;
 }
@@ -109,6 +117,9 @@ public sealed class PdfExportPasses
 public sealed class PdfMaker
 {
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(90);
+    /// <summary>At most this many browsers making PDFs at once, for the whole site, so clicks or a script cannot flood the server.</summary>
+    public const int MaxAtOnce = 2;
+    private static readonly SemaphoreSlim Slots = new(MaxAtOnce, MaxAtOnce);
     private readonly IConfiguration _config;
     private readonly ILogger<PdfMaker> _log;
 
@@ -141,6 +152,14 @@ public sealed class PdfMaker
     {
         var browser = BrowserPath ?? throw new InvalidOperationException(
             "Microsoft Edge was not found on the server. Install it, or set PdfExport:BrowserPath to msedge.exe.");
+        if (!await Slots.WaitAsync(TimeSpan.FromMinutes(2), ct))
+            throw new InvalidOperationException("The server is busy making other PDFs. Try again in a few minutes.");
+        try { return await RunBrowserAsync(browser, url, ct); }
+        finally { Slots.Release(); }
+    }
+
+    private async Task<byte[]> RunBrowserAsync(string browser, string url, CancellationToken ct)
+    {
         var work = Path.Combine(Path.GetTempPath(), "greenlight-pdf-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
         var output = Path.Combine(work, "out.pdf");
@@ -276,10 +295,11 @@ public sealed class PdfExportService
     }
 
     /// <summary>A memo's PDF made now, for "Download PDF" (queue #58). Throws with a plain message on failure.</summary>
-    public async Task<byte[]> MemoPdfAsync(int runId, int memoId, CancellationToken ct)
+    public async Task<byte[]> MemoPdfAsync(int runId, int memoId, bool isTest, CancellationToken ct)
     {
         var site = SiteUrl ?? throw new InvalidOperationException("The site's address is not set (PdfExport:SiteUrl or Email:BaseUrl), so the server cannot make the PDF.");
-        var pass = _passes.Issue(runId);
+        // A test request's memo can be downloaded by its tester (the page already checked that); never saved to a folder.
+        var pass = _passes.Issue(runId, allowTest: isTest);
         try
         {
             var pdf = await _maker.MakeAsync($"{site}/Requests/Memo/{memoId}?{PdfExportPasses.Query}={pass}", ct);
@@ -418,13 +438,16 @@ public sealed class PdfExportService
     /// <summary>Puts a failed PDF back in the queue (an admin's "Save the PDF again").</summary>
     public async Task<bool> RetryAsync(int runId, CancellationToken ct)
     {
-        var job = await _db.PdfExports.Where(x => x.RunId == runId && x.Status == PdfExportStatus.Failed).OrderByDescending(x => x.Id).FirstOrDefaultAsync(ct);
-        if (job is null) return false;
-        job.Status = PdfExportStatus.Pending;
-        job.Attempts = 0;
-        job.NextTryAt = DateTime.UtcNow;
-        job.LastError = null;
-        return true;
+        // Every failed PDF of the request (its printout and its memos), not just the newest.
+        var jobs = await _db.PdfExports.Where(x => x.RunId == runId && x.Status == PdfExportStatus.Failed).ToListAsync(ct);
+        foreach (var job in jobs)
+        {
+            job.Status = PdfExportStatus.Pending;
+            job.Attempts = 0;
+            job.NextTryAt = DateTime.UtcNow;
+            job.LastError = null;
+        }
+        return jobs.Count > 0;
     }
 }
 

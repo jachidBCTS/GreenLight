@@ -292,6 +292,12 @@ html.a11y .toast { transition: none; font-size: 17px; }
 .sf-field.has-error input:not([type=checkbox]):not([type=radio]), .sf-field.has-error select, .sf-field.has-error textarea { border-color: var(--bad); }
 .sf-section { border-top: 1px solid var(--line); padding-top: 18px; margin-top: 4px; }
 .sf-section h3 { font-size: 16px; margin: 0; }
+/* Instructions block (queue #60): always-visible text, not a tip. */
+.sf-instructions { background: var(--brand-soft); border-left: 3px solid var(--brand); border-radius: 6px; padding: 8px 12px; }
+.sf-instructions-title { display: block; margin-bottom: 2px; }
+.sf-instructions-text { margin: 0; white-space: pre-line; font-size: 14px; }
+/* A later task's answer (queue #61): greyed on the form. */
+.sf-later { color: var(--muted); font-style: italic; padding: 6px 0; border-bottom: 1px dashed var(--line); }
 /* Line break: ends the row, so the next field starts on a new line. */
 .sf-field.sf-break { grid-column: 1 / -1; height: 0; margin: -9px 0; padding: 0; }
 .sf-field.sf-break.sf-break-line { height: 1px; margin: 0; background: var(--line); }
@@ -740,7 +746,7 @@ html.a11y .pal-group > summary::after { transition: none; }
 .sf-paper .sf-section { border-top: 0; padding-top: 6px; }
 .sf-paper .sf-section h3, .sf-paper .sf-worksheet h3 { text-decoration: underline; text-underline-offset: 3px; }
 @media (min-width: 641px) {
-  .sf-paper .sf-field:not(.sf-stack):not(.sf-section):not(.sf-worksheet) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: end;
+  .sf-paper .sf-field:not(.sf-stack):not(.sf-section):not(.sf-worksheet):not(.sf-instructions) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: end;
     /* Rows pack at the top, so a neighbour of a field with a note under its box stays level with it (queue #48). */
     align-content: start; }
   .sf-paper .sf-field:not(.sf-stack) > .sf-label { margin-bottom: 3px; white-space: nowrap; }

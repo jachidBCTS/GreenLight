@@ -104,8 +104,8 @@ public static class EmailLayout
     {
         var (fg, _) = Colours(n.Tone);
         return "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">" +
-               $"<tr><td width=\"4\" bgcolor=\"{fg}\" style=\"width:4px;background:{fg};font-size:0;line-height:0\">&nbsp;</td>" +
-               $"<td style=\"padding:4px 0 4px 14px;font-family:{Font}\">" +
+               // The bar is the text cell's own left border: Outlook drew a separate empty 4px cell in pieces (queue #62).
+               $"<tr><td style=\"border-left:4px solid {fg};padding:4px 0 4px 14px;font-family:{Font}\">" +
                (n.Label.Length > 0 ? $"<div style=\"font-size:12px;font-weight:700;color:#4b5d53;text-transform:uppercase;letter-spacing:.05em\">{E(n.Label)}</div>" : "") +
                Paragraphs(n.Text, "font-size:15px;line-height:1.5;color:#0f1d16;margin:2px 0 0") + "</td></tr></table>" + Space(16);
     }
@@ -223,12 +223,12 @@ public static class EmailLayout
                "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#ffffff\" style=\"max-width:600px;margin:0 auto;background:#ffffff;border-radius:14px;border:1px solid #dde6e0;border-collapse:separate\">" +
                "<tr><td bgcolor=\"#0f2e22\" style=\"background:#0f2e22;padding:16px 24px;border-radius:14px 14px 0 0\">" +
                "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>" +
-               "<td valign=\"middle\" style=\"vertical-align:middle\"><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"border-collapse:separate\"><tr>" +
+               "<td valign=\"middle\" bgcolor=\"#0f2e22\" style=\"background:#0f2e22;vertical-align:middle\"><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"border-collapse:separate\"><tr>" +
                $"<td width=\"30\" height=\"30\" align=\"center\" valign=\"middle\" bgcolor=\"#22c55e\" style=\"width:30px;height:30px;background:#22c55e;border-radius:8px;color:#06281a;font-family:{Font};font-size:17px;line-height:30px;font-weight:800;text-align:center;mso-line-height-rule:exactly\">&#10003;</td>" +
-               "<td width=\"10\" style=\"width:10px;font-size:0;line-height:0\">&nbsp;</td>" +
-               $"<td valign=\"middle\" style=\"color:#ffffff;font-family:{Font};font-size:19px;line-height:30px;font-weight:800;white-space:nowrap;mso-line-height-rule:exactly\">Greenlight</td>" +
+               // The gap is padding on the name's own cell: Outlook drew an empty spacer cell as a white block (queue #62).
+               $"<td valign=\"middle\" bgcolor=\"#0f2e22\" style=\"background:#0f2e22;padding-left:10px;color:#ffffff;font-family:{Font};font-size:19px;line-height:30px;font-weight:800;white-space:nowrap;mso-line-height-rule:exactly\">Greenlight</td>" +
                "</tr></table></td>" +
-               (district.Length > 0 ? $"<td align=\"right\" valign=\"middle\" style=\"text-align:right;color:#9fd8b5;font-size:12.5px;vertical-align:middle;font-family:{Font}\">{E(district)}</td>" : "") +
+               (district.Length > 0 ? $"<td align=\"right\" valign=\"middle\" bgcolor=\"#0f2e22\" style=\"background:#0f2e22;text-align:right;color:#9fd8b5;font-size:12.5px;vertical-align:middle;font-family:{Font}\">{E(district)}</td>" : "") +
                "</tr></table></td></tr>" +
                $"<tr><td style=\"padding:26px 24px 6px;font-family:{Font}\">{inner}</td></tr>" +
                $"<tr><td style=\"padding:16px 24px 24px;font-family:{Font}\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td style=\"border-top:1px solid #dde6e0;padding-top:16px;font-family:{Font};font-size:12.5px;line-height:20px;color:#4b5d53;mso-line-height-rule:exactly\">{footer}</td></tr></table></td></tr>" +

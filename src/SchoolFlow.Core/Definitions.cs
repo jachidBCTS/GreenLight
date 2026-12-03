@@ -98,12 +98,19 @@ public static class FieldTypes
         /// <summary>Ends the current row: the next field starts on a new line (optionally under a thin line).</summary>
         Break = "break",
         /// <summary>A member of staff picked from the district's staff list: { email, name, title, location, department, district }.</summary>
-        Staff = "staff";
+        Staff = "staff",
+        /// <summary>Text that is always shown on the form (not a tip): the field's Help holds it, Label is an optional
+        /// bold title (queue #60). Holds no answer.</summary>
+        Instructions = "instructions",
+        /// <summary>A spot on the form for a later Task step's answer (queue #61): Source holds that task field's key.
+        /// The form shows "Filled in by …" in grey; the request page and printout show the task's answer here.</summary>
+        TaskAnswer = "task_answer";
 
     public static readonly string[] All =
     {
         Text, TextArea, Email, Number, Currency, Date, Select, Radio, MultiSelect, Checkbox, Lookup, Calculated, Table, Section,
         Department, ApprovalChain, Location, Attachments, Time, Phone, Signature, Page, Worksheet, Student, PerDiem, Break, Staff,
+        Instructions, TaskAnswer,
     };
 
     /// <summary>Field types a Task step can ask its assignee for.</summary>
@@ -116,7 +123,7 @@ public static class FieldTypes
     public static readonly string[] InWorksheet = { Text, Number, Currency, Calculated, Date, Time, Select, Checkbox };
 
     /// <summary>Headings, page and line breaks, worksheets: they arrange the form and never hold an answer.</summary>
-    public static bool IsLayout(string type) => type is Section or Page or Worksheet or Break;
+    public static bool IsLayout(string type) => type is Section or Page or Worksheet or Break or Instructions or TaskAnswer;
 
     public static readonly string[] Column = { Text, Number, Currency, Date, Select, Checkbox, Calculated };
 
@@ -150,7 +157,8 @@ public sealed class FieldDef
     public int? Decimals { get; set; }
     /// <summary>For calculated fields: "currency", "number" or empty for automatic.</summary>
     public string? Format { get; set; }
-    /// <summary>For lookup fields: departments, groups, locations, requesters or my_assets.</summary>
+    /// <summary>For lookup fields: departments, groups, locations, requesters or my_assets.
+    /// For task-answer fields: the key of the Task step field whose answer is shown here.</summary>
     public string? Source { get; set; }
 
     public List<RuleDef>? Rules { get; set; }

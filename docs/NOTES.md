@@ -750,6 +750,27 @@ Known gaps (not requested yet, worth raising):
   cell for other apps plus a VML roundrect inside `<!--[if mso]>`; outer background on a table with bgcolor, and a
   fixed 600px mso table around the card. Checked in Chromium only; **Outlook desktop itself not available here** —
   the owner's next real email is the test.
+- **Outlook results of #55 (owner's screenshot, Dec 2) — lessons for any email styling:** two faults, both from
+  tiny "filler" cells holding only `&nbsp;` with `font-size:0;line-height:0` (Outlook for Windows will not shrink text
+  to 0, so it draws those cells its own way). (1) Header logo: the 10px spacer cell between the ✓ square and
+  "Greenlight" showed as a **white block** at the square's bottom-right and the gap vanished. (2) Note bar: the 4px
+  coloured cell left of "Problem" was drawn **broken** (pieces by the first and last line, gap in between) instead of
+  one bar. Rules: never make shapes or gaps from empty `&nbsp;` cells — make gaps with `padding` on the real content
+  cell and side bars with `border-left:4px solid` on the text cell; give every cell inside a coloured area its own
+  `bgcolor`; Chromium previews do not show these faults, so say "not checked in Outlook" until the owner confirms.
+  (`Space()` vertical spacers sit on white, so they look fine, but use the same care if they ever sit on colour.)
+- **Dec 2 batch (#60–#63)**: `FieldTypes.Instructions` ("instructions": text in `Help`, optional `Label` title, rendered
+  `.sf-instructions`, never a tip) and `FieldTypes.TaskAnswer` ("task_answer": `Source` = a Task step field's key, grey
+  `Placeholder` text on the form, default "Filled in later"). Both are `IsLayout` (no answer; the browser cannot set
+  them). `Detail` (request page + Print) shows a task-answer spot with the task field's value and skips that field under
+  the task's heading; while waiting: "Filled in by <step label>" (muted), nothing once finished and blank. Checker:
+  spot must name an existing task field; instructions without text = warning. Travel (#63, owner Dec 2): `trip_days`
+  (calculated, DATEDIFF + 1), `meal_days` = MAX(trip_days − 2, 0) calculated, all persons/rooms read only = 1,
+  `meal_last` only when trip_days ≥ 2 (Claude's guard so a day trip is not paid first AND last day — owner to confirm).
+  Side effect: every trip now claims one person's meals, so the per diem box is always required (destination needed;
+  a trip in a year GSA has not published cannot be submitted). Owner keeps a copy of the old form for student trips.
+  Verified: unit tests, browser test (instructions block on a form; travel worksheet). Not verified: a task-answer spot
+  in the browser (unit-tested checker only), the email fixes in real Outlook.
 - **#56 Signature lines on approval chains**: chain config `signs.1` … `signs.8` and `signs.final`
   (`ApproverSignatures.Named/SlotNow/LineAt`). The position = the chain's current index; the department's final
   approver is always the last step when `departmentSource` is set. `ApproverSignatures.TimesKey` ("_signedat") keeps
@@ -808,3 +829,9 @@ Known gaps (not requested yet, worth raising):
   Test requests make memos but save no PDFs. Migration `RunMemos` (both engines). Retention/Go live delete `RunMemos`.
 - **Verified**: unit tests (`MemoTests`, two RunService tests), browser test section 16 incl. a real PDF from Chromium.
   Not verified: Edge on the school's server making the memo PDF (same path as #51), the owner's own form.
+- **Review fixes (Dec 2, PR #11 review)**: (1) `PdfMaker` runs at most `MaxAtOnce` = 2 browsers site-wide (others
+  wait up to 2 min, then "server is busy"); "Download PDF" also has a per-person limit in `MemoModel` (3 at once, then
+  one per 20 s) shown as a plain message. (2) Test requests: `PdfExportPasses.Issue(runId, allowTest)` — only
+  `MemoPdfAsync` sets it (claim `sf:pdf-test`), so the tester can download a test memo; folder copies still skip test
+  requests. (3) Request page shows any failed PDF (not just the newest row); "Save the PDF again" resets all failed rows.
+  (4) "Approved line words" is plain text now (no `{{…}}`; not checked as a template). Verified: unit + browser tests.

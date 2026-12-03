@@ -113,8 +113,9 @@ public class DetailModel : PageModel
         CanManage = await _access.CanManageRunAsync(User, run);
         CanShareLink = RunStatus.IsFinished(run.Status) && !run.IsTest && (CanManage || run.SubmitterEmail == email);
         if (User.IsAdmin())
-            PdfProblem = await _db.PdfExports.AsNoTracking().Where(x => x.RunId == id).OrderByDescending(x => x.Id)
-                .Select(x => x.Status == PdfExportStatus.Failed ? x.LastError ?? "" : null).FirstOrDefaultAsync();
+            // Any failed PDF (the request's printout or one of its memos), not just the newest one.
+            PdfProblem = await _db.PdfExports.AsNoTracking().Where(x => x.RunId == id && x.Status == PdfExportStatus.Failed)
+                .OrderByDescending(x => x.Id).Select(x => x.LastError ?? "").FirstOrDefaultAsync();
 
         Run = run;
         LetterheadUrl = await Letterhead.UrlAsync(_db, run.WorkflowId);
@@ -233,22 +234,43 @@ public class DetailModel : PageModel
             if (SchoolFlow.Core.Workflows.ApproverSignatures.LineAt(def, node, SchoolFlow.Core.Workflows.ApproverSignatures.SlotNow(node, context)) is { } signsNow)
                 SignsOnApprove[node.Id] = signsNow.Label;
         if (SignsOnApprove.Count > 0) HasSignaturePicture = await Signatures.CurrentAsync(_db, User.Email(), HttpContext.RequestAborted) is not null;
+        // Task answers the form shows in a spot of their own (queue #61): not repeated under the task below.
+        var placed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         AddAnswers(def.Form.Fields, run.CreatedAt);
         // What was added along the way by completed tasks (the latest time each task was done).
         foreach (var done in tasks.Where(t => t.Kind == TaskKinds.Task && t.Status == ApprovalStatus.Done).GroupBy(t => t.NodeId).Select(g => g.OrderBy(t => t.Id).Last()).OrderBy(t => t.Id))
         {
             if (def.Flow.Nodes.FirstOrDefault(n => n.Id == done.NodeId)?.Fields is not { Count: > 0 } taskFields) continue;
             Fields.Add(new Answer(done.Title, $"Completed by {done.DecidedBy}{(done.DecidedAt is DateTime at ? " · " + Ui.Local(at).ToString("MMM d, yyyy h:mm tt") : "")}", Heading: true));
-            AddAnswers(taskFields, done.DecidedAt ?? run.UpdatedAt);
+            AddAnswers(taskFields.Where(f => !placed.Contains(f.Key)), done.DecidedAt ?? run.UpdatedAt);
         }
         return true;
 
         void AddAnswers(IEnumerable<FieldDef> answered, DateTime signedAt)
         {
-        foreach (var f in answered.Where(f => !FieldTypes.IsLayout(f.Type)))
+        foreach (var listed in answered.Where(f => !FieldTypes.IsLayout(f.Type) || f.Type == FieldTypes.TaskAnswer))
         {
-            var value = context.GetValueOrDefault(f.Key);
+            var f = listed;
             var fieldSignedAt = signedAt;
+            if (listed.Type == FieldTypes.TaskAnswer)
+            {
+                // The task's answer, shown under this spot's label (queue #61).
+                var key = (listed.Source ?? "").Trim();
+                var step = def.Flow.Nodes.FirstOrDefault(n => n.Type == NodeTypes.Task && (n.Fields ?? new List<FieldDef>()).Any(x => !FieldTypes.IsLayout(x.Type) && string.Equals(x.Key, key, StringComparison.OrdinalIgnoreCase)));
+                if (step is null) continue;
+                var source = step.Fields!.First(x => !FieldTypes.IsLayout(x.Type) && string.Equals(x.Key, key, StringComparison.OrdinalIgnoreCase));
+                placed.Add(source.Key);
+                var stepDone = tasks.Where(t => t.NodeId == step.Id && t.Kind == TaskKinds.Task && t.Status == ApprovalStatus.Done).OrderBy(t => t.Id).LastOrDefault();
+                if (Values.IsBlank(context.GetValueOrDefault(source.Key)))
+                {
+                    if (!RunStatus.IsFinished(run.Status))
+                        Fields.Add(new Answer(listed.Label, "Filled in by " + (string.IsNullOrWhiteSpace(step.Label) ? "a later task" : step.Label), Waiting: true));
+                    continue;
+                }
+                f = new FieldDef { Key = source.Key, Label = listed.Label, Type = source.Type, Format = source.Format, Decimals = source.Decimals, Columns = source.Columns };
+                fieldSignedAt = stepDone?.DecidedAt ?? signedAt;
+            }
+            var value = context.GetValueOrDefault(f.Key);
             if (f.Type == FieldTypes.Signature && approverLines.TryGetValue(f.Key, out var signingStep))
             {
                 if (Values.IsBlank(value))
