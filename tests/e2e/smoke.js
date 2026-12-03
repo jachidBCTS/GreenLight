@@ -1209,10 +1209,10 @@ async function login(page, email) {
   await page.waitForSelector('.ws:visible');
   check(await page.locator('.ws-row').count() === 19, 'the cost worksheet has the paper form\'s rows (plus the meal tick box)');
   {
-    // Queue #43: the conference-hotel tick box sits right under Additional Lodging.
+    // Queue #64: the conference-hotel tick box is on the "5. Lodging" line, the nights and rate right under it.
     const order = await page.locator('.ws-row').evaluateAll((rows) => rows.map((r) => r.textContent));
-    const extra = order.findIndex((t) => t.includes('Additional Lodging'));
-    check(extra > 0 && order[extra + 1].includes('My hotel is the conference hotel'), 'the conference hotel tick box is right under Additional Lodging');
+    const lodging = order.findIndex((t) => t.includes('5.') && t.includes('Lodging'));
+    check(lodging > 0 && order[lodging].includes('My hotel is the conference hotel') && order[lodging + 1].includes('# of Nights at Hotel'), 'the conference hotel tick box is on the Lodging line');
   }
   check((await page.locator('[aria-label="Lodging: rooms"]').inputValue()) === '1', 'rooms and persons start at 1 as on the paper form');
   // Queue #63: per staff member, so persons and rooms stay 1; full meeting days = trip days - 2 (Mar 10-12: 3 days, 1 full day).
