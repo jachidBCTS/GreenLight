@@ -28,16 +28,10 @@ public class MemoModel : DetailModel
         SchoolCalendar calendar, IStudentRoster roster)
         : base(db, runs, freshservice, config, access, audit, calendar, roster) => _db = db;
 
-    public sealed record Line(string Label, string Text);
-
     public RunMemo Memo { get; private set; } = null!;
-    public FrozenMemo Made { get; private set; } = new();
-    public string Heading { get; private set; } = "";
-    public string Subheading { get; private set; } = "";
-    public List<Line> Header { get; private set; } = new();
-    public List<string> Paragraphs { get; private set; } = new();
-    /// <summary>Student details are hidden from this person (or the roster could not be reached).</summary>
-    public bool Restricted { get; private set; }
+    public MemoView View { get; private set; } = new();
+    public FrozenMemo Made => View.Made;
+    public bool Restricted => View.Restricted;
     /// <summary>"Download PDF" is offered: the server's PDF shows students, so only to people who may see them.</summary>
     public bool CanDownload { get; private set; }
     public string? PdfError { get; private set; }
@@ -47,22 +41,7 @@ public class MemoModel : DetailModel
         var memo = await _db.RunMemos.AsNoTracking().FirstOrDefaultAsync(m => m.Id == id);
         if (memo is null || !await LoadAsync(memo.RunId)) return false;
         Memo = memo;
-        Made = System.Text.Json.JsonSerializer.Deserialize<FrozenMemo>(memo.ContentJson, Json.Options) ?? new FrozenMemo();
-        var scope = new Scope(LoadedContext);
-        string Live(string formula)
-        {
-            if (!SeesStudents)
-            {
-                Restricted = true;
-                return RosterProblem ? "[student details unavailable]" : "[restricted]";
-            }
-            try { return Values.ToText(Formula.Evaluate(formula, scope)); }
-            catch (ExpressionException) { return "[could not be worked out]"; }
-        }
-        Heading = SchoolFlow.Core.Workflows.Memos.Show(Made.Heading, Live);
-        Subheading = SchoolFlow.Core.Workflows.Memos.Show(Made.Subheading, Live);
-        Header = Made.Header.Select(l => new Line(l.Label, SchoolFlow.Core.Workflows.Memos.Show(l.Parts, Live))).ToList();
-        Paragraphs = Made.Paragraphs.Select(p => SchoolFlow.Core.Workflows.Memos.Show(p, Live)).ToList();
+        View = MemoView.Build(memo, LoadedContext, SeesStudents, RosterProblem);
         CanDownload = !Restricted && PdfExportPasses.RunOf(User) is null;
         return true;
     }

@@ -962,13 +962,21 @@ async function login(page, email) {
   await page.waitForSelector('.flash.ok');
   check((await page.locator('.page-head .pill').textContent()) === 'Changes requested', 'sent back: status is Changes requested');
   check(await page.locator('a:has-text("Edit and resubmit")').count() === 0, 'only the requester can edit and resubmit');
-  await page.fill('#comment-body', 'Happy to approve once that is fixed.');
+  // Queue #71: a message is private (not the requester) unless Public is chosen.
+  check(await page.locator('input[name=visibility][value=private]').isChecked(), 'a new message starts as private');
+  await page.fill('#comment-body', 'Internal: check the bus budget first.');
   await page.click('button:has-text("Post message")');
-  await page.waitForSelector('.comments li');
+  await page.waitForSelector('.comments li .pill:has-text("Private")');
+  await page.fill('#comment-body', 'Happy to approve once that is fixed.');
+  await page.check('input[name=visibility][value=public]');
+  await page.click('button:has-text("Post message")');
+  await page.waitForFunction(() => document.querySelectorAll('.comments li').length === 2);
 
   await login(page, 'teacher@example.org');
   await page.goto(sentBackUrl);
   check((await page.locator('#discussion').textContent()).includes('Happy to approve once'), 'the requester sees the discussion');
+  check(!(await page.locator('#discussion').textContent()).includes('bus budget'), 'the requester does not see private messages');
+  check(await page.locator('input[name=visibility][value=private]').count() === 0, 'the requester has no private option');
   await page.screenshot({ path: S + '/shots/33-changes-requested.png', fullPage: true });
   await page.locator('a:has-text("Edit and resubmit")').first().click();
   await page.waitForSelector('.sf-form');
@@ -1930,13 +1938,15 @@ async function login(page, email) {
   const memoTexts = await page.locator('#memo-review textarea').evaluateAll((els) => els.map((e) => e.value));
   check(memoTexts.length === 5 && memoTexts[0].includes('{{INITIALS(student)}}') && memoTexts[0].includes('November 23, 2026') && !memoTexts.some((t) => t.includes('above the usual')),
     'approving makes the memo and asks for its wording to be checked; the rule left out a paragraph (' + memoTexts.length + ')');
-  check(await page.locator('.memos .pill.warn').count() === 1, 'the request lists the memo as a draft');
+  check(await page.locator('.memo-inline .pill.warn').count() === 1, 'the request lists the memo as a draft');
+  check(await page.locator('.memo-inline .memo-body p').count() >= 1, 'the memo is shown on the request page');
   await page.screenshot({ path: S + '/shots/88-memo-review.png', fullPage: true });
   await page.locator('#memo-review textarea').nth(1).fill('Academic instruction is being provided by a BCTS teacher, at a rate of $97.00 an hour.');
   await Promise.all([page.waitForNavigation(), page.click('#memo-review button:has-text("Make the memo final")')]);
-  await page.waitForSelector('.memos');
-  check(await page.locator('.memos .pill.warn').count() === 0 && await page.locator('.memos a:has-text("Download PDF")').count() === 1, 'the memo is final and can be downloaded');
-  await page.goto(base + '/Requests/Memo/' + (await page.locator('.memos a:has-text("Open")').getAttribute('href')).split('/').pop());
+  await page.waitForSelector('.memo-inline');
+  check(await page.locator('.memo-inline .pill.warn').count() === 0 && await page.locator('.memo-inline a:has-text("Download PDF")').count() === 1, 'the memo is final and can be downloaded');
+  await page.screenshot({ path: S + '/shots/89b-request-memo-inline.png', fullPage: true });
+  await page.goto(base + '/Requests/Memo/' + (await page.locator('.memo-inline a:has-text("Open")').getAttribute('href')).split('/').pop());
   const memoPage = await page.locator('.memo-page').textContent();
   check(memoPage.includes('Home Instruction Request for M.O. – BCA') && memoPage.includes('a BCA student, M.O., which began November 23, 2026') && memoPage.includes('$97.00 an hour'),
     'the memo shows the student initials, dates, rate and the checked wording');
@@ -1944,7 +1954,7 @@ async function login(page, email) {
   await page.screenshot({ path: S + '/shots/89-memo.png', fullPage: true });
   await login(page, 'admin@example.org');
   await page.goto(base + '/Requests/Detail/' + memoRun[1].runId);
-  const memoHref = await page.locator('.memos a:has-text("Open")').getAttribute('href');
+  const memoHref = await page.locator('.memo-inline a:has-text("Open")').getAttribute('href');
   await page.goto(base + memoHref);
   check((await page.locator('.memo-page').textContent()).includes('M.O.'), 'the approver (asked to act on the request) sees the initials too, as on the request page');
   const memoPdf = await page.request.get(base + memoHref + '?handler=Pdf');

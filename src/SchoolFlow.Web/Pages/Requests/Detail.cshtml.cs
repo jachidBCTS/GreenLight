@@ -91,6 +91,9 @@ public class DetailModel : PageModel
     public string? TicketUrl { get; private set; }
     /// <summary>The request's memos (queue #58), newest last; replaced ones are left out.</summary>
     public List<RunMemo> Memos { get; private set; } = new();
+    public List<MemoView> MemoViews { get; private set; } = new();
+    /// <summary>The person looking is the one who sent the request (no private messages for them).</summary>
+    public bool IsRequester { get; private set; }
     /// <summary>The draft memo this person's task asks them to check (queue #59), as editable paragraphs.</summary>
     public RunMemo? MemoToReview { get; private set; }
     public string MemoReviewJson { get; private set; } = "[]";
@@ -129,7 +132,9 @@ public class DetailModel : PageModel
         OthersWaiting = pending.Where(t => CanForward.Contains(t.Id) && !mine.Contains(t)).ToList();
         if (await _db.Attachments.AsNoTracking().CountAsync(a => a.RunId == id) >= 2) ZipUrl = $"/files/run/{id}/zip";
         PendingAssignees = pending.SelectMany(t => t.AssigneeList.Where(a => !t.HasApproved(a)).Concat(t.StandInPairs.Select(p => p.StandIn)).Concat(t.EscalatedList)).Distinct().ToList();
-        Comments = await _db.RunComments.AsNoTracking().Where(c => c.RunId == id).OrderBy(c => c.Id).ToListAsync();
+        // Queue #71: the requester never sees private messages.
+        IsRequester = string.Equals(Run.SubmitterEmail, User.Email(), StringComparison.OrdinalIgnoreCase);
+        Comments = await _db.RunComments.AsNoTracking().Where(c => c.RunId == id && (!IsRequester || !c.Private)).OrderBy(c => c.Id).ToListAsync();
         Decisions = tasks.Where(t => t.Status is ApprovalStatus.Approved or ApprovalStatus.Rejected or ApprovalStatus.Returned).OrderBy(t => t.Id).ToList();
         var isSubmitter = email.Length > 0 && run.SubmitterEmail == email;
         CanWithdraw = isSubmitter && run.Status is RunStatus.WaitingApproval or RunStatus.ChangesRequested && isSubmitter;
@@ -217,6 +222,8 @@ public class DetailModel : PageModel
         }
         LoadedContext = context;
         SeesStudents = seesStudents && !RosterProblem;
+        // Queue #70: memos are shown on the request page, above the approval, so the approver reads them first.
+        MemoViews = Memos.Select(m => MemoView.Build(m, LoadedContext, SeesStudents, RosterProblem)).ToList();
         // How answers read before the latest change ("Edited · was: …").
         var previous = context.GetValueOrDefault("_previous") as Dictionary<string, object?>;
         // The journey: what has happened, where it is now (and whose desk), and what is still to come.
@@ -332,11 +339,12 @@ public class DetailModel : PageModel
         return Page();
     }
 
-    public async Task<IActionResult> OnPostCommentAsync(int id, string? body, CancellationToken ct)
+    public async Task<IActionResult> OnPostCommentAsync(int id, string? body, string? visibility, CancellationToken ct)
     {
         var run = await _db.Runs.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
         if (run is null || !await _access.CanViewRunAsync(User, run, ct)) return NotFound();
-        Flash(await _runs.CommentAsync(run, User.Email(), User.DisplayName(), body, ct), "Message added.");
+        // Queue #71: private unless "public" is chosen; the requester's own messages are always public (RunService).
+        Flash(await _runs.CommentAsync(run, User.Email(), User.DisplayName(), body, ct, isPrivate: visibility != "public"), "Message added.");
         return Redirect($"/Requests/Detail/{id}#discussion");
     }
 

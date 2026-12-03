@@ -617,7 +617,7 @@ public sealed class WorkflowEngine
                         Log(state, node.Id, "warning", $"{Name(node)}: nobody was found for the memo's {label} line from the staff list{(memo.Header.Any(l => l.Label == label + ":") ? ", so the typed line is used" : ", so it is left out")}.");
                 if (memo.Paragraphs.Count == 0) throw new ExpressionException($"{Name(node)}: the memo has no paragraphs to show for this request.");
                 if (memo.Approved is { } line && line.Email.Length == 0 && line.Name.Length == 0)
-                    Log(state, node.Id, "warning", $"{Name(node)}: nobody has approved the step the memo's “{line.Label.TrimEnd(':')}” line names yet, so it is left blank.");
+                    Log(state, node.Id, "warning", $"{Name(node)}: nobody has approved the step the memo's “{line.Label.TrimEnd(':')}” line names yet. It is filled in when they approve (and the memo's PDF is saved then).");
                 var reviewers = node.Get("reviewers");
                 if (string.IsNullOrWhiteSpace(reviewers))
                 {

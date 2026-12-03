@@ -7,18 +7,13 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- #66 Memo approved line from a later step (Dec 3): when the memo's Approved line names a step that comes after the
-  memo (Home Instruction: memo → patcar@ checks wording → andshe@ approves), fill the line in once that person approves;
-  save the memo PDF to the form's folder (if one is set) only then, so a rejected request leaves none.
-- #67 Request page: Progress area folds out/in (Dec 3).
-- #68 Request page: "What was submitted" right below "Where this request is", and folds out/in (Dec 3).
-- #69 Request page: the approval box near the bottom; Discussion always last (Dec 3).
-- #70 Request page: a memo, when there is one, shows above the approval box so the approver reads it first (Dec 3).
-- #71 Discussion: choose who sees a note — public (with the requester) or private (approvers/people working on the
-  request only) (Dec 3). Bigger item: confirm who counts as "private" readers before starting.
+(none)
 
 ## Done
 
+- #66–#71 (Dec 3): memo approved line filled in when a later step approves (PDF saved then); request page: What was
+  submitted under "Where this request is" and Progress as fold-outs, memo shown in full above the approval box,
+  approval near the bottom, Discussion last; private/public messages (private by default, requester never sees private).
 - #65 Memo names from the staff list (Dec 3): "TO/FROM from the staff list" boxes on Make memo; Home
   Instruction form added to deploy/templates.
 - #64 Conference hotel box on the "5. Lodging" line (Dec 3): worksheet row 5 now holds {conference_hotel}; nights/rate/rooms

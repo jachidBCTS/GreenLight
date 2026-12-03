@@ -124,6 +124,60 @@
     </section>
 }
 
+<details class="panel fold" id="submitted" open>
+    <summary><h2>What was submitted</h2></summary>
+    @if (Model.RosterProblem) { <p class="flash warn">The student roster could not be reached just now, so students are shown by number only.</p> }
+    @if (Model.ZipUrl is not null) { <p><a class="btn small" href="@Model.ZipUrl" download><partial name="_Icons" model='"clip"' /> Download all files (.zip)</a></p> }
+    @if (Model.Fields.Count == 0)
+    {
+        <p class="muted">This request was started by a Freshservice ticket event, not a form.</p>
+    }
+    <dl class="answers">
+        @foreach (var f in Model.Fields)
+        {
+            @if (f.Heading)
+            {
+                <dt class="answers-head">@f.Label</dt><dd class="answers-head muted small">@f.Value</dd>
+                continue;
+            }
+            <dt>@f.Label
+                @if (f.PreviousValue is { } was)
+                {
+                    <span class="edit-badge" title="Previously: @was" tabindex="0">Edited · was: @(was.Length > 45 ? was[..45] + "…" : was)</span>
+                }
+            </dt>
+            @if (f.Files is not null)
+            {
+                <dd>
+                    <ul class="file-list">
+                        @foreach (var file in f.Files)
+                        {
+                            <li><a href="@file.Url" download><partial name="_Icons" model='"clip"' /> @file.Name</a> <span class="muted small">@file.Size</span></li>
+                        }
+                    </ul>
+                </dd>
+            }
+            else if (f.Rows is not null)
+            {
+                <dd class="full">
+                    <div class="table-wrap"><table class="table compact">
+                        <thead><tr>@foreach (var c in f.Columns!) { <th>@c</th> }</tr></thead>
+                        <tbody>@foreach (var row in f.Rows) { <tr>@foreach (var cell in row) { <td>@cell</td> }</tr> }</tbody>
+                    </table></div>
+                </dd>
+            }
+            else if (f.SignatureUrl is string signature)
+            {
+                <dd class="print-signature"><img class="sig-picture" src="@signature" alt="Signature of @f.Value" /><span class="muted small">@f.Value · signed electronically</span></dd>
+            }
+            else
+            {
+                <dd class="pre @(f.Waiting ? "muted" : "")">@f.Value</dd>
+            }
+        }
+    </dl>
+</details>
+
 @if (Model.Ticket is { } ticket)
 {
     <section class="panel ticket-live" aria-labelledby="ticket-title">
@@ -152,6 +206,68 @@
             </ul>
         }
     </section>
+}
+
+<details class="panel fold" id="progress">
+    <summary><h2>Progress <span class="muted small">(@Model.Events.Count)</span></h2></summary>
+    <ol class="timeline">
+        @foreach (var e in Model.Events)
+        {
+            <li class="tl-@e.Kind">
+                <span class="tl-dot"></span>
+                <div><div class="tl-msg">@e.Message</div><div class="muted small">@Ui.When(e.At)</div></div>
+            </li>
+        }
+        @if (RunStatus.IsWaitingOnPeople(Model.Run.Status) && Model.PendingAssignees.Count > 0)
+        {
+            <li class="tl-pending"><span class="tl-dot"></span><div><div class="tl-msg">Waiting on @string.Join(", ", Model.PendingAssignees)</div></div></li>
+        }
+    </ol>
+</details>
+
+@if (Model.PdfProblem is string pdfProblem)
+{
+    <div class="flash bad">
+        <span>The PDF could not be saved to its network folder: @pdfProblem</span>
+        <form method="post" asp-page-handler="RetryPdf"><button class="btn small">Save the PDF again</button></form>
+    </div>
+}
+@if (Model.CanShareLink)
+{
+    <details class="forward share-link panel">
+        <summary>Email a link</summary>
+        <form method="post" asp-page-handler="ShareLink" class="forward-form">
+            <label class="lbl" for="share-to">Email addresses <span class="muted">(up to 10, separated by commas)</span></label>
+            <input id="share-to" name="to" type="text" required maxlength="2600" autocomplete="off" data-people="multi" />
+            <label class="lbl" for="share-note">Note <span class="muted">(optional, sent to them)</span></label>
+            <input id="share-note" name="note" type="text" maxlength="1000" />
+            <p class="muted small" data-tip>They get an email with a link to this request and can open it (read-only), print it or save it as a PDF. Each person's email setting is followed. Recorded on the request and in the audit log.</p>
+            <div class="actions"><button class="btn">Send link</button></div>
+        </form>
+    </details>
+}
+
+@* Queue #70: each memo shown in full, above the approval, so the approver reads it first. *@
+@foreach (var view in Model.MemoViews)
+{
+    var memo = view.Row;
+    <details class="panel fold memo-inline" id="memo-@memo.Id" open>
+        <summary>
+            <h2><partial name="_Icons" model='"form"' /> Memo: @memo.Title
+                @if (memo.Status == RunMemoStatus.Draft) { <span class="pill warn">Draft — wording being checked</span> }
+                else if (Model.MyTasks.Count > 0) { <span class="pill info">Read before deciding</span> }
+            </h2>
+        </summary>
+        <div class="row memo-inline-actions">
+            <span class="muted small">Made @Ui.When(memo.CreatedAt)@(memo.ReviewedAt is DateTime checkedAt ? " · checked by " + memo.ReviewedBy + " " + Ui.When(checkedAt) : "")</span>
+            <a class="btn small" href="/Requests/Memo/@memo.Id" target="_blank" rel="noopener">Open / Print</a>
+            @if (Model.SeesStudents && memo.Status == RunMemoStatus.Final) { <a class="btn small" href="/Requests/Memo/@memo.Id?handler=Pdf">Download PDF</a> }
+        </div>
+        @if (view.Restricted) { <p class="muted small">Student details are hidden: you do not have access to this request's students.</p> }
+        <div class="memo-page memo-sheet">
+            <partial name="_MemoBody" model="view" />
+        </div>
+    </details>
 }
 
 @foreach (var task in Model.MyWork.Take(1))
@@ -280,120 +396,6 @@
     </section>
 }
 
-@if (Model.Memos.Count > 0)
-{
-    <section class="panel memos" aria-labelledby="memos-title">
-        <h2 id="memos-title"><partial name="_Icons" model='"form"' /> Memos</h2>
-        <ul class="memo-list">
-            @foreach (var memo in Model.Memos)
-            {
-                <li>
-                    <div><strong>@memo.Title</strong> @if (memo.Status == RunMemoStatus.Draft) { <span class="pill warn">Draft — wording being checked</span> }
-                        <div class="muted small">Made @Ui.When(memo.CreatedAt)@(memo.ReviewedAt is DateTime checkedAt ? " · checked by " + memo.ReviewedBy + " " + Ui.When(checkedAt) : "")</div></div>
-                    <div class="row">
-                        <a class="btn small" href="/Requests/Memo/@memo.Id" target="_blank" rel="noopener">Open</a>
-                        @if (Model.SeesStudents && memo.Status == RunMemoStatus.Final) { <a class="btn small" href="/Requests/Memo/@memo.Id?handler=Pdf">Download PDF</a> }
-                    </div>
-                </li>
-            }
-        </ul>
-    </section>
-}
-
-<div class="detail-grid">
-    <section class="panel">
-        <h2>Progress</h2>
-        <ol class="timeline">
-            @foreach (var e in Model.Events)
-            {
-                <li class="tl-@e.Kind">
-                    <span class="tl-dot"></span>
-                    <div><div class="tl-msg">@e.Message</div><div class="muted small">@Ui.When(e.At)</div></div>
-                </li>
-            }
-            @if (RunStatus.IsWaitingOnPeople(Model.Run.Status) && Model.PendingAssignees.Count > 0)
-            {
-                <li class="tl-pending"><span class="tl-dot"></span><div><div class="tl-msg">Waiting on @string.Join(", ", Model.PendingAssignees)</div></div></li>
-            }
-        </ol>
-    </section>
-    <section class="panel">
-        <h2>What was submitted</h2>
-        @if (Model.RosterProblem) { <p class="flash warn">The student roster could not be reached just now, so students are shown by number only.</p> }
-        @if (Model.ZipUrl is not null) { <p><a class="btn small" href="@Model.ZipUrl" download><partial name="_Icons" model='"clip"' /> Download all files (.zip)</a></p> }
-        @if (Model.Fields.Count == 0)
-        {
-            <p class="muted">This request was started by a Freshservice ticket event, not a form.</p>
-        }
-        <dl class="answers">
-            @foreach (var f in Model.Fields)
-            {
-                @if (f.Heading)
-                {
-                    <dt class="answers-head">@f.Label</dt><dd class="answers-head muted small">@f.Value</dd>
-                    continue;
-                }
-                <dt>@f.Label
-                    @if (f.PreviousValue is { } was)
-                    {
-                        <span class="edit-badge" title="Previously: @was" tabindex="0">Edited · was: @(was.Length > 45 ? was[..45] + "…" : was)</span>
-                    }
-                </dt>
-                @if (f.Files is not null)
-                {
-                    <dd>
-                        <ul class="file-list">
-                            @foreach (var file in f.Files)
-                            {
-                                <li><a href="@file.Url" download><partial name="_Icons" model='"clip"' /> @file.Name</a> <span class="muted small">@file.Size</span></li>
-                            }
-                        </ul>
-                    </dd>
-                }
-                else if (f.Rows is not null)
-                {
-                    <dd class="full">
-                        <div class="table-wrap"><table class="table compact">
-                            <thead><tr>@foreach (var c in f.Columns!) { <th>@c</th> }</tr></thead>
-                            <tbody>@foreach (var row in f.Rows) { <tr>@foreach (var cell in row) { <td>@cell</td> }</tr> }</tbody>
-                        </table></div>
-                    </dd>
-                }
-                else if (f.SignatureUrl is string signature)
-                {
-                    <dd class="print-signature"><img class="sig-picture" src="@signature" alt="Signature of @f.Value" /><span class="muted small">@f.Value · signed electronically</span></dd>
-                }
-                else
-                {
-                    <dd class="pre @(f.Waiting ? "muted" : "")">@f.Value</dd>
-                }
-            }
-        </dl>
-    </section>
-</div>
-
-@if (Model.PdfProblem is string pdfProblem)
-{
-    <div class="flash bad">
-        <span>The PDF could not be saved to its network folder: @pdfProblem</span>
-        <form method="post" asp-page-handler="RetryPdf"><button class="btn small">Save the PDF again</button></form>
-    </div>
-}
-@if (Model.CanShareLink)
-{
-    <details class="forward share-link panel">
-        <summary>Email a link</summary>
-        <form method="post" asp-page-handler="ShareLink" class="forward-form">
-            <label class="lbl" for="share-to">Email addresses <span class="muted">(up to 10, separated by commas)</span></label>
-            <input id="share-to" name="to" type="text" required maxlength="2600" autocomplete="off" data-people="multi" />
-            <label class="lbl" for="share-note">Note <span class="muted">(optional, sent to them)</span></label>
-            <input id="share-note" name="note" type="text" maxlength="1000" />
-            <p class="muted small" data-tip>They get an email with a link to this request and can open it (read-only), print it or save it as a PDF. Each person's email setting is followed. Recorded on the request and in the audit log.</p>
-            <div class="actions"><button class="btn">Send link</button></div>
-        </form>
-    </details>
-}
-
 <section class="panel" id="discussion">
     <h2>Discussion</h2>
     @if (Model.Comments.Count == 0) { <p class="muted">Questions and answers about this request appear here. Everyone involved is notified of new messages.</p> }
@@ -402,13 +404,29 @@
         {
             <li>
                 <span class="avatar">@Ui.Initials(c.AuthorName)</span>
-                <div><strong>@c.AuthorName</strong> <span class="muted small">@Ui.When(c.CreatedAt)</span><div class="pre">@c.Body</div></div>
+                <div><strong>@c.AuthorName</strong> <span class="muted small">@Ui.When(c.CreatedAt)</span>
+                    @if (c.Private) { <span class="pill warn" title="The requester cannot see this message">Private</span> }
+                    <div class="pre">@c.Body</div></div>
             </li>
         }
     </ul>
     <form method="post" asp-page-handler="Comment">
         <label class="lbl" for="comment-body">Add a message</label>
         <textarea id="comment-body" name="body" rows="2" maxlength="4000" required></textarea>
+        @if (Model.IsRequester)
+        {
+            <input type="hidden" name="visibility" value="public" />
+        }
+        else
+        {
+            @* Queue #71: private (everyone who can open the request except the requester) unless Public is chosen. *@
+            <fieldset class="note-who">
+                <legend class="lbl">Who can see it</legend>
+                <p class="muted small" data-tip>Private: everyone working on this request (approvers, task people, the form's owners, admins), but not @Model.Run.SubmitterName. Public: @Model.Run.SubmitterName sees it too. Both kinds are emailed to the people who can see them.</p>
+                <label><input type="radio" name="visibility" value="private" checked /> Private <span class="muted small">(not the requester)</span></label>
+                <label><input type="radio" name="visibility" value="public" /> Public <span class="muted small">(also @Model.Run.SubmitterName)</span></label>
+            </fieldset>
+        }
         <div class="actions"><button class="btn">Post message</button></div>
     </form>
 </section>

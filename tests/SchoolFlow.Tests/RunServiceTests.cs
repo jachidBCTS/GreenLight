@@ -3123,6 +3123,82 @@ public sealed class RunServiceTests : IDisposable
         Assert.Equal(new[] { "TO:", "FROM:", "DATE:", "RE:" }, memo.Header.Select(l => l.Label));
     }
 
+    private static WorkflowDefinition MemoBeforeApproval()
+    {
+        // Queue #66: start → memo → approval (the memo's approved line names it) → end.
+        var def = MemoWorkflow(folder: @"\\server\board");
+        def.Flow.Edges.Clear();
+        def.Flow.Edges.AddRange(new[] { new EdgeDef { From = "start", To = "memo" }, new EdgeDef { From = "memo", To = "ok" }, new EdgeDef { From = "ok", Port = "approved", To = "end" } });
+        return def;
+    }
+
+    private async Task<int> SubmitMemoFirstAsync(Workflow workflow)
+    {
+        await using var db = Db();
+        if (!await db.Users.AnyAsync(u => u.Email == "nurse@school.org"))
+        {
+            db.Users.Add(new AppUser { Email = "nurse@school.org", Name = "N Nurse", StudentAccess = true, LastSeenAt = DateTime.UtcNow });
+            db.Users.Add(new AppUser { Email = "boss@school.org", Name = "Andrea Boss", LastSeenAt = DateTime.UtcNow });
+            await db.SaveChangesAsync();
+        }
+        var (form, runId) = await Service(db).SubmitFormAsync(workflow, new Dictionary<string, object?>
+        {
+            ["student"] = new Dictionary<string, object?> { ["id"] = "20451" }, ["school"] = "BCA", ["start"] = "2026-11-23", ["rate"] = 97,
+        }, "nurse@school.org", "N Nurse", default);
+        Assert.True(form.IsValid);
+        return runId!.Value;
+    }
+
+    [Fact]
+    public async Task MakeMemo_BeforeItsApproval_FillsTheLineInWhenApproved_AndSavesThePdfThen()
+    {
+        var def = MemoBeforeApproval();
+        Assert.DoesNotContain(DefinitionValidator.Validate(def), i => i.IsError);
+        var runId = await SubmitMemoFirstAsync(await AddWorkflowAsync(def, "Memo first"));
+        await using (var db = Db())
+        {
+            var memo = System.Text.Json.JsonSerializer.Deserialize<FrozenMemo>((await db.RunMemos.SingleAsync(m => m.RunId == runId)).ContentJson, Json.Options)!;
+            Assert.True(Memos.WaitsForApproval(memo));
+            Assert.False(await db.PdfExports.AnyAsync(x => x.RunId == runId && x.MemoId != null));   // not saved before the approval
+        }
+        await DecideAsync(runId, "boss@school.org");
+        await using (var db = Db())
+        {
+            Assert.Equal(RunStatus.Completed, (await db.Runs.SingleAsync(r => r.Id == runId)).Status);
+            var memo = System.Text.Json.JsonSerializer.Deserialize<FrozenMemo>((await db.RunMemos.SingleAsync(m => m.RunId == runId)).ContentJson, Json.Options)!;
+            Assert.Equal(("boss@school.org", "Andrea Boss"), (memo.Approved!.Email, memo.Approved.Name));
+            Assert.Equal(1, await db.PdfExports.CountAsync(x => x.RunId == runId && x.MemoId != null));
+            Assert.Contains(await db.RunEvents.Where(e => e.RunId == runId).Select(e => e.Message).ToListAsync(), m => m.Contains("line was filled in (Andrea Boss)"));
+        }
+    }
+
+    [Fact]
+    public async Task MakeMemo_BeforeItsApproval_Rejected_SavesNoMemoPdf()
+    {
+        var runId = await SubmitMemoFirstAsync(await AddWorkflowAsync(MemoBeforeApproval(), "Memo first, rejected"));
+        await DecideAsync(runId, "boss@school.org", approved: false);
+        await using var db = Db();
+        Assert.Equal(RunStatus.Rejected, (await db.Runs.SingleAsync(r => r.Id == runId)).Status);
+        Assert.False(await db.PdfExports.AnyAsync(x => x.RunId == runId && x.MemoId != null));
+        Assert.True(Memos.WaitsForApproval(System.Text.Json.JsonSerializer.Deserialize<FrozenMemo>((await db.RunMemos.SingleAsync(m => m.RunId == runId)).ContentJson, Json.Options)!));
+    }
+
+    [Fact]
+    public async Task PrivateMessage_IsNotEmailedToTheRequester_AndTheRequesterCannotPostOne()
+    {
+        // Queue #71.
+        var runId = await SubmitMemoFirstAsync(await AddWorkflowAsync(MemoBeforeApproval(), "Private messages"));
+        await using var db = Db();
+        var run = await db.Runs.SingleAsync(r => r.Id == runId);
+        var before = await db.Notifications.CountAsync(n => n.UserEmail == "nurse@school.org");
+        Assert.True((await Service(db).CommentAsync(run, "boss@school.org", "Andrea Boss", "Only for approvers", default, isPrivate: true)).Ok);
+        Assert.Equal(before, await db.Notifications.CountAsync(n => n.UserEmail == "nurse@school.org"));
+        Assert.True((await Service(db).CommentAsync(run, "boss@school.org", "Andrea Boss", "For everyone", default, isPrivate: false)).Ok);
+        Assert.Equal(before + 1, await db.Notifications.CountAsync(n => n.UserEmail == "nurse@school.org"));
+        Assert.True((await Service(db).CommentAsync(run, "nurse@school.org", "N Nurse", "Thanks", default, isPrivate: true)).Ok);
+        Assert.Equal(new[] { true, false, false }, await db.RunComments.Where(c => c.RunId == runId).OrderBy(c => c.Id).Select(c => c.Private).ToListAsync());
+    }
+
     [Fact]
     public async Task MakeMemo_FillsInTheMemo_KeepsNoStudentDetails_AndSavesItsPdf()
     {

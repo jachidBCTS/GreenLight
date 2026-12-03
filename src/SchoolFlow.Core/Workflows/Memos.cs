@@ -64,6 +64,8 @@ public sealed class MemoLine
 public sealed class MemoApproval
 {
     public string Label { get; set; } = "";
+    /// <summary>Queue #66: the step (or chain position) the line names, so it can be filled in when they approve later.</summary>
+    public string Ref { get; set; } = "";
     public string Step { get; set; } = "";
     public string Email { get; set; } = "";
     public string Name { get; set; } = "";
@@ -141,6 +143,7 @@ public static class Memos
         {
             memo.Approved = FindApproval(def.ApprovedBy, flow, context) ?? new MemoApproval();
             memo.Approved.Label = string.IsNullOrWhiteSpace(def.ApprovedLabel) ? DefaultApprovedLabel : def.ApprovedLabel!.Trim();
+            memo.Approved.Ref = def.ApprovedBy!.Trim();
         }
         return memo;
     }
@@ -181,6 +184,10 @@ public static class Memos
         Flush();
         return parts.Any(p => p.F is not null || !string.IsNullOrWhiteSpace(p.T)) ? parts : new List<MemoPart>();
     }
+
+    /// <summary>Queue #66: the approved line names a step nobody has approved yet (filled in when they do).</summary>
+    public static bool WaitsForApproval(FrozenMemo memo) =>
+        memo.Approved is { } line && line.Ref.Length > 0 && line.Email.Length == 0 && line.Name.Length == 0;
 
     /// <summary>One person on a TO/FROM line: "Name, Title" (either may be missing).</summary>
     public static string PersonLine(string name, string title) =>

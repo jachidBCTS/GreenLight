@@ -1,0 +1,36 @@
+@model SchoolFlow.Web.Services.MemoView
+@* The memo's text (heading, approved line, TO/FROM/DATE/RE, paragraphs): the memo page, its PDF and the request page (queue #70). *@
+@{ var approved = Model.Made.Approved; }
+<div class="memo-title">
+    @if (Model.Heading.Length > 0) { <div class="memo-heading">@Model.Heading</div> }
+    @if (Model.Subheading.Length > 0) { <div class="memo-sub">@Model.Subheading</div> }
+</div>
+@if (approved is not null)
+{
+    <div class="memo-approved">
+        <div class="memo-approved-row">
+            <span>@approved.Label</span>
+            <span class="memo-approved-line">@(approved.Name.Length > 0 ? approved.Name : "")</span>
+        </div>
+        @if (approved.Name.Length > 0)
+        {
+            <div>@approved.Name@(approved.Title.Length > 0 ? ", " + approved.Title : "") @(approved.At is DateTime at ? at.ToString("MM/dd/yyyy") : "")</div>
+            <div class="muted small">Approved electronically in Greenlight</div>
+        }
+        else if (approved.Ref.Length > 0)
+        {
+            <div class="muted small no-print">Filled in when that step is approved.</div>
+        }
+    </div>
+}
+<hr class="memo-rule" />
+<dl class="memo-header">
+    @foreach (var line in Model.Header)
+    {
+        <dt>@line.Label</dt><dd>@line.Text</dd>
+    }
+</dl>
+<hr class="memo-rule thin" />
+<div class="memo-body">
+    @foreach (var paragraph in Model.Paragraphs) { <p>@paragraph</p> }
+</div>
