@@ -769,6 +769,10 @@ Known gaps (not requested yet, worth raising):
   `meal_last` only when trip_days ≥ 2 (Claude's guard so a day trip is not paid first AND last day — owner to confirm).
   Side effect: every trip now claims one person's meals, so the per diem box is always required (destination needed;
   a trip in a year GSA has not published cannot be submitted). Owner keeps a copy of the old form for student trips.
+  Review fix (Dec 3): tick box `claiming_meals` ("Claiming a meal allowance", ticked by default) gates `meal_first`,
+  `meal_full`, `meal_last` and the per diem box (`gsa.requiredWhen` = claiming_meals or hotel nights); the "meal rate not
+  known" rule moved from the read-only persons boxes to the tick box. Unticked = $0 meals, no destination lookup needed.
+  Request page: a completed task whose answers all have their own form spot no longer shows an empty heading.
   Verified: unit tests, browser test (instructions block on a form; travel worksheet). Not verified: a task-answer spot
   in the browser (unit-tested checker only), the email fixes in real Outlook.
 - **#56 Signature lines on approval chains**: chain config `signs.1` … `signs.8` and `signs.final`
