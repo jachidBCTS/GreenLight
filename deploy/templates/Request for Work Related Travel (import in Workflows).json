@@ -304,6 +304,9 @@
       {
        "number": "5.",
        "item": "Lodging",
+       "description": "{conference_hotel}"
+      },
+      {
        "description": "# of Nights at Hotel: {lodging_nights} x {lodging_rate} / night (limit {gsa_hotel_limit}) x {lodging_rooms} room(s)",
        "cost": "lodging"
       },
@@ -311,9 +314,6 @@
        "item": "Additional Lodging",
        "description": "# of Nights at Hotel: {lodging2_nights} x {lodging2_rate} / night x {lodging2_rooms} room(s)",
        "cost": "lodging2"
-      },
-      {
-       "description": "{conference_hotel}"
       },
       {
        "number": "6.",

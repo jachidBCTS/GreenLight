@@ -7,13 +7,12 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- #64 Travel worksheet: conference-hotel tick box on the "5. Lodging" line (Dec 3): like the owner's "Claiming a meal
-  allowance" box on "4. Meal Allowance" (their live form; not in the template), the "My hotel is the conference hotel"
-  box moves up to the row that starts section 5, and the nights/rate/rooms line goes under it. Update the template +
-  import file; tell the owner the builder rows to change on their live form.
+(none)
 
 ## Done
 
+- #64 Conference hotel box on the "5. Lodging" line (Dec 3): worksheet row 5 now holds {conference_hotel}; nights/rate/rooms
+  on the next line. Template + import file updated.
 - #60 Instructions block (Dec 2): "Instructions" in the Layout group; always-visible text, optional title, "Show only when".
 - #61 Task answers in their form spot (Dec 2): "Answer from a task" (group "Filled in later"); grey "Filled in by …" on
   the form; request page/printout show the task's answer there, not again under the task.
