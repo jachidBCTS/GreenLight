@@ -7,7 +7,10 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- #74 Notifications in two fold-outs (Dec 4): "Unread" (open) and "Read" (folded) on the Notifications page; under
+  "Read" a line saying read notifications are cleared after 7 days. Needs a real daily clean-up (today they are kept
+  7 years): delete notifications read more than 7 days ago (never unread ones, never ones whose email is still
+  waiting to go out); the requests themselves are untouched. Wording "removed" vs "archived": ask the owner.
 
 ## Done
 
