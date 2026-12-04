@@ -59,9 +59,10 @@
 
 <section class="panel" id="site">
     <h2>Emails and reminders</h2>
-    <p class="muted small" data-tip>The district name shows at the top and bottom of every email, so people can tell it is really from you (leave it blank to show none). New people start with the email choice below the first time they sign in; anyone can change their own on the Notifications page, and people who have already signed in keep what they have. The reminder days are used by every workflow step whose own "Remind every" and "Escalate after" boxes are blank; a step with its own number keeps it.</p>
+    <p class="muted small" data-tip>The district name shows at the top and bottom of every email, so people can tell it is really from you (leave it blank to show none). The Help page contact is who the Help page tells staff to contact (blank: "the Technology office"). New people start with the email choice below the first time they sign in; anyone can change their own on the Notifications page, and people who have already signed in keep what they have. The reminder days are used by every workflow step whose own "Remind every" and "Escalate after" boxes are blank; a step with its own number keeps it.</p>
     <form method="post" asp-page-handler="Site" class="dept-form">
         <div><label class="lbl" for="s-district">District name</label><input id="s-district" name="districtName" maxlength="@SiteSettings.MaxDistrictName" value="@Model.Site.DistrictName" placeholder="e.g. Northfield Public Schools" /></div>
+        <div><label class="lbl" for="s-contact">Help page contact</label><input id="s-contact" name="helpContact" maxlength="@SiteSettings.MaxDistrictName" value="@Model.Site.HelpContact" placeholder="e.g. Pat Rivera, Technology office" /></div>
         <div><label class="lbl" for="s-digest">Emails for new people</label>
             <select id="s-digest" name="defaultDigest">
                 <option value="" selected="@(Model.Site.DefaultDigestMinute is null)">Right away, one email each</option>

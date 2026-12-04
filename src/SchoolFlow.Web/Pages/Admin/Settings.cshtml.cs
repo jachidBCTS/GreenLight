@@ -97,18 +97,18 @@ public class SettingsModel : PageModel
         Site = await SiteSettings.LoadAsync(_db);
     }
 
-    /// <summary>Saves the district name, the email choice new people start with, and the reminder defaults.</summary>
-    public async Task<IActionResult> OnPostSiteAsync(string? districtName, string? defaultDigest, int? remindDays, int? escalateDays, CancellationToken ct)
+    /// <summary>Saves the district name, the Help page contact, the email choice new people start with, and the reminder defaults.</summary>
+    public async Task<IActionResult> OnPostSiteAsync(string? districtName, string? helpContact, string? defaultDigest, int? remindDays, int? escalateDays, CancellationToken ct)
     {
         var before = await SiteSettings.LoadAsync(_db, ct);
         var after = new SiteSettings.Values((districtName ?? "").Trim(), SiteSettings.ParseDigest(defaultDigest),
-            Math.Clamp(remindDays ?? before.RemindDays, 0, 60), Math.Clamp(escalateDays ?? before.EscalateDays, 0, 60));
+            Math.Clamp(remindDays ?? before.RemindDays, 0, 60), Math.Clamp(escalateDays ?? before.EscalateDays, 0, 60), (helpContact ?? "").Trim());
         await SiteSettings.SaveAsync(_db, after, User.DisplayName(), ct);
         after = await SiteSettings.LoadAsync(_db, ct);
         if (after != before)
         {
             _audit.Record(User, "settings.changed", "Emails and reminders",
-                $"District name “{after.DistrictName}”, new people get emails {Describe(after.DefaultDigestMinute)}, " +
+                $"District name “{after.DistrictName}”, help contact “{after.HelpContact}”, new people get emails {Describe(after.DefaultDigestMinute)}, " +
                 $"remind every {after.RemindDays} school day(s), escalate after {(after.EscalateDays == 0 ? "never" : after.EscalateDays + " school day(s)")}.");
             await _db.SaveChangesAsync(ct);
         }

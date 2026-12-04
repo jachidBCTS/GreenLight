@@ -14,7 +14,6 @@ public static class RunStatus
     public static bool IsFinished(string status) => status is Completed or Rejected or Cancelled;
     /// <summary>Waiting for someone to complete a Task step (fill in details, upload documents).</summary>
     public const string WaitingTask = "WaitingTask";
-    public static bool IsWaiting(string status) => status is WaitingApproval or WaitingTask or WaitingTicket;
     /// <summary>Waiting on a person: an approval or a task.</summary>
     public static bool IsWaitingOnPeople(string status) => status is WaitingApproval or WaitingTask;
 }

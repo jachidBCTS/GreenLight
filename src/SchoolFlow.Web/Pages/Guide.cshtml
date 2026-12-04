@@ -2,8 +2,10 @@
 @* The staff help guide (queue #20, approved by the owner Nov 24, 2026; draft in Claude Docs "Greenlight Help
    Guide"). Everyday staff only: no builder or admin pages. Screenshots: wwwroot/img/help, made with
    docs/help/help-shots.js. When a feature changes, change its section here too. *@
+@inject SchoolFlow.Web.Data.AppDbContext Db
 @{
     ViewData["Title"] = "Help";
+    var helpContact = (await SchoolFlow.Web.Services.SiteSettings.LoadAsync(Db)).HelpContact;
 }
 <div class="page-head">
     <div>
@@ -144,6 +146,6 @@
 
 <section class="help-contact" aria-labelledby="help-contact-title">
 <h2 id="help-contact-title">Getting more help</h2>
-<p>Stuck, or something in Greenlight looks wrong? Contact <strong>Jacob Hidalgo</strong>, who looks after Greenlight.</p>
+<p>Stuck, or something in Greenlight looks wrong? Contact <strong>@(helpContact.Length > 0 ? helpContact : "the Technology office")</strong>, who looks after Greenlight.</p>
 </section>
 </div>

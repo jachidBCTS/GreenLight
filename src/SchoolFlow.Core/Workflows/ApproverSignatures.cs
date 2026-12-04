@@ -81,9 +81,6 @@ public static class ApproverSignatures
             : null;
     }
 
-    /// <summary>The single approval step's line (queue #49).</summary>
-    public static FieldDef? LineFor(WorkflowDefinition def, NodeDef node) => node.Type == NodeTypes.Approval ? LineAt(def, node, "") : null;
-
     public static string StepName(NodeDef node) => string.IsNullOrWhiteSpace(node.Label) ? "an approval step" : node.Label!.Trim();
 
     /// <summary>Who signs, in words: "the approver at “Principal”", "step 2 of “Approvals”", "the final approver at “Approvals”".</summary>

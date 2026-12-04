@@ -7,7 +7,7 @@ public class PersonNameTests
 {
     [Theory]
     [InlineData("Abas_Ekrem", "Ekrem Abas")]
-    [InlineData("Hidalgo_Jacob", "Jacob Hidalgo")]
+    [InlineData("Rivera_Pat", "Pat Rivera")]
     [InlineData("Van Der Berg_Anna Maria", "Anna Maria Van Der Berg")]
     [InlineData("Smith, Pat", "Pat Smith")]
     [InlineData("Pat Principal", "Pat Principal")]

@@ -56,8 +56,6 @@ public static class Functions
     private static List<decimal> Numbers(object?[] args) =>
         Values.Flatten(args).Where(v => !Values.IsBlank(v)).Select(Values.ToNumber).ToList();
 
-    private static object? Arg(object?[] args, int i) => i < args.Length ? args[i] : null;
-
     private static int ToInt(object? v, string what)
     {
         var d = Values.ToNumber(v);
