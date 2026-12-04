@@ -1,5 +1,5 @@
 {
-  "//": "Staff list location (ActiveStaff.Location) -> student roster location (ActiveStudents.Location). Goes inside \"Students\": { ... \"Match\": { \"Locations\": { ... } } } in appsettings.Production.json. Districts (BCSS, BCTS) are the same in both views, so they need no match. BCTS student locations are number codes (owner, Nov 18): 20 Academy, 300 Applied Technology HS, 301 Northern Valley IDT, 302 Career Innovation HS, 70 Teterboro, 75 Paramus (Voc and Tec). Confirmed by the owner: DELTA PROGRAM @ IHHS = Delta Program-RIH. GATEWAY staff work with the Venture Program students. Bergen JDC students are not the district's and are deliberately matched to no staff location.",
+  "//": "Staff list location (ActiveStaff.Location) -> student roster location (ActiveStudents.Location). Goes inside \"Students\": { ... \"Match\": { \"Locations\": { ... } } } in appsettings.Production.json. Districts (BCSS, BCTS) are the same in both views, so they need no match. BCTS student locations are number codes (owner, Nov 18): 20 Academy, 300 Applied Technology HS, 301 Northern Valley IDT, 302 Career Innovation HS, 70 Teterboro, 75 Paramus (Voc and Tec). Confirmed by the owner: DELTA PROGRAM @ IHHS = Delta Program-RIH. GATEWAY staff work with the Venture Program students. Bergen JDC students are not the district's and are deliberately matched to no staff location. \"SchoolNames\" (queue #77, owner Dec 4, 2026) goes inside \"Students\": { ... } next to \"Match\" (not inside it): it only changes the school name people see for those codes, never who may see a student.",
   "Locations": {
     "BLESHMAN": "N. A. Bleshman Regional Day School",
     "BROWNSTONE": "Brownstone School",
@@ -53,5 +53,6 @@
     "PARAMUS TEC": "75",
     "PARAMUS VOC": "75",
     "GATEWAY": "Venture Program"
-  }
+  },
+  "SchoolNames": { "20": "BCA", "300": "ATHS", "301": "Northern Valley", "302": "CIHS", "70": "Teterboro", "75": "Paramus" }
 }

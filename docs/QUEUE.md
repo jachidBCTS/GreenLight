@@ -7,15 +7,12 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- #77 School names instead of numbers for students (Dec 4): the roster gives some BCTS schools as codes (20, 300,
-  301, 302, 70, 75); show a readable name wherever a student's school appears (lookup, request page, printout,
-  exports). New setting `Students:SchoolNames` (roster value → name shown), prefilled in the example settings file
-  and `deploy/student-location-match.json`; display only — access matching keeps using the roster's own values, so
-  `Students:Match:Locations` stays as it is. Names (owner, Dec 4): 20 BCA, 300 ATHS, 301 Northern Valley, 302 CIHS,
-  70 Teterboro, 75 Paramus.
+(none)
 
 ## Done
 
+- #77 School names for student codes (Dec 4): `Students:SchoolNames` in the settings file (20 BCA, 300 ATHS,
+  301 Northern Valley, 302 CIHS, 70 Teterboro, 75 Paramus); display only. See NOTES.
 - #76 Student field by district (Dec 4): fixed district or the one chosen on the form; search and the server check
   follow it, on top of each person's own student access. See NOTES.
 - #74 Notifications in two fold-outs (Dec 4): Unread (open) / Read (folded, "removed after 7 days"); read ones are

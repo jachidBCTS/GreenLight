@@ -234,6 +234,9 @@ public sealed record StudentInfo(string Id, string FirstName, string LastName, s
 {
     /// <summary>The student's district. Used only to decide who may see the student; never shown or stored.</summary>
     public string District { get; init; } = "";
+    /// <summary>The school exactly as the roster writes it (e.g. "20"), when <see cref="School"/> shows a friendlier
+    /// name from <c>Students:SchoolNames</c> (queue #77). Used only to decide who may see the student.</summary>
+    public string RosterSchool { get; init; } = "";
 
     public string Name => string.Join(", ", new[] { LastName, FirstName }.Where(p => !string.IsNullOrWhiteSpace(p)));
 }

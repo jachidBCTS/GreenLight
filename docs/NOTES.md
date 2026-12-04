@@ -917,4 +917,10 @@ Known gaps (not requested yet, worth raising):
   district is still never sent to the browser. `FormEvaluator.NormalizeStudent` refuses a student of another district
   ("That student is not in the chosen district"); roster districts are compared through `PlaceDistricts.Same`.
   The skill's format.md lists `student` under district settings.
+- **School names for student codes (#77, owner Dec 4, 2026):** `Students:SchoolNames` (roster value → name; owner's:
+  20 BCA, 300 ATHS, 301 Northern Valley, 302 CIHS, 70 Teterboro, 75 Paramus) in the example settings file and
+  `deploy/student-location-match.json`. `NamedSchoolRoster` wraps the roster (outside the 2-minute cache) and swaps
+  `StudentInfo.School` for the name, keeping the roster's value in `StudentInfo.RosterSchool`; `StudentFilter.Allows`
+  uses `RosterSchool`, so `Students:Match:Locations` keeps the codes. Applies to the lookup, request page, printout,
+  exports and old requests alike (only the ID is stored). The owner tried renaming in the view (Dec 4) and undid it.
 
