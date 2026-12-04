@@ -84,11 +84,13 @@ builder.Services.AddScoped<AccessService>();
 // The student roster is read live from the district's SQL Server (Students:ConnectionString and
 // Students:View); a development site without one uses a few made-up students.
 var rosterConnection = config["Students:ConnectionString"];
+// Students:SchoolNames turns school codes into names people recognise (queue #77); display only.
+var schoolNames = NamedSchoolRoster.FromConfig(config);
 if (!string.IsNullOrWhiteSpace(rosterConnection))
-    builder.Services.AddSingleton<IStudentRoster>(new CachedStudentRoster(new SqlServerStudentRoster(rosterConnection, config["Students:View"],
-        SqlServerStudentRoster.Parts.ToDictionary(p => p, p => config[$"Students:Columns:{p}"]))));
+    builder.Services.AddSingleton<IStudentRoster>(new NamedSchoolRoster(new CachedStudentRoster(new SqlServerStudentRoster(rosterConnection, config["Students:View"],
+        SqlServerStudentRoster.Parts.ToDictionary(p => p, p => config[$"Students:Columns:{p}"]))), schoolNames));
 else if (builder.Environment.IsDevelopment())
-    builder.Services.AddSingleton<IStudentRoster, SampleStudentRoster>();
+    builder.Services.AddSingleton<IStudentRoster>(new NamedSchoolRoster(new SampleStudentRoster(), schoolNames));
 else
     builder.Services.AddSingleton<IStudentRoster, NoStudentRoster>();
 // The staff list (same SQL Server; Staff:ConnectionString defaults to the roster's) says where each

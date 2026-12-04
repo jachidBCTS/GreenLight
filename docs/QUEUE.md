@@ -11,6 +11,8 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Done
 
+- #77 School names for student codes (Dec 4): `Students:SchoolNames` in the settings file (20 BCA, 300 ATHS,
+  301 Northern Valley, 302 CIHS, 70 Teterboro, 75 Paramus); display only. See NOTES.
 - #76 Student field by district (Dec 4): fixed district or the one chosen on the form; search and the server check
   follow it, on top of each person's own student access. See NOTES.
 - #74 Notifications in two fold-outs (Dec 4): Unread (open) / Read (folded, "removed after 7 days"); read ones are

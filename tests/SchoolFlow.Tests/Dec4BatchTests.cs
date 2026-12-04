@@ -106,3 +106,24 @@ public class Dec4BatchTests
         Assert.False(FormEvaluator.Evaluate(fixedForm, new Dictionary<string, object?> { ["student"] = new Dictionary<string, object?> { ["id"] = "1" } }, students: students, places: Places).IsValid);
     }
 }
+
+public class SchoolNameTests
+{
+    [Fact]
+    public async Task School_codes_show_as_names_but_access_still_uses_the_roster_value()
+    {
+        // Queue #77: the roster writes some schools as codes; people see the name from Students:SchoolNames.
+        var roster = new SchoolFlow.Web.Services.NamedSchoolRoster(new SchoolFlow.Web.Services.SampleStudentRoster(),
+            new Dictionary<string, string> { ["Teterboro"] = "TETO", ["  "] = "ignored" });
+        var found = await roster.FindAsync(new[] { "20451", "20453" }, default);
+        Assert.Equal("TETO", found["20451"].School);
+        Assert.Equal("Teterboro", found["20451"].RosterSchool);
+        Assert.Equal("Hackensack", found["20453"].School);           // no name set: shown as the roster writes it
+        // "Own location" access matches the roster's value, not the name shown.
+        var teterboroStaff = new SchoolFlow.Web.Services.StudentFilter(false, new[] { "Teterboro" }, Array.Empty<string>());
+        Assert.True(teterboroStaff.Allows(found["20451"]));
+        Assert.False(teterboroStaff.Allows(found["20453"]));
+        var hits = await roster.SearchAsync(new[] { "Oka" }, 15, teterboroStaff, default);
+        Assert.Equal("TETO", Assert.Single(hits).School);
+    }
+}

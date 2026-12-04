@@ -40,7 +40,7 @@ public sealed record StudentFilter(bool All, IReadOnlyCollection<string> Locatio
     private static bool In(IReadOnlyCollection<string> list, string value) =>
         value.Trim().Length > 0 && list.Any(v => string.Equals(v.Trim(), value.Trim(), StringComparison.OrdinalIgnoreCase));
 
-    public bool Allows(StudentInfo student) => All || In(Locations, student.School) || In(Districts, student.District);
+    public bool Allows(StudentInfo student) => All || In(Locations, student.RosterSchool.Length > 0 ? student.RosterSchool : student.School) || In(Districts, student.District);
 }
 
 /// <summary>
@@ -249,6 +249,41 @@ public sealed class StudentAnswers
             if (result.Values.TryGetValue(key, out var value)) context[key] = value;
         }
     }
+}
+
+/// <summary>
+/// Shows a readable school name where the roster writes a code (queue #77, owner Dec 4, 2026: 20 → BCA, 300 → ATHS, …),
+/// from <c>Students:SchoolNames</c> (roster value → name). Display only: who may see a student is still decided by the
+/// roster's own value (<see cref="StudentInfo.RosterSchool"/>), so <c>Students:Match:Locations</c> is unchanged.
+/// </summary>
+public sealed class NamedSchoolRoster : IStudentRoster
+{
+    private readonly IStudentRoster _inner;
+    private readonly IReadOnlyDictionary<string, string> _names;
+
+    public NamedSchoolRoster(IStudentRoster inner, IReadOnlyDictionary<string, string> names)
+    {
+        _inner = inner;
+        _names = new Dictionary<string, string>(names.Where(n => n.Key.Trim().Length > 0 && n.Value.Trim().Length > 0)
+            .ToDictionary(n => n.Key.Trim(), n => n.Value.Trim()), StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The names from the settings file (<c>Students:SchoolNames</c>); empty when there are none.</summary>
+    public static Dictionary<string, string> FromConfig(IConfiguration config) =>
+        config.GetSection("Students:SchoolNames").GetChildren().Where(c => !string.IsNullOrWhiteSpace(c.Value))
+            .ToDictionary(c => c.Key, c => c.Value!, StringComparer.OrdinalIgnoreCase);
+
+    public StudentInfo Name(StudentInfo s) =>
+        s.RosterSchool.Length == 0 && _names.TryGetValue(s.School.Trim(), out var name) ? s with { School = name, RosterSchool = s.School } : s;
+
+    public bool IsConfigured => _inner.IsConfigured;
+    public Task<string> TestAsync(CancellationToken ct) => _inner.TestAsync(ct);
+
+    public async Task<IReadOnlyList<StudentInfo>> SearchAsync(IReadOnlyList<string> words, int max, StudentFilter filter, CancellationToken ct) =>
+        (await _inner.SearchAsync(words, max, filter, ct)).Select(Name).ToList();
+
+    public async Task<IReadOnlyDictionary<string, StudentInfo>> FindAsync(IReadOnlyCollection<string> ids, CancellationToken ct) =>
+        (await _inner.FindAsync(ids, ct)).ToDictionary(kv => kv.Key, kv => Name(kv.Value), StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>
