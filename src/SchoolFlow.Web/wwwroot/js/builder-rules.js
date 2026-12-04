@@ -159,10 +159,10 @@
   // ---- the editors --------------------------------------------------------------------------
 
   /**
-   * deps: { h, formulaInput, markDirty, subjects(opts) -> [{ code, label, kind, options?: [[value, label]] }] }
+   * deps: { h, formulaInput, subjects(opts) -> [{ code, label, kind, options?: [[value, label]] }] }
    */
   SF.builderRules = function (deps) {
-    const { h, formulaInput, markDirty } = deps;
+    const { h, formulaInput } = deps;
 
     function selectBox(value, options, onChange, attrs) {
       const el = h('select', attrs || null, options.map(([v, label]) => h('option', { value: v }, label)));
@@ -433,7 +433,4 @@
 
     return { condition, calc };
   };
-
-  // The readers and writers, for quick checks while debugging.
-  SF.builderRules.internals = { readRule, conditionText, literal, readLiteral, splitTop };
 })();

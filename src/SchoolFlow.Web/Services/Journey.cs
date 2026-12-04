@@ -64,7 +64,6 @@ public static class Journey
         var node = def.Flow.Nodes.FirstOrDefault(n => n.Type == NodeTypes.Start);
         var reachedCurrent = false;
         var seen = new HashSet<string>();
-        var people = (string text) => string.Join(", ", text.Split(',', ';').Select(p => p.Trim()).Where(p => p.Length > 0).Select(nameOf));
 
         while (node is not null && seen.Add(node.Id) && stops.Count < 60)
         {

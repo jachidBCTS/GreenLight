@@ -100,7 +100,7 @@ dotnet run --project src/SchoolFlow.Web
 ```
 
 Open http://localhost:5080. In Development mode you get a sign-in screen with sample people
-(an admin, a teacher, a principal), a local SQLite database (`App_Data/schoolflow.db`), four example
+(an admin, a teacher, a principal), a local SQLite database (`App_Data/schoolflow.db`), five example
 workflows, and a **simulated** Freshservice — tickets get pretend numbers and nothing is sent.
 
 ```
@@ -111,7 +111,8 @@ node tests/e2e/smoke.js          # browser smoke test (needs Playwright and a fr
 ## Configuration
 
 Settings come from `appsettings.json`, `appsettings.Production.json` or environment variables
-(`Section__Key`). **Keep secrets out of source control** — use environment variables on the server.
+(`Section__Key`). **Keep secrets out of source control** — put them in the server's `appsettings.Production.json`
+or in environment variables.
 
 | Setting | Purpose |
 | --- | --- |
@@ -143,9 +144,7 @@ Leaving the Freshservice domain or key empty keeps the site in simulation mode (
 
 Everyone in the tenant can sign in, submit forms and approve requests sent to them. To limit who
 can sign in at all (for example staff only), turn on *Assignment required* for the enterprise
-application in Entra and assign the right groups.
-
-Roles and permissions are described under [Permissions](#permissions) below.
+application in Entra and assign the right groups (deployment guide, section 5). Do this before going live.
 
 ### Permissions
 
@@ -186,10 +185,6 @@ view on the Requests page); and admins. Attachments follow the same rule.
 publishing, deletion, owner and audience changes, final-approver changes, cancelled and retried
 requests, and every time an admin approves or rejects on someone's behalf (which is also written on
 the request's own timeline). Entries are never edited or removed by the app.
-
-**Staff only.** SchoolFlow lets in anyone your Entra app registration lets in. To keep students and
-others out, set *Assignment required* on the enterprise application and assign your staff group —
-see the deployment guide.
 
 ### Email through Microsoft 365
 
@@ -247,8 +242,7 @@ see notifications in the app. Addresses outside the sender's domain get the emai
   up to 10 MB each by default. The first bytes must match the type, so a program renamed to `.pdf`
   is refused. Files are always served as downloads, never displayed inside the site.
 - **Who can open a file:** the person who uploaded it; and once submitted, anyone who can open that
-  request — the requester, anyone asked to approve it, builders and admins. Everyone else gets
-  "not found".
+  request (see *Who can see a request* above). Everyone else gets "not found".
 - **Freshservice:** the ticket is created first, then the files are added in a second call. If
   Freshservice refuses them, the ticket and the request still go ahead and the request's timeline
   says which files were left out. Freshservice allows 40 MB of attachments per ticket.
@@ -307,7 +301,8 @@ checks), upgrades and troubleshooting. In short:
 1. Install the [.NET 8 Hosting Bundle](https://dotnet.microsoft.com/download/dotnet/8.0) on the server.
 2. `dotnet publish src/SchoolFlow.Web -c Release -o publish` and copy `publish` to the server.
 3. Create an IIS site (HTTPS binding) pointing at that folder; app pool "No Managed Code".
-4. Set the configuration values above as environment variables on the app pool or in `web.config`.
+4. Put the configuration values above in `appsettings.Production.json` in the site folder (or set them as
+   environment variables on the app pool).
 5. For SQLite, give the app pool identity write access to the database folder and set an absolute
    path in `Database:ConnectionString` (e.g. `Data Source=D:\Data\schoolflow.db`). For more than a
    handful of simultaneous users, use SQL Server.
@@ -316,7 +311,9 @@ checks), upgrades and troubleshooting. In short:
 
 `.github/workflows/build.yml` runs on every pull request and on `main`: it runs the tests on Windows,
 builds the IIS package, installs IIS on the build machine, starts the package there as a real site
-and checks it answers, then attaches the package (**SchoolFlow-windows**) to the run for download.
+and checks it answers, then attaches the package (**SchoolFlow-windows**) to the run for download. Once every
+check has passed it also attaches the ready-to-install update package (**Greenlight-update-run-…**, with
+`Update-SchoolFlow.ps1`, READ-ME-FIRST.txt and the import templates).
 
 ## Project layout
 

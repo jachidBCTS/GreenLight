@@ -126,7 +126,7 @@ h2 { font-size: 18px; font-weight: 800; margin: 0 0 12px; }
    looks at you and drives off in a puff of smoke. Everything is in "sprite pixels" (the man is
    300 tall, the car 760 wide); the scene is scaled to fit the screen. */
 (() => {
-  const SRC = 'sprites/';
+  const SRC = '../../src/SchoolFlow.Web/wwwroot/img/egg/';   // the app's own sprites
   const F = { // width, height, anchor x (middle of his body); bottoms line up at his feet
     f1: [158, 295, 68], f2: [160, 295, 76], f3: [168, 297, 69], fwave: [163, 300, 66],
     wave: [159, 300, 64], 'wave-g': [159, 300, 64],
@@ -211,7 +211,7 @@ h2 { font-size: 18px; font-weight: 800; margin: 0 0 12px; }
       // shades drop on
       { d: 1.2, start() { shades.hidden = false; },
         run(t) {
-          const p = Math.min(1, t / 0.55), drop = (1 - ease(p)) * 140 + (p >= 1 ? 0 : 0);
+          const p = Math.min(1, t / 0.55), drop = (1 - ease(p)) * 140;
           shades.style.left = (st.x - 64 + 46) + 'px'; shades.style.bottom = (G + 300 - 31 - 16 + drop) + 'px';
           if (t >= 0.55 && st.frame !== 'wave-g') { st.frame = 'wave-g'; shades.hidden = true; glint(); }
         } },

@@ -25,7 +25,7 @@ So far the database has only been created from a console, signed in as you. The 
 app pool's account, which needs its own sign-in to SQL Server.
 
 1. Make sure the app pool's account has a SQL Server login and is a member of `db_owner` on the
-   `SchoolFlow` database (or the permissions in `deploy/database.sql`). The deploy guide, step 3, has
+   `SchoolFlow` database (or the permissions in `deploy/database.sql`). The deploy guide, section 3, has
    the exact commands for your DBA.
 2. Recycle the app pool (IIS Manager → Application Pools → SchoolFlow → Recycle), then browse to
    `https://forms.bergen.org/healthz`.
@@ -145,7 +145,7 @@ After the site has been running for an hour, open System check. Every job under 
 should be green ("Running normally"), apart from *Email sending* if email is off.
 If they are amber ("Late") or the site "last started" a few minutes ago every time you look, the app
 pool is stopping when idle: set **Start Mode = AlwaysRunning** and **Idle Time-out = 0** (deploy guide,
-step 4 and *Background work*).
+section 4 and *Background work*).
 
 ## 9. Going live
 

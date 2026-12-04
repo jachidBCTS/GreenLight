@@ -1,11 +1,6 @@
 using Microsoft.Extensions.Configuration;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
 using SchoolFlow.Core;
-using SchoolFlow.Core.Expressions;
-using SchoolFlow.Core.Forms;
-using SchoolFlow.Core.Freshservice;
 using SchoolFlow.Core.Workflows;
 using SchoolFlow.Web.Data;
 using SchoolFlow.Web.Services;
@@ -219,7 +214,7 @@ public sealed partial class RunServiceTests
         var scope = Scope(db);
         var roster = new SampleStudentRoster();
         async Task<string[]> Sees(string email) =>
-            (await roster.SearchAsync(new[] { "o" }.Concat(new string[0]).ToList(), 15, await scope.FilterForAsync(email) ?? StudentFilter.Nobody, default))
+            (await roster.SearchAsync(new[] { "o" }, 15, await scope.FilterForAsync(email) ?? StudentFilter.Nobody, default))
             .Select(x => x.LastName).OrderBy(n => n).ToArray();
         // (the sample roster: Okafor at Teterboro and Okon at Paramus, both BCTS; Ruiz at Hackensack, BCSS)
         Assert.Equal(new[] { "Okafor" }, await Sees("teacher@example.org"));                 // own location only, not Okon at Paramus

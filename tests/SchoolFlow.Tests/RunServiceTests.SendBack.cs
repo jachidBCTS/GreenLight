@@ -1,11 +1,4 @@
-using Microsoft.Extensions.Configuration;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
-using SchoolFlow.Core;
-using SchoolFlow.Core.Expressions;
-using SchoolFlow.Core.Forms;
-using SchoolFlow.Core.Freshservice;
 using SchoolFlow.Core.Workflows;
 using SchoolFlow.Web.Data;
 using SchoolFlow.Web.Services;
@@ -35,7 +28,7 @@ public sealed partial class RunServiceTests
             var workflow = await db.Workflows.SingleAsync(w => w.Name == "Technology Purchase Request");
             var input = PurchaseInput(300);
             input.Remove("approver_email");                                // hidden now: the form no longer asks for it
-            var (form, result) = await Service(db).ResubmitAsync(runId, input, "t@school.org", "T Teacher", default);
+            var (_, result) = await Service(db).ResubmitAsync(runId, input, "t@school.org", "T Teacher", default);
             Assert.True(result.Ok, result.Error);
         }
         await using var check = Db();

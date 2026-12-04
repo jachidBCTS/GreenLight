@@ -89,9 +89,9 @@ public static class Ui
         };
     }
 
-    /// <summary>Formats a stored field value for read-only display.</summary>
     private static readonly System.Text.RegularExpressions.Regex DateOnlyText = new(@"^\d{4}-\d{2}-\d{2}$");
 
+    /// <summary>Formats a stored field value for read-only display.</summary>
     public static string Display(object? value, string type, string? format, int? decimals)
     {
         if (Values.IsBlank(value)) return "—";

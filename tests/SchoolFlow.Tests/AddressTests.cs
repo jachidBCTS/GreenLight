@@ -1,7 +1,6 @@
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using SchoolFlow.Web.Services;
-using Xunit;
 
 namespace SchoolFlow.Tests;
 
@@ -36,13 +35,8 @@ public class AddressTests
 
     private sealed class FailingSource : IAddressSource
     {
-        public int Calls;
         public bool IsConfigured => true;
-        public Task<IReadOnlyList<AddressSuggestion>> SearchAsync(string query, CancellationToken ct)
-        {
-            Calls++;
-            throw new HttpRequestException("no network");
-        }
+        public Task<IReadOnlyList<AddressSuggestion>> SearchAsync(string query, CancellationToken ct) => throw new HttpRequestException("no network");
     }
 
     [Fact]

@@ -1,11 +1,6 @@
-using Microsoft.Extensions.Configuration;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
 using SchoolFlow.Core;
-using SchoolFlow.Core.Expressions;
 using SchoolFlow.Core.Forms;
-using SchoolFlow.Core.Freshservice;
 using SchoolFlow.Core.Workflows;
 using SchoolFlow.Web.Data;
 using SchoolFlow.Web.Services;
@@ -302,10 +297,7 @@ public sealed partial class RunServiceTests
     public void TravelImportFile_MatchesTheStarterTemplate()
     {
         // The skill example (copied into the update package's templates folder) is the travel form for sites with an older one.
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "CLAUDE.md"))) dir = dir.Parent;
-        Assert.NotNull(dir);
-        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(dir!.FullName, ".claude", "skills", "greenlight-form-designer", "examples", "work-related-travel.json")));
+        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(FormDesignerSkillTests.SkillDir(), "examples", "work-related-travel.json")));
         var file = Json.Serialize(Json.ParseDefinition(doc.RootElement.GetProperty("definition").GetRawText()));
         Assert.Equal(Json.Serialize(Json.ParseDefinition(SeedData.Templates.Single(t => t.Name == "Travel").Json)), file);
     }
@@ -314,9 +306,7 @@ public sealed partial class RunServiceTests
     public void HomeInstructionImportFile_PassesTheChecks_AndTakesMemoNamesFromTheStaffList()
     {
         // Queue #65: the Home Instruction form (skill example, copied into the update package's templates folder), TO/FROM from the staff list.
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "CLAUDE.md"))) dir = dir.Parent;
-        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(dir!.FullName, ".claude", "skills", "greenlight-form-designer", "examples", "home-instruction-notification.json")));
+        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(FormDesignerSkillTests.SkillDir(), "examples", "home-instruction-notification.json")));
         var def = Json.ParseDefinition(doc.RootElement.GetProperty("definition").GetRawText());
         var issues = DefinitionValidator.Validate(def);
         Assert.DoesNotContain(issues, i => i.IsError);

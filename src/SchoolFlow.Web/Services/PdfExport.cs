@@ -101,11 +101,11 @@ public sealed class PdfExportPasses
         await next();
     }
 
-    /// <summary>The request a "PDF export" identity may view, if this is one.</summary>
     /// <summary>Whether this "PDF export" identity may open a test request (see <see cref="Issue"/>).</summary>
     public static bool MayOpenTest(ClaimsPrincipal user) =>
         user.Identity?.AuthenticationType == AuthType && user.HasClaim(c => c.Type == TestClaim);
 
+    /// <summary>The request a "PDF export" identity may view, if this is one.</summary>
     public static int? RunOf(ClaimsPrincipal user) =>
         user.Identity?.AuthenticationType == AuthType && int.TryParse(user.FindFirst(RunClaim)?.Value, out var id) ? id : null;
 }
@@ -266,13 +266,7 @@ public sealed class PdfExportService
     {
         if (run.IsTest || string.IsNullOrWhiteSpace(form.SavePdfFolder)) return;
         var folder = form.SavePdfFolder.Trim();
-        var values = new Dictionary<string, string>
-        {
-            ["form"] = run.WorkflowName, ["id"] = run.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), ["title"] = run.Title,
-            ["requester"] = string.IsNullOrWhiteSpace(run.SubmitterName) ? run.SubmitterEmail : run.SubmitterName,
-            ["department"] = run.DepartmentName, ["date"] = Ui.Local(DateTime.UtcNow).ToString("yyyy-MM-dd"),
-        };
-        var name = PdfFileName.Make(form.SavePdfName, values, run.Id);
+        var name = RequestFileName(run, form);
         db.PdfExports.Add(new PdfExport { RunId = run.Id, Folder = folder, FileName = name, CreatedAt = DateTime.UtcNow, NextTryAt = DateTime.UtcNow });
         events.Add(new RunEventRow { RunId = run.Id, Kind = "info", Message = $"A PDF will be saved to {folder} as “{name}”." });
     }
@@ -282,16 +276,22 @@ public sealed class PdfExportService
     {
         if (run.IsTest || string.IsNullOrWhiteSpace(form.SavePdfFolder)) return;
         var folder = form.SavePdfFolder.Trim();
+        var request = RequestFileName(run, form);
+        var name = PdfFileName.Make(request[..^4] + " - " + memo.Title.Replace("{", "(").Replace("}", ")"), new Dictionary<string, string>(), run.Id);
+        db.PdfExports.Add(new PdfExport { RunId = run.Id, Memo = memo, Folder = folder, FileName = name, CreatedAt = DateTime.UtcNow, NextTryAt = DateTime.UtcNow });
+        events.Add(new RunEventRow { RunId = run.Id, Kind = "info", Message = $"The memo “{memo.Title}” will be saved as a PDF to {folder} as “{name}”." });
+    }
+
+    /// <summary>The request's PDF file name, from the form's naming pattern.</summary>
+    private static string RequestFileName(WorkflowRun run, FormDefinition form)
+    {
         var values = new Dictionary<string, string>
         {
             ["form"] = run.WorkflowName, ["id"] = run.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), ["title"] = run.Title,
             ["requester"] = string.IsNullOrWhiteSpace(run.SubmitterName) ? run.SubmitterEmail : run.SubmitterName,
             ["department"] = run.DepartmentName, ["date"] = Ui.Local(DateTime.UtcNow).ToString("yyyy-MM-dd"),
         };
-        var request = PdfFileName.Make(form.SavePdfName, values, run.Id);
-        var name = PdfFileName.Make(request[..^4] + " - " + memo.Title.Replace("{", "(").Replace("}", ")"), new Dictionary<string, string>(), run.Id);
-        db.PdfExports.Add(new PdfExport { RunId = run.Id, Memo = memo, Folder = folder, FileName = name, CreatedAt = DateTime.UtcNow, NextTryAt = DateTime.UtcNow });
-        events.Add(new RunEventRow { RunId = run.Id, Kind = "info", Message = $"The memo “{memo.Title}” will be saved as a PDF to {folder} as “{name}”." });
+        return PdfFileName.Make(form.SavePdfName, values, run.Id);
     }
 
     /// <summary>A memo's PDF made now, for "Download PDF" (queue #58). Throws with a plain message on failure.</summary>

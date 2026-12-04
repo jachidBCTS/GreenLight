@@ -10,11 +10,6 @@ public sealed record PerDiemArea(string City, string County, string State, decim
     int? RatesYear = null);
 
 /// <summary>
-/// What the server looked up for the per diem fields of a form: GSA's rates by (ZIP code, fiscal year),
-/// with null for a lookup that failed, and the standard rate the district keeps for when GSA cannot answer.
-/// Built by the web app before the form is evaluated, so evaluating stays free of network calls.
-/// </summary>
-/// <summary>
 /// The State Department's foreign per diem rates for one place (queue #41): a country and a post (city), or the
 /// country's "Other" rate for anywhere else in it. Seasons are month/day ranges (MMDD numbers, e.g. 0101–1231).
 /// </summary>
@@ -30,6 +25,11 @@ public sealed record ForeignSeason(int Start, int End, decimal Lodging, decimal 
     }
 }
 
+/// <summary>
+/// What the server looked up for the per diem fields of a form: GSA's rates by (ZIP code, fiscal year),
+/// with null for a lookup that failed, and the standard rate the district keeps for when GSA cannot answer.
+/// Built by the web app before the form is evaluated, so evaluating stays free of network calls.
+/// </summary>
 public sealed class PerDiemDirectory
 {
     public Dictionary<(string Zip, int FiscalYear), PerDiemArea?> Areas { get; } = new();

@@ -328,7 +328,7 @@
    */
   function formulaInput(value, onChange, opts) {
     opts = opts || {};
-    const area = h('textarea', { rows: opts.rows || (opts.template ? 2 : 2), class: opts.template ? 'b-template' : 'b-formula', spellcheck: opts.template ? 'true' : 'false',
+    const area = h('textarea', { rows: opts.rows || 2, class: opts.template ? 'b-template' : 'b-formula', spellcheck: opts.template ? 'true' : 'false',
       placeholder: opts.placeholder || null });
     area.value = value || '';
     autosize(area);
@@ -482,7 +482,7 @@
     return out;
   }
 
-  const rules = SF.builderRules({ h, formulaInput, markDirty: () => markDirty(), subjects: ruleSubjects });
+  const rules = SF.builderRules({ h, formulaInput, subjects: ruleSubjects });
 
   function openPicker(area, opts, done) {
     const search = h('input', { type: 'search', placeholder: 'Search fields and functions…' });
@@ -784,8 +784,8 @@
       h('h4', { class: 'b-section' }, 'When a request is finished'),
       row('Also email', (() => {
         const box = textInput(form.notifyWhenDone, (v) => { form.notifyWhenDone = clean(v); }, { placeholder: 'e.g. businessoffice@school.org, [Business Office]' });
-        const input = box.matches && box.matches('input') ? box : box.querySelector('input');
-        if (input) { input.setAttribute('data-people', 'multi'); input.setAttribute('autocomplete', 'off'); }
+        box.setAttribute('data-people', 'multi');
+        box.setAttribute('autocomplete', 'off');
         return box;
       })(), 'When a request of this form is completed, these people get an email with a link to it, where they can print it or save it as a PDF. They can open that request (read-only). Emails or [Team name]s, separated by commas. The requester always gets their own “Completed” email. Each person\'s email setting (right away or daily summary) is followed.'),
       state.isAdmin
@@ -1252,9 +1252,6 @@
       }
     } }, canvasInner);
     const inspector = h('aside', { class: 'bld-inspector' });
-    const scroll = { left: 0, top: 0 };
-    const old = body.querySelector('.fl-canvas');
-    if (old) { scroll.left = old.scrollLeft; scroll.top = old.scrollTop; }
     body.append(palette, canvas, inspector);
     renderNodes();
     if (!lastScroll.set) {

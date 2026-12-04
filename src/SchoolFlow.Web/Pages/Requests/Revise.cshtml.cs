@@ -34,7 +34,11 @@ public class ReviseModel : PageModel
         LetterheadUrl = await Letterhead.UrlAsync(_db, run.WorkflowId);
         Asked = await _db.ApprovalTasks.AsNoTracking().Where(t => t.RunId == id && t.Status == ApprovalStatus.Returned)
             .OrderByDescending(t => t.Id).FirstOrDefaultAsync();
-        var form = SchoolFlow.Core.Workflows.ApproverSignatures.LockForRequester(Json.ParseDefinition(run.DefinitionJson)).Form;
+        var definition = Json.ParseDefinition(run.DefinitionJson);
+        // Requests keep only a student's number, so student answers (and anything worked out from them)
+        // get no "Was: …", as on the request page. Worked out before locking, which changes the signature lines.
+        var studentKeys = SchoolFlow.Core.Forms.StudentData.KeysOf(definition);
+        var form = SchoolFlow.Core.Workflows.ApproverSignatures.LockForRequester(definition).Form;
         // The requester is not offered "save for later" or "copy from previous" here: this is an edit of one request.
         form.AllowCopy = null;
         FormJson = Json.Serialize(form).Replace("<", "\\u003c");
@@ -45,9 +49,6 @@ public class ReviseModel : PageModel
             if (context.TryGetValue(field.Key, out var value)) values[field.Key] = value;
         ValuesJson = Json.Serialize(values).Replace("<", "\\u003c");
         var shown = new Dictionary<string, string>();
-        // Requests keep only a student's number, so student answers (and anything worked out from them)
-        // get no "Was: …", as on the request page.
-        var studentKeys = SchoolFlow.Core.Forms.StudentData.KeysOf(Json.ParseDefinition(run.DefinitionJson));
         foreach (var field in form.Fields.Where(f => !FieldTypes.IsLayout(f.Type) && !studentKeys.Contains(f.Key)))
         {
             if (!context.TryGetValue(field.Key, out var value)) continue;

@@ -64,11 +64,5 @@
     return { get: clean, set };
   }
 
-  /** "Team leader: a@x.org → Principal: b@x.org, c@x.org (all)" */
-  function describeChain(steps) {
-    return (steps || []).map((s) => s.name + ': ' + (s.approvers || []).join(', ') + (s.rule === 'all' && (s.approvers || []).length > 1 ? ' (all)' : '')).join('  →  ');
-  }
-
   window.SF.chainEditor = chainEditor;
-  window.SF.describeChain = describeChain;
 })();

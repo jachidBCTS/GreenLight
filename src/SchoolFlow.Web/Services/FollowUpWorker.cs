@@ -1,9 +1,3 @@
-using System.Security.Claims;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
-using SchoolFlow.Core;
-using SchoolFlow.Web.Data;
-
 namespace SchoolFlow.Web.Services;
 
 /// <summary>Hourly: approval reminders and escalation. Every 15 minutes: check Freshservice for tickets that requests are waiting on.</summary>

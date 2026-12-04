@@ -1,11 +1,6 @@
-using Microsoft.Extensions.Configuration;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
 using SchoolFlow.Core;
 using SchoolFlow.Core.Expressions;
-using SchoolFlow.Core.Forms;
-using SchoolFlow.Core.Freshservice;
 using SchoolFlow.Core.Workflows;
 using SchoolFlow.Web.Data;
 using SchoolFlow.Web.Services;
@@ -252,7 +247,7 @@ public sealed partial class RunServiceTests
             Assert.Equal(RunStatus.WaitingTicket, run.Status);    // the ticket step ran, against the simulator
             Assert.Empty(_freshservice.Calls);                    // ...not the site's Freshservice
             // A real ticket event with the same number does not move a test request on.
-            var outcome = await Service(db).HandleTicketEventAsync(Json.ToValues($"{{\"ticket\":{{\"id\":\"INC-{run.WaitingTicketId}\",\"status\":4}}}}"), default);
+            await Service(db).HandleTicketEventAsync(Json.ToValues($"{{\"ticket\":{{\"id\":\"INC-{run.WaitingTicketId}\",\"status\":4}}}}"), default);
             Assert.Equal(RunStatus.WaitingTicket, (await db.Runs.AsNoTracking().SingleAsync(r => r.Id == runId)).Status);
         }
     }

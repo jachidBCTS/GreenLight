@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Mvc;
 using SchoolFlow.Core.Freshservice;
 using SchoolFlow.Web.Data;
 using SchoolFlow.Web.Services;

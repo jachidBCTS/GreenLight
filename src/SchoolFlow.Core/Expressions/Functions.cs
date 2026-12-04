@@ -13,8 +13,6 @@ public static class Functions
 
     public static IReadOnlyList<FunctionInfo> Catalog { get; }
 
-    public static bool Exists(string name) => Table.ContainsKey(name);
-
     internal static object? Invoke(CallNode call, Scope scope)
     {
         if (!Table.TryGetValue(call.Name, out var def))

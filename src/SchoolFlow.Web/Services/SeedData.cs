@@ -35,8 +35,6 @@ public static class SeedData
         Add(db, "Escalate urgent tickets (example)", "Ticket-triggered example: adds a private note when an urgent ticket arrives. Unpublished — open it in the builder to see how it works.", "Help Desk", "rose", Escalate, publish: false);
         // Its bus booking goes to the Transportation team, which a real site fills in first (Admin → Teams).
         Add(db, "Field Trip Request", "Plan a trip, choose who signs it off, and reuse last year's request as a starting point.", "Trips", "green", FieldTrip, publish: sampleDepartments);
-        // The approvers of the travel form are real people the school must name. With the example
-        // people (development) it is published; otherwise it stays a draft until an admin fills them in.
         // Rates the district keeps (Admin → Rates). Each is added once, if missing, so an existing site
         // gains new ones on its next start. Mileage starts at 0 on a real site (the district sets it, and the
         // form refuses to cost miles until then). The GSA standard rates are only a fallback for when
@@ -56,6 +54,8 @@ public static class SeedData
             foreach (var (name, example) in StarterTeams)
                 db.Teams.Add(new Team { Name = name, Members = sampleDepartments ? ApprovalTask.Pack(new[] { example }) : "", UpdatedAt = DateTime.UtcNow });
         }
+        // The approvers of the travel form are real people the school must name. With the example
+        // people (development) it is published; otherwise it stays a draft until an admin fills them in.
         Add(db, "Request for Work Related Travel", "Conference, workshop or meeting travel, with the estimated cost worksheet.", "Travel", "blue",
             Travel, publish: sampleDepartments);
         db.SaveChanges();

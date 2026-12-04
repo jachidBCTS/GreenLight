@@ -304,7 +304,6 @@ public sealed class FreshserviceClient : IFreshserviceClient
     private IReadOnlyList<LookupItem>? _places;
     private DateTime _placesAt;
 
-    /// <summary>The ticket form (kept 30 minutes), or null when it cannot be read: values are then sent as given.</summary>
     private readonly System.Collections.Concurrent.ConcurrentDictionary<long, (DateTime At, IReadOnlyList<TicketField> Fields)> _items = new();
 
     /// <summary>
@@ -347,6 +346,7 @@ public sealed class FreshserviceClient : IFreshserviceClient
         return list;
     }
 
+    /// <summary>The ticket form (kept 30 minutes), or null when it cannot be read: values are then sent as given.</summary>
     private async Task<IReadOnlyList<TicketField>?> FieldsForMatchingAsync(CancellationToken ct)
     {
         if (_form is not null && DateTime.UtcNow - _formAt < TimeSpan.FromMinutes(30)) return _form;

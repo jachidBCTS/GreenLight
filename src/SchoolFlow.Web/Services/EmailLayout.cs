@@ -19,7 +19,7 @@ public static class EmailTones
 
 /// <summary>
 /// What an email says, kept with its notification (as JSON in <see cref="Notification.Email"/>) and drawn by
-/// <see cref="EmailLayout"/> when it is sent (queue #35, mock-up <c>docs/mockups/emails.html</c>).
+/// <see cref="EmailLayout"/> when it is sent (queue #35).
 /// Everything here is plain text; the layout encodes it. <c>**words**</c> in <see cref="Intro"/> are shown bold.
 /// </summary>
 public sealed record EmailCard

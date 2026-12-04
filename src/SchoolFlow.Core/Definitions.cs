@@ -206,7 +206,6 @@ public sealed class PerDiemSettings
     public string? To { get; set; }
 }
 
-/// <summary>An uploaded file as the form sees it. The file itself is kept by the web app.</summary>
 /// <summary>
 /// One row of a worksheet: a number, an item name, a description that can hold other fields of the
 /// form as <c>{field_key}</c>, and the field shown in the cost column. A worksheet only arranges
@@ -247,6 +246,7 @@ public sealed record StudentInfo(string Id, string FirstName, string LastName, s
 /// </summary>
 public sealed record StudentDirectory(bool Allowed, IReadOnlyDictionary<string, StudentInfo> Known);
 
+/// <summary>An uploaded file as the form sees it. The file itself is kept by the web app.</summary>
 public sealed record AttachmentInfo(string Id, string Name, long Size);
 
 /// <summary>A member of staff from the district's staff list.</summary>

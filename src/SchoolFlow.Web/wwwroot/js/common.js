@@ -520,7 +520,7 @@
       timer = setTimeout(check, 1500);
       document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
     }
-    return { start, chime, popup, soundOn, store };
+    return { start, chime, popup, store };
   })();
   window.SF.alerts = alerts;
   alerts.start();

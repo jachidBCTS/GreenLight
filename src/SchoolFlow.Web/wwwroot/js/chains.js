@@ -1,7 +1,7 @@
 // Approval chains page: shared templates (managed by builders and admins) and each person's own chains.
 (function () {
   'use strict';
-  const { h, api, toast, chainEditor, describeChain } = window.SF;
+  const { h, api, toast, chainEditor } = window.SF;
   const root = document.getElementById('chains-root');
   const actions = document.getElementById('chain-actions');
   if (!root) return;
@@ -89,7 +89,7 @@
     }
   }
 
-    async function remove(chain) {
+  async function remove(chain) {
     if (!window.confirm('Delete “' + chain.name + '”? Requests already submitted keep the approvers they started with.')) return;
     try {
       await api('DELETE', '/api/chains/' + chain.id);
