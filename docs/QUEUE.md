@@ -7,7 +7,9 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- #78 Code tidy-up review (Dec 4): go through the code and files, check everything is structured
+  properly and neatly, and cut bloat (dead code, duplicates, unused files/CSS/JS, oversized files). Behaviour
+  stays the same; report what was removed or reorganised.
 
 ## Done
 
