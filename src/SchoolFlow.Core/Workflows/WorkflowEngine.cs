@@ -119,8 +119,10 @@ public sealed class WorkflowEngine
     /// <summary>The step settings that name people, and so may name a team as [Team name]. Nothing else is read for teams.</summary>
     public static readonly string[] PeopleSettings = { "approvers", "assignees", "to", "escalateTo", "dueNotify", "reviewers" };
 
-    /// <summary>The team names a step's "who" settings mention, whether written directly or inside a {{formula}}.</summary>
-    public static IEnumerable<string> TeamsNamedBy(NodeDef node) => PeopleSettings.SelectMany(key => TeamsNamedIn(node.Get(key)));
+    /// <summary>The team names a step's "who" settings mention, whether written directly or inside a {{formula}},
+    /// plus a memo's TO/FROM "from the staff list".</summary>
+    public static IEnumerable<string> TeamsNamedBy(NodeDef node) => PeopleSettings.SelectMany(key => TeamsNamedIn(node.Get(key)))
+        .Concat(TeamsNamedIn(node.Memo?.ToPeople)).Concat(TeamsNamedIn(node.Memo?.FromPeople));
 
     /// <summary>The [Team name] references in one people setting (also the form's "When finished, also email").</summary>
     public static IEnumerable<string> TeamsNamedIn(string? text) =>

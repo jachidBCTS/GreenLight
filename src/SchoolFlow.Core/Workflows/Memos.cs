@@ -341,16 +341,11 @@ public static class Memos
                     var last = Values.ToText(record.GetValueOrDefault("last")).Trim();
                     var name = Values.ToText(record.GetValueOrDefault("name")).Trim();
                     if (first.Length + last.Length > 0) Push(Letters(first) + Letters(last));
-                    else if (name.Contains(','))
-                    {
-                        // "Last, First" as the roster writes names.
-                        var comma = name.IndexOf(',');
-                        Push(Letters(name[(comma + 1)..]) + Letters(name[..comma]));
-                    }
-                    else Push(Words(name));
+                    else Push(NameInitials(name));
                     return;
                 }
-                default: Push(Words(Values.ToText(value))); return;
+                // A plain name, e.g. student.name, which the roster writes as "Last, First".
+                default: Push(NameInitials(Values.ToText(value).Trim())); return;
             }
         }
         void Push(string initials) { if (initials.Length > 0) each.Add(initials); }
@@ -368,6 +363,13 @@ public static class Memos
         var word = name.Trim();
         var letter = word.FirstOrDefault(char.IsLetter);
         return letter == default ? "" : char.ToUpperInvariant(letter) + ".";
+    }
+
+    /// <summary>"Last, First" (as the roster writes names) gives F.L.; anything else, each word's first letter.</summary>
+    private static string NameInitials(string name)
+    {
+        var comma = name.IndexOf(',');
+        return comma < 0 ? Words(name) : Letters(name[(comma + 1)..]) + Letters(name[..comma]);
     }
 
     private static string Words(string text) =>

@@ -1889,7 +1889,7 @@ async function login(page, email) {
           { id: 'asst', type: 'approval', label: 'Assistant Superintendent', x: 150, y: 170, config: { approvers: 'admin@example.org' } },
           { id: 'memo', type: 'memo', label: 'Board memo', x: 150, y: 320, config: { reviewers: 'principal@example.org' },
             memo: {
-              heading: 'Bergen County Technical Schools', to: 'Andrea Sheridan, Assistant Superintendent', from: '{{submitter.name}}, Supervisor of Special Education',
+              heading: 'Bergen County Technical Schools', to: 'Pat Lee, Assistant Superintendent', from: '{{submitter.name}}, Supervisor of Special Education',
               re: 'Home Instruction Request for {{INITIALS(student)}} – {{school}}', approvedBy: 'asst',
               paragraphs: [
                 { text: 'This memo requests approval from the Board of Education for home instruction for a {{school}} student, {{INITIALS(student)}}, which began {{TEXT(start_date, "MMMM d, yyyy")}} and will end on {{TEXT(end_date, "MMMM d, yyyy")}}.' },

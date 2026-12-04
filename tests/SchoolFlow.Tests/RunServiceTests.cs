@@ -3033,7 +3033,11 @@ public sealed class RunServiceTests : IDisposable
         Assert.DoesNotContain(issues, i => i.IsError);
         Assert.DoesNotContain(issues, i => i.Severity == "warning");
         var memo = def.Flow.Nodes.Single(n => n.Type == NodeTypes.Memo).Memo!;
-        Assert.Equal(("andshe@bergen.org", "jamgui@bergen.org"), (memo.ToPeople, memo.FromPeople));
+        Assert.Equal(("[Assistant Superintendent]", "[Special Ed Supervisor]"), (memo.ToPeople, memo.FromPeople));
+        // Memo TO/FROM teams count as used (checker, Admin → Teams).
+        Assert.Contains("Assistant Superintendent", WorkflowEngine.TeamsNamedBy(def));
+        Assert.Contains("Special Ed Supervisor", WorkflowEngine.TeamsNamedBy(def));
+        Assert.Contains("INITIALS(student_name)", memo.Re);
     }
 
     // ---- Dec 2 batch: board memos (#58, #59) ----
@@ -3098,7 +3102,7 @@ public sealed class RunServiceTests : IDisposable
     {
         public bool IsConfigured => true;
         public Task<IReadOnlyList<StaffMember>> FindByEmailAsync(string email, CancellationToken ct) => Task.FromResult<IReadOnlyList<StaffMember>>(
-            email == "boss@school.org" ? new[] { new StaffMember("1", "Andrea", "Sheridan", "Assistant Superintendent", "", "", "", email) } : Array.Empty<StaffMember>());
+            email == "boss@school.org" ? new[] { new StaffMember("1", "Pat", "Lee", "Assistant Superintendent", "", "", "", email) } : Array.Empty<StaffMember>());
         public Task<IReadOnlyList<StaffMember>> SearchAsync(IReadOnlyList<string> words, int max, CancellationToken ct) => Task.FromResult<IReadOnlyList<StaffMember>>(Array.Empty<StaffMember>());
         public Task<string> TestAsync(CancellationToken ct) => Task.FromResult("ok");
     }
@@ -3118,7 +3122,7 @@ public sealed class RunServiceTests : IDisposable
         var runId = await SubmitMemoRequestAsync(await AddWorkflowAsync(def, "Home Instruction staff lines"), staff);
         await using var db = Db();
         var memo = System.Text.Json.JsonSerializer.Deserialize<FrozenMemo>((await db.RunMemos.SingleAsync(m => m.RunId == runId)).ContentJson, Json.Options)!;
-        Assert.Equal("Andrea Sheridan, Assistant Superintendent", Memos.Show(memo.Header.Single(l => l.Label == "TO:").Parts, _ => ""));
+        Assert.Equal("Pat Lee, Assistant Superintendent", Memos.Show(memo.Header.Single(l => l.Label == "TO:").Parts, _ => ""));
         Assert.Equal("N Nurse", Memos.Show(memo.Header.Single(l => l.Label == "FROM:").Parts, _ => ""));
         Assert.Equal(new[] { "TO:", "FROM:", "DATE:", "RE:" }, memo.Header.Select(l => l.Label));
     }

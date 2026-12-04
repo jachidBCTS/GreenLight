@@ -23,6 +23,8 @@ public sealed class MemoTests
         Assert.Equal("R.J. and A.B.", Values.ToText(Formula.Evaluate("INITIALS(a, none, b)", scope)));
         Assert.Equal("R.J., A.B. and C.D.", Values.ToText(Formula.Evaluate("INITIALS(a, b, c)", scope)));
         Assert.Equal("J.G.D.", Values.ToText(Formula.Evaluate("INITIALS(\"Jamie Guinta Doe\")", scope)));
+        // student.name is "Last, First" as the roster writes it: first initial still comes first.
+        Assert.Equal("M.O.", Values.ToText(Formula.Evaluate("INITIALS(\"Okafor, Maya\")", scope)));
         Assert.Equal("", Values.ToText(Formula.Evaluate("INITIALS(none)", scope)));
         // A name only, as the roster writes it.
         Assert.Equal("M.O.", Memos.Initials(new object?[] { new Dictionary<string, object?> { ["name"] = "Okafor, Maya" } }));
@@ -34,7 +36,7 @@ public sealed class MemoTests
         Memo = new MemoDef
         {
             Heading = "Bergen County Technical Schools",
-            To = "Andrea Sheridan, Assistant Superintendent",
+            To = "Pat Lee, Assistant Superintendent",
             Re = "Home Instruction Request for {{INITIALS(student)}} – {{school}}",
             ApprovedBy = approvedBy,
             Paragraphs =
