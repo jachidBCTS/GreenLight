@@ -398,11 +398,6 @@ public static class FormEvaluator
         Values.Normalize(raw) is Dictionary<string, object?> record ? Values.ToText(Member(record, "id")).Trim() : "";
 
     /// <summary>
-    /// A student picked from the roster: stored as { id, name, first, last, school, grade, academy }.
-    /// Everything but the ID comes from the server's roster, and only for people allowed to use it.
-    /// </summary>
-    /// <summary>The per diem rates for the ZIP code and dates already answered, or blank until they are.</summary>
-    /// <summary>
     /// A per diem field that is required (always, or when its "required when" holds — e.g. when meals or a hotel
     /// are claimed) needs GSA's own rates for the travel year: a trip in a fiscal year GSA has not published yet
     /// cannot be submitted (district business office rule, Nov 20, 2026). An outage still falls back to the
@@ -427,6 +422,7 @@ public static class FormEvaluator
                 + "They usually come out in August; this request can be submitted once they are.");
     }
 
+    /// <summary>The per diem rates for the ZIP code and dates already answered, or blank until they are.</summary>
     private static object? PerDiemValue(FieldDef field, IDictionary<string, object?> values, PerDiemDirectory? directory, object? stored)
     {
         // No rates looked up (re-checking a stored request, e.g. to restore its student details): keep the
@@ -445,6 +441,10 @@ public static class FormEvaluator
         return zip is null ? null : directory.Quote(zip, from, to);
     }
 
+    /// <summary>
+    /// A student picked from the roster: stored as { id, name, first, last, school, grade, academy }.
+    /// Everything but the ID comes from the server's roster, and only for people allowed to use it.
+    /// </summary>
     private static object? NormalizeStudent(object? raw, StudentDirectory? students, string district, PlaceDistricts? places, List<string> errors)
     {
         var id = StudentIdOf(raw);

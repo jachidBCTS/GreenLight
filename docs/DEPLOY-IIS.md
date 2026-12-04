@@ -143,7 +143,7 @@ On the server, copy `appsettings.Production.example.json` (in the package) to
 - `Students` — the student roster, read live from your SQL Server: `ConnectionString` to the database
   that holds it (Windows sign-in as the web server's account), `View` (e.g. `dbo.ActiveStudents`) and,
   under `Columns`, the view's names for StudentId, FirstName, LastName, School, Grade and Academy
-  (only those six are ever read). `deploy/student-roster-view.sql` gives the web server's account read
+  (only those six and `District`, below, are ever read). `deploy/student-roster-view.sql` gives the web server's account read
   access to that view and nothing else. Requests store only the student number. `Students:Columns:District`
   and `Staff` (the staff list, `dbo.ActiveStaff`, same connection unless `Staff:ConnectionString` is set)
   decide who sees which students; `Students:Match:Districts`/`Locations` translate the staff list's
@@ -207,7 +207,7 @@ If the site cannot read the file, `icacls <file> /reset` puts the normal inherit
    Workflow Automator. Trigger it once and check it appears under *Recent events* on that page.
 10. **Email**, when you are ready: follow *Email through Microsoft 365* in the README, then
    Admin → Settings → *Send me a test email*.
-11. Review the starter workflows (Builder → Workflows). Switch off or delete the ones you do not want
+11. Review the starter workflows (Build → Workflows). Switch off or delete the ones you do not want
     staff to see, and add owners to the ones you keep (they start with none, so only admins can
     manage them).
 12. **Work Related Travel form.** It does not use Freshservice. It arrives as a draft, because it
@@ -287,8 +287,8 @@ The repository's `deploy/` folder has `Update-SchoolFlow.ps1`, which does the st
 it leaves the site offline with `app_offline.htm` rather than running half-updated — re-run it once
 the file is free. `Install-SchoolFlow.ps1` (first install), `database.sql` and `reset-database.sql`
 are in the same folder. The automated check runs the update script against a real IIS site,
-including the locked-file case.
-
+including the locked-file case. Each build also makes a ready-made update package (Actions → the run →
+**Greenlight-update-run-…**) with the script next to a `site` folder; follow the READ-ME-FIRST.txt inside it.
 
 1. **Back up the database and the `App_Data` folder** (and keep a copy of the current site folder).
 2. Put a file named `app_offline.htm` in the site folder. IIS stops the site and shows that file's

@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using SchoolFlow.Core;
 using SchoolFlow.Web.Data;
 using SchoolFlow.Web.Services;
 

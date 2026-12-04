@@ -1,12 +1,6 @@
 using Microsoft.Extensions.Configuration;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
-using SchoolFlow.Core;
-using SchoolFlow.Core.Expressions;
-using SchoolFlow.Core.Forms;
 using SchoolFlow.Core.Freshservice;
-using SchoolFlow.Core.Workflows;
 using SchoolFlow.Web.Data;
 using SchoolFlow.Web.Services;
 
@@ -81,8 +75,6 @@ public sealed partial class RunServiceTests
         }
     }
 
-    // ---- export --------------------------------------------------------------------------
-
     [Fact]
     public async Task ReadNotifications_AreRemovedSevenDaysAfterBeingRead()
     {
@@ -106,6 +98,8 @@ public sealed partial class RunServiceTests
                 (await db.Notifications.Select(n => n.Title).ToListAsync()).OrderBy(t => t));
         }
     }
+
+    // ---- export --------------------------------------------------------------------------
 
     [Fact]
     public async Task Export_HasOneColumnPerAnswer_AndCannotSmuggleSpreadsheetFormulas()

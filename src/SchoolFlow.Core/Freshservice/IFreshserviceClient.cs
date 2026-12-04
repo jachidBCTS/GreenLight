@@ -110,7 +110,6 @@ public interface IFreshserviceClient
 
 public static class TicketFields
 {
-    public static readonly (int Value, string Label)[] Priorities = { (1, "Low"), (2, "Medium"), (3, "High"), (4, "Urgent") };
     public static readonly (int Value, string Label)[] Statuses = { (2, "Open"), (3, "Pending"), (4, "Resolved"), (5, "Closed") };
 
     /// <summary>

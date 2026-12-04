@@ -30,7 +30,6 @@ public class StudentAccessModel : PageModel
     public bool RosterConfigured => _roster.IsConfigured;
     public string? RosterCheck { get; private set; }
     public string? StaffCheck { get; private set; }
-    public bool StaffConfigured => _staff.IsConfigured;
     /// <summary>Where the staff list says each person with access works ("Teterboro (BCTS)"), or why it is unknown.</summary>
     public Dictionary<string, string> WorksAt { get; } = new(StringComparer.OrdinalIgnoreCase);
     public List<string> FormsUsingStudents { get; private set; } = new();

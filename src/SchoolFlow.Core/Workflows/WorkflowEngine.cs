@@ -133,10 +133,6 @@ public sealed class WorkflowEngine
     public static IEnumerable<string> TeamsNamedBy(WorkflowDefinition def) =>
         def.Flow.Nodes.SelectMany(TeamsNamedBy).Concat(TeamsNamedIn(def.Form.NotifyWhenDone));
 
-    /// <summary>
-    /// The people a step's setting names: email addresses, and the members of any [Team name] in it.
-    /// A team that does not exist, or has nobody in it, stops the step with a message an admin can act on.
-    /// </summary>
     /// <summary>District email domains people who act on a step (approvers, assignees, escalation) must use; empty for any.</summary>
     public IReadOnlyCollection<string>? AllowedDomains { get; init; }
 
@@ -153,6 +149,10 @@ public sealed class WorkflowEngine
         return people;
     }
 
+    /// <summary>
+    /// The people a step's setting names: email addresses, and the members of any [Team name] in it.
+    /// A team that does not exist, or has nobody in it, stops the step with a message an admin can act on.
+    /// </summary>
     public List<string> ResolvePeople(string text, string step)
     {
         var people = new List<string>();
@@ -575,15 +575,7 @@ public sealed class WorkflowEngine
                 var chain = Values.NewDict();
                 chain["node"] = node.Id;
                 chain["index"] = 0m;
-                chain["steps"] = steps.Select(s =>
-                {
-                    var record = Values.NewDict();
-                    record["name"] = s.Name;
-                    record["approvers"] = s.Approvers.Cast<object?>().ToList();
-                    record["rule"] = s.Rule;
-                    record["status"] = "pending";
-                    return (object?)record;
-                }).ToList();
+                chain["steps"] = steps.Select(s => (object?)ChainStepRecord(s, "pending")).ToList();
                 state.Context["chain"] = chain;
                 EnterChainStep(state, node, chain);
                 break;
@@ -923,11 +915,7 @@ public sealed class WorkflowEngine
                 var keep = index < fresh.Count && index <= previous.Count && Enumerable.Range(0, index).All(k => Same(previous[k], fresh[k]));
                 var records = fresh.Select((step, k) =>
                 {
-                    var record = Values.NewDict();
-                    record["name"] = step.Name;
-                    record["approvers"] = step.Approvers.Cast<object?>().ToList();
-                    record["rule"] = step.Rule;
-                    record["status"] = keep && k < index ? "approved" : "pending";
+                    var record = ChainStepRecord(step, keep && k < index ? "approved" : "pending");
                     if (keep && k < index && oldSteps[k] is Dictionary<string, object?> old)
                         foreach (var kept in new[] { "by", "email", "at" })
                             if (old.TryGetValue(kept, out var value)) record[kept] = value;
@@ -960,6 +948,7 @@ public sealed class WorkflowEngine
         var start = flow.Nodes.FirstOrDefault(n => n.Type == NodeTypes.Start);
         if (start is null) return null;
         var probe = new Dictionary<string, object?>(state.Context, StringComparer.OrdinalIgnoreCase);
+        var probeScope = new Scope(probe, now: _now, closedDays: _closedDays);
         var current = start;
         for (var steps = 0; steps < 100; steps++)
         {
@@ -967,9 +956,9 @@ public sealed class WorkflowEngine
             try
             {
                 if (current.Type == NodeTypes.Condition)
-                    port = Values.ToBool(Formula.Evaluate(current.Get("expression"), new Scope(probe, now: _now, closedDays: _closedDays))) ? "true" : "false";
+                    port = Values.ToBool(Formula.Evaluate(current.Get("expression"), probeScope)) ? "true" : "false";
                 else if (current.Type == NodeTypes.SetVariable)
-                    probe[current.Get("name").Trim()] = Formula.Evaluate(current.Get("expression"), new Scope(probe, now: _now, closedDays: _closedDays));
+                    probe[current.Get("name").Trim()] = Formula.Evaluate(current.Get("expression"), probeScope);
                 else if (current.Type != NodeTypes.Start)
                     return current.Id;
             }
@@ -980,6 +969,17 @@ public sealed class WorkflowEngine
             if (current is null) return null;
         }
         return null;
+    }
+
+    /// <summary>One step of the chain as it is kept with the request: { name, approvers, rule, status }.</summary>
+    private static Dictionary<string, object?> ChainStepRecord(ChainStep step, string status)
+    {
+        var record = Values.NewDict();
+        record["name"] = step.Name;
+        record["approvers"] = step.Approvers.Cast<object?>().ToList();
+        record["rule"] = step.Rule;
+        record["status"] = status;
+        return record;
     }
 
     private string Sim() => _freshservice.IsLive ? "" : "[Simulated] ";

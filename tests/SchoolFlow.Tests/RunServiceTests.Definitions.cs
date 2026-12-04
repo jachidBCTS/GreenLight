@@ -1,11 +1,7 @@
-using Microsoft.Extensions.Configuration;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using SchoolFlow.Core;
-using SchoolFlow.Core.Expressions;
 using SchoolFlow.Core.Forms;
-using SchoolFlow.Core.Freshservice;
 using SchoolFlow.Core.Workflows;
 using SchoolFlow.Web.Data;
 using SchoolFlow.Web.Services;
@@ -139,9 +135,7 @@ public sealed partial class RunServiceTests
                 Form = { Fields = { new FieldDef { Key = "sig", Label = "Signature", Type = FieldTypes.Signature, Required = true } } },
                 Flow = { Nodes = { new NodeDef { Id = "start", Type = NodeTypes.Start }, new NodeDef { Id = "end", Type = NodeTypes.End } }, Edges = { new EdgeDef { From = "start", To = "end" } } },
             };
-            var json = Json.Serialize(def);
-            workflow = new Workflow { Name = "Sign here", DraftJson = json, PublishedJson = json, PublishedVersion = 1, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
-            db.Workflows.Add(workflow);
+            workflow = await AddWorkflowAsync(def, "Sign here");
             await db.SaveChangesAsync();
         }
 

@@ -102,8 +102,7 @@ public class IndexModel : PageModel
                 contexts[run.Id] = context;
             }
         }
-        var includeStudents = true;
-        var csv = RequestExport.ToCsv(runs, includeStudents, contexts, hidden);
+        var csv = RequestExport.ToCsv(runs, includeStudents: true, contexts, hidden);
         if (Scope != "mine")
         {
             // Other people's answers are leaving the system: note who took them.

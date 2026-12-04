@@ -935,6 +935,37 @@ Known gaps (not requested yet, worth raising):
   `sf-breathe`); `docs/mockups/emails.html` (built in #35).
 - `QUEUE.md` Done is one line per item; the full old entries are under "Change history" at the end of this file.
 
+## Dec 4, 2026 batch 3 (queue #79, deeper tidy-up)
+
+- Every tracked file was read line by line (8 parallel reviewers, disjoint file sets; owner: "read all lines").
+  Behaviour unchanged; 458 unit tests + full browser test pass; screenshots looked the same.
+- Removed: unused `RunService.TaskFormAsync`, `Functions.Exists`, `TicketFields.Priorities`, `Scope.Set`,
+  `Detail.Chain`/`ChainStepView`, `SystemCheck._env`, `StudentAccess.StaffConfigured`, `describeChain` (chain-editor.js),
+  `SF.builderRules.internals`, icons `ticket`/`x`/`compass` in `_Icons.cshtml`, many unused usings; CSS rules that were
+  duplicated or always overridden (the global `[hidden]`, reduced-motion `*` and `html.a11y *` rules already cover them).
+- Merged small duplicates (one "someone else acted" message in RunService, `PdfExportService.RequestFileName`,
+  `WorkflowEngine.ChainStepRecord`, `submitTrip(name, why)` in smoke.js). Fixed ~15 doc comments that sat on the wrong member.
+- Docs corrected against the code (README, DEPLOY-IIS, GO-LIVE checklist, purchase-requisition plan, easter-egg mock-up
+  sprite path). A test name that looked like a real staff member's was replaced (still in older git history).
+- Tag `working-2026-12-04` (main before #78/#79) could not be pushed from the cloud session (refused); the owner can
+  make it on GitHub: Releases → Draft a new release → tag `working-2026-12-04`, target `main`.
+- **Left for the owner to decide (possible bugs, not fixed — behaviour changes):**
+  1. `RunService.FollowUpPageAsync` (escalation/overdue) and `CheckWaitingTicketsAsync` ("still waiting") save without
+     `run.Version++`.
+  2. Catch filters `ex is A or B or TaskCanceledException && !ct.IsCancellationRequested` (RunService ~1189,
+     Notifications ~329/~382) skip A/B during shutdown; probably meant `(TaskCanceledException && !cancelled)`.
+  3. Journey: a rejected chain step without `by` shows "Not approved by " with no name (approved has a fallback).
+  4. `BuilderController.Validate` does not catch `JsonException` (500 instead of a message).
+  5. Builder: people boxes (Approvers, Who does this, Send to, Escalate/overdue, memo TO/FROM, reviewers) never get
+     staff suggestions — `people()`/`mpeople()` look for an `<input>` but the box is a `<textarea>`.
+  6. Audit log shows raw codes for newer actions (category.*, letterhead.*, viewas.*, signature.*, settings.changed, …).
+  7. "SchoolFlow" shown to users on Audit and Settings pages; Approvals says "Last 30 days" as fixed text.
+  8. smoke.js checks that can never fail (`|| true`, ~534 and ~863).
+- **Bigger tidy-ups suggested, not done:** shared partial for the 3 "Pass to someone else" forms on Detail; one
+  Flash/Fail helper for ~9 admin page models; one email regex and one case-insensitive lookup helper in Core;
+  shared `{{…}}` scanning; shared close/blur code for the three lookups in form-runtime.js; unused `StartingLocations`
+  overloads; unused egg frames `fwave.png`/`s2-g.png`.
+
 ## Change history (full queue entries, moved from QUEUE.md in #78)
 
 Newest first. Short list in `docs/QUEUE.md`.

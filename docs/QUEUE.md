@@ -7,14 +7,14 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- #79 Deeper tidy-up (Dec 4): top-to-bottom review of every file (C#, Razor pages, JS, CSS, tests, scripts,
-  docs): duplicate logic, over-long methods, dead branches, unused settings/routes/columns. Report first (like #78),
-  owner picks, then one batch; behaviour stays the same.
+(none)
 
 ## Done
 
 One line per item; details are in `docs/NOTES.md` (search for the number).
 
+- #79 Deeper tidy-up (Dec 4): every file read; unused code/CSS/icons/usings removed, misplaced comments fixed,
+  small duplicates merged, docs corrected. Leftover ideas and possible bugs listed in NOTES.
 - #78 Code tidy-up (Dec 4): unused code and styles removed, one copy of the import templates, request tests split by
   topic, email mock-up removed, Help page contact is a setting (Admin → Settings).
 - #77 School names for student codes (Dec 4). #76 Student field by district (Dec 4).

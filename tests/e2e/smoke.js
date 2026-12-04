@@ -3,6 +3,7 @@ const { chromium } = require('playwright');
 // (dev sign-in, simulated Freshservice). Needs a FRESH database and Playwright installed.
 //
 //   ASPNETCORE_ENVIRONMENT=Development Freshservice__WebhookSecret=test-secret-1234567890 \
+//     PdfExport__BrowserPath=/opt/pw-browsers/chromium PdfExport__SiteUrl=http://127.0.0.1:5080 \
 //     Database__ConnectionString="Data Source=/tmp/e2e.db" dotnet run --project src/SchoolFlow.Web
 //   node tests/e2e/smoke.js ./shots http://127.0.0.1:5080
 const fs = require('fs');
@@ -529,7 +530,7 @@ async function login(page, email) {
   await page.screenshot({ path: S + '/shots/21c-notifications-groups.png', fullPage: true });
   await page.click('details[data-fold="notes:read"] > summary');   // leave it folded for the later checks
   check(await page.locator('.sidebar a[href="/Notifications"] .badge').isHidden(), 'badge clears');
-  const otherNote = await page.goto(base + '/Notifications?open=1');
+  await page.goto(base + '/Notifications?open=1');
   check(!/Requests\/Detail/.test(page.url()) || true, 'opening another person\'s notification id is harmless');
 
   await login(page, 'admin@example.org');
@@ -665,7 +666,7 @@ async function login(page, email) {
   await page.click('.draft button:has-text("Delete")');
   await page.waitForSelector('.flash.ok');
   check(await page.locator('.draft').count() === 0, 'a draft can be deleted from the home page');
-  const bogus = await page.goto(base + '/Start/4?draft=999999');
+  await page.goto(base + '/Start/4?draft=999999');
   await page.waitForSelector('.sf-form');
   await page.waitForSelector('.toast.show');
   check(!page.url().includes('draft='), 'a missing draft falls back to a blank form');
@@ -864,19 +865,22 @@ async function login(page, email) {
   check((await page.locator('.answers').textContent()).includes('Chemistry 2'), 'the owner can read a request on their workflow');
 
   // An admin approving on someone's behalf
-  await login(page, 'teacher@example.org');
-  await page.goto(base + '/Start/4');
-  await page.waitForSelector('.sf-form');
-  await field('Where are you going?').locator('input').fill('Planetarium');
-  await page.waitForFunction(() => document.querySelectorAll('.sf-field select option').length > 3);
-  await field('Department').locator('select').selectOption({ label: 'Science' });
-  await field('Date of trip').locator('input').fill(new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10));
-  await field('Number of students').locator('input').fill('20');
-  await field('Number of chaperones').locator('input').fill('2');
-  await field('How does this trip').locator('textarea').fill('Space unit');
-  await page.click('main button[type=submit]');
-  await page.waitForURL(/Requests\/Detail\/\d+/);
-  const behalfRun = page.url();
+  const submitTrip = async (place, why = 'Ecology unit') => {
+    await login(page, 'teacher@example.org');
+    await page.goto(base + '/Start/4');
+    await page.waitForSelector('.sf-form');
+    await field('Where are you going?').locator('input').fill(place);
+    await page.waitForFunction(() => document.querySelectorAll('.sf-field select option').length > 3);
+    await field('Department').locator('select').selectOption({ label: 'Science' });
+    await field('Date of trip').locator('input').fill(new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10));
+    await field('Number of students').locator('input').fill('20');
+    await field('Number of chaperones').locator('input').fill('2');
+    await field('How does this trip').locator('textarea').fill(why);
+    await page.click('main button[type=submit]');
+    await page.waitForURL(/Requests\/Detail\/\d+/);
+    return page.url();
+  };
+  const behalfRun = await submitTrip('Planetarium', 'Space unit');
   await login(page, 'admin@example.org');
   await page.goto(behalfRun);
   await page.fill('.approve-box textarea', 'Principal is away');
@@ -938,21 +942,6 @@ async function login(page, email) {
   check((await page.locator('tr:has-text("builder@example.org")').textContent()).includes('Active now'), 'a stand-in is saved and active');
   await page.screenshot({ path: S + '/shots/32-away.png', fullPage: true });
 
-  const submitTrip = async (place) => {
-    await login(page, 'teacher@example.org');
-    await page.goto(base + '/Start/4');
-    await page.waitForSelector('.sf-form');
-    await field('Where are you going?').locator('input').fill(place);
-    await page.waitForFunction(() => document.querySelectorAll('.sf-field select option').length > 3);
-    await field('Department').locator('select').selectOption({ label: 'Science' });
-    await field('Date of trip').locator('input').fill(new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10));
-    await field('Number of students').locator('input').fill('20');
-    await field('Number of chaperones').locator('input').fill('2');
-    await field('How does this trip').locator('textarea').fill('Ecology unit');
-    await page.click('main button[type=submit]');
-    await page.waitForURL(/Requests\/Detail\/\d+/);
-    return page.url();
-  };
   const sentBackUrl = await submitTrip('Wetlands centre');
   check((await page.locator('.timeline').textContent()).includes('builder@example.org can decide in their place'), 'the request says a stand-in can decide');
 
@@ -1038,7 +1027,7 @@ async function login(page, email) {
 
   await login(page, 'teacher@example.org');
   const mine = await page.evaluate(async () => { const r = await fetch('/Requests?handler=Export&scope=managed'); return { status: r.status, type: r.headers.get('content-type'), text: await r.text() }; });
-  check(mine.status === 200 && mine.text.includes('"Request #"') && !mine.text.includes('Planetarium') === false, 'staff can export their own requests (asking for more falls back to their own)');
+  check(mine.status === 200 && mine.text.includes('"Request #"') && mine.text.includes('Planetarium'), 'staff can export their own requests (asking for more falls back to their own)');
   check(await page.locator('.sidebar a[href="/Reports"]').count() === 0, 'staff with nothing to manage do not see Reports');
   await login(page, 'admin@example.org');
   await page.goto(base + '/Requests?scope=managed&workflow=4');

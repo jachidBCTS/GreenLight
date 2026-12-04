@@ -201,9 +201,8 @@ public sealed class ChainsController : ControllerBase
                 .Select(w => w.Name).ToListAsync(ct);
             if (users.Count > 0)
                 return BadRequest(new { error = "This chain is used by: " + string.Join(", ", users) + ". Change those workflows first." });
-        }
-        if (chain.OwnerEmail.Length == 0)
             HttpContext.RequestServices.GetRequiredService<AuditService>().Record(User, "chain.deleted", chain.Name, Truncate("Steps were: " + chain.StepsJson));
+        }
         _db.ApprovalChains.Remove(chain);
         await _db.SaveChangesAsync(ct);
         return Ok(new { ok = true });

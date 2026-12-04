@@ -34,9 +34,6 @@ public class DetailModel : PageModel
         _config = config;
     }
 
-    public sealed record ChainStepView(string Name, string Approvers, string Status, string Rule);
-    /// <summary>Steps of the approval chain this request is going (or went) through, if any.</summary>
-    public List<ChainStepView> Chain { get; private set; } = new();
     /// <summary>Every stop on the request's journey, from submission to the end (the train-stop track).</summary>
     public List<JourneyStop> Stops { get; private set; } = new();
     /// <summary>The student roster could not be reached, so students show by number only.</summary>
@@ -137,7 +134,7 @@ public class DetailModel : PageModel
         Comments = await _db.RunComments.AsNoTracking().Where(c => c.RunId == id && (!IsRequester || !c.Private)).OrderBy(c => c.Id).ToListAsync();
         Decisions = tasks.Where(t => t.Status is ApprovalStatus.Approved or ApprovalStatus.Rejected or ApprovalStatus.Returned).OrderBy(t => t.Id).ToList();
         var isSubmitter = email.Length > 0 && run.SubmitterEmail == email;
-        CanWithdraw = isSubmitter && run.Status is RunStatus.WaitingApproval or RunStatus.ChangesRequested && isSubmitter;
+        CanWithdraw = isSubmitter && run.Status is RunStatus.WaitingApproval or RunStatus.ChangesRequested;
         CanRevise = isSubmitter && run.Status == RunStatus.ChangesRequested;
         if (run.Status == RunStatus.ChangesRequested)
             ReturnedBy = tasks.Where(t => t.Status == ApprovalStatus.Returned).OrderByDescending(t => t.Id).FirstOrDefault();
@@ -157,19 +154,6 @@ public class DetailModel : PageModel
 
         var def = Json.ParseDefinition(run.DefinitionJson);
         var context = Json.ToValues(run.ContextJson);
-        if (context.GetValueOrDefault("chain") is Dictionary<string, object?> chain && chain.GetValueOrDefault("steps") is List<object?> chainSteps)
-        {
-            foreach (var step in chainSteps.OfType<Dictionary<string, object?>>())
-            {
-                var status = Values.ToText(step.GetValueOrDefault("status"));
-                // A chain that ended early (rejected, cancelled) leaves later steps unreached.
-                if (status is "pending" or "waiting" && RunStatus.IsFinished(run.Status)) status = "skipped";
-                var by = Values.ToText(step.GetValueOrDefault("by"));
-                Chain.Add(new ChainStepView(Values.ToText(step.GetValueOrDefault("name")),
-                    status is "approved" or "rejected" && by.Length > 0 ? by : Values.ToText(step.GetValueOrDefault("approvers")),
-                    status, Values.ToText(step.GetValueOrDefault("rule"))));
-            }
-        }
         HasEarlierApprovals = context.GetValueOrDefault("approvals") is List<object?> { Count: > 0 };
         Memos = await _db.RunMemos.AsNoTracking().Where(m => m.RunId == id && m.Status != RunMemoStatus.Replaced).OrderBy(m => m.Id).ToListAsync();
         if (MyWork.FirstOrDefault() is { } memoWork && def.Flow.Nodes.FirstOrDefault(n => n.Id == memoWork.NodeId) is { Type: NodeTypes.Memo } memoNode)

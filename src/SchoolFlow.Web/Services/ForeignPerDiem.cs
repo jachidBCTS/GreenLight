@@ -265,7 +265,8 @@ public static class ForeignPerDiemFile
     {
         using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         var text = reader.ReadToEnd();
-        var delimiter = text.Split('\n')[0].Count(ch => ch == '\t') > text.Split('\n')[0].Count(ch => ch == ',') ? '\t' : ',';
+        var firstLine = text.Split('\n')[0];
+        var delimiter = firstLine.Count(ch => ch == '\t') > firstLine.Count(ch => ch == ',') ? '\t' : ',';
         var rows = new List<List<string>>();
         var row = new List<string>();
         var cell = new StringBuilder();

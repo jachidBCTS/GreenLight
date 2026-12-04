@@ -272,10 +272,6 @@ public static class TaskKinds
     public const string Approval = "approval", Task = "task";
 }
 
-/// <summary>
-/// A named group of staff (for example "Business Office – Technical Schools") that workflow steps
-/// can name as [Team name] instead of listing people, so a change of staff is made in one place.
-/// </summary>
 /// <summary>A category forms are grouped under on the home page (Admin → Categories), in the order admins choose.</summary>
 public class WorkflowCategory
 {
@@ -317,6 +313,10 @@ public class SignatureImage
     public DateTime? UsedAt { get; set; }
 }
 
+/// <summary>
+/// A named group of staff (for example "Business Office – Technical Schools") that workflow steps
+/// can name as [Team name] instead of listing people, so a change of staff is made in one place.
+/// </summary>
 public class Team
 {
     public int Id { get; set; }
@@ -539,7 +539,6 @@ public class RunComment
     public bool Private { get; set; }
 }
 
-/// <summary>A weekday the school is closed. "School day" date maths, reminders and escalation skip these.</summary>
 /// <summary>A published version of a workflow, kept so an earlier one can be brought back.</summary>
 public class WorkflowVersion
 {
@@ -578,6 +577,7 @@ public class Rate
     public string UpdatedBy { get; set; } = "";
 }
 
+/// <summary>A weekday the school is closed. "School day" date maths, reminders and escalation skip these.</summary>
 public class ClosedDay
 {
     public int Id { get; set; }
