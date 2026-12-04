@@ -853,3 +853,25 @@ Known gaps (not requested yet, worth raising):
   andshe@, FROM jamgui@ from the staff list. `HomeInstructionImportFile_…` test checks it passes the checker.
 - **Verified**: unit tests (staff-list lines, fallback to Greenlight name, template file), browser test, builder
   screenshot. Not verified: the school's real staff list giving the titles; the owner importing the file.
+
+## Dec 3, 2026 batch (queue #66–#71)
+
+- **#66 Approved line from a later step**: `MemoApproval.Ref` keeps the step the line names. A memo made before that
+  approval (`Memos.WaitsForApproval`) is filled in by `RunService.FillLateApprovalsAsync` on the save where the approval
+  is recorded (timeline: "the … line was filled in"), and its PDF is queued only then. Completed without that approval →
+  PDF with the line blank; rejected → no memo PDF. Older memos (no `Ref`) are never filled in. Home Instruction:
+  Supervisor/BA → memo (patcar@ checks wording) → andshe@ approves.
+- **Request page order (#67–#70, owner Dec 3)**: Where this request is → What was submitted (fold-out, open) → help desk
+  ticket → Progress (fold-out, closed, count in the title) → PDF problem / Email a link → memo(s) → your task /
+  approval / waiting boxes → Discussion (always last). Fold-outs are `details.panel.fold`.
+- **Memo on the request page (#70)**: owner chose the full memo on the page, folded open, standing out (rose border,
+  "Read before deciding"). `MemoView.Build` (Services/MemoView.cs) works out the shown text for the memo page, the PDF
+  and the request page; `_MemoBody.cshtml` is the shared layout (no letterhead on the request page). Student parts
+  follow the same rule as the memo page.
+- **Private messages (#71)**: `RunComment.Private` (migration `PrivateComments`, both engines). Owner's choices:
+  private = everyone who can open the request except the requester; new messages start as Private; the requester's own
+  messages are always public (no choice shown; enforced in `RunService.CommentAsync`). Private messages are not emailed
+  to the requester and are filtered out of the page for them (`DetailModel.IsRequester`). Someone who sent the request
+  and is also an admin/approver still never sees private ones on that request.
+- **Verified**: unit tests (late approved line + PDF timing, rejected = no PDF, private messages/emails), browser test
+  (private by default, requester cannot see or choose private), screenshots of the request page.

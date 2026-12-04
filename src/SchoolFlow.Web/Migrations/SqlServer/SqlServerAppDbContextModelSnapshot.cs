@@ -810,6 +810,9 @@ namespace SchoolFlow.Web.Migrations.SqlServer
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<bool>("Private")
+                        .HasColumnType("bit");
+
                     b.Property<int>("RunId")
                         .HasColumnType("int");
 

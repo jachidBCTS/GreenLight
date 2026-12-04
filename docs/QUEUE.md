@@ -11,6 +11,9 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Done
 
+- #66–#71 (Dec 3): memo approved line filled in when a later step approves (PDF saved then); request page: What was
+  submitted under "Where this request is" and Progress as fold-outs, memo shown in full above the approval box,
+  approval near the bottom, Discussion last; private/public messages (private by default, requester never sees private).
 - #65 Memo names from the staff list (Dec 3): "TO/FROM from the staff list" boxes on Make memo; Home
   Instruction form added to deploy/templates.
 - #64 Conference hotel box on the "5. Lodging" line (Dec 3): worksheet row 5 now holds {conference_hotel}; nights/rate/rooms

@@ -1305,3 +1305,22 @@ body.outage { background: var(--bg, #f4f7f5); }
 /* Approving signs a line on the form (queue #49). */
 .sign-on-approve { display: flex; gap: 8px; align-items: flex-start; background: var(--tone-soft, #eef7f1); border-radius: 8px; padding: 8px 10px; font-size: 14px; }
 .sign-on-approve svg { flex: none; margin-top: 2px; }
+
+/* request page (queue #67-#71): fold-out sections, the memo above the approval, who sees a message */
+details.panel.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; user-select: none; }
+details.panel.fold > summary::-webkit-details-marker { display: none; }
+details.panel.fold > summary h2 { margin: 0; flex: 1 1 auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+details.panel.fold > summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); margin-right: 6px; transition: transform .15s ease; color: var(--ink-2); }
+details.panel.fold[open] > summary::after { transform: rotate(45deg); }
+details.panel.fold[open] > summary { margin-bottom: 12px; }
+details.panel.fold > summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { details.panel.fold > summary::after { transition: none; } }
+.memo-inline { border: 2px solid #cf2f5b; box-shadow: 0 0 0 4px rgba(207, 47, 91, .08); }
+.memo-inline > summary h2 { color: #a3123f; }
+.memo-inline-actions { align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.memo-inline-actions .muted { flex: 1 1 200px; }
+.memo-sheet { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; max-width: 760px; }
+@media (max-width: 600px) { .memo-sheet { padding: 12px; } .memo-header { grid-template-columns: 5.5em minmax(0, 1fr); } }
+.note-who { border: 0; padding: 0; margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; }
+.note-who legend { float: left; margin-right: 8px; }
+.note-who label { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; }

@@ -528,6 +528,8 @@ public class RunComment
     public string AuthorName { get; set; } = "";
     public string Body { get; set; } = "";
     public DateTime CreatedAt { get; set; }
+    /// <summary>Queue #71: seen by everyone who can open the request except the requester.</summary>
+    public bool Private { get; set; }
 }
 
 /// <summary>A weekday the school is closed. "School day" date maths, reminders and escalation skip these.</summary>

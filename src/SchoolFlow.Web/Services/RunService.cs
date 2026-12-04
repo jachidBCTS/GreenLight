@@ -402,7 +402,8 @@ public sealed class RunService
         await Signatures.MarkUsedAsync(_db, Signatures.Stamp(state.Context, node.Fields ?? new List<FieldDef>(), form.Values,
             new Dictionary<string, object?>(state.Context, StringComparer.OrdinalIgnoreCase), name, await Signatures.CurrentAsync(_db, email, ct)), ct);
         await (await EngineAsync(run, ct)).ResumeWithTaskAsync(def.Flow, state, who, form.Values, ct);
-        if (reviewed is not null) EnqueueMemoPdf(run, reviewed, DateTime.UtcNow);
+        if (reviewed is not null && !Memos.WaitsForApproval(System.Text.Json.JsonSerializer.Deserialize<FrozenMemo>(reviewed.ContentJson, Json.Options) ?? new FrozenMemo()))
+            EnqueueMemoPdf(run, reviewed, DateTime.UtcNow);
         if (!await TrySaveAsync(run, state, ct))
             return (form, ActionResult.Fail("Someone else acted on this request at the same moment. Refresh to see the latest."));
         _attachments.DeleteFiles(removedFiles);   // only once the database agrees they are gone
@@ -882,23 +883,27 @@ public sealed class RunService
         }
     }
 
-    public async Task<ActionResult> CommentAsync(WorkflowRun run, string email, string name, string? body, CancellationToken ct)
+    /// <param name="isPrivate">Queue #71: everyone who can open the request sees it except the requester (whose own messages are always public).</param>
+    public async Task<ActionResult> CommentAsync(WorkflowRun run, string email, string name, string? body, CancellationToken ct, bool isPrivate = false)
     {
         body = (body ?? "").Trim();
         if (body.Length == 0) return ActionResult.Fail("Write a message first.");
         if (body.Length > 4000) return ActionResult.Fail("That message is too long (4,000 characters at most).");
-        _db.RunComments.Add(new RunComment { RunId = run.Id, AuthorEmail = email, AuthorName = name, Body = body, CreatedAt = DateTime.UtcNow });
+        if (string.Equals(email, run.SubmitterEmail, StringComparison.OrdinalIgnoreCase)) isPrivate = false;
+        _db.RunComments.Add(new RunComment { RunId = run.Id, AuthorEmail = email, AuthorName = name, Body = body, CreatedAt = DateTime.UtcNow, Private = isPrivate });
 
         // The requester, whoever is being asked to decide right now, and anyone already in the conversation.
         var pending = await _db.ApprovalTasks.AsNoTracking().Where(t => t.RunId == run.Id && t.Status == ApprovalStatus.Pending).ToListAsync(ct);
         var people = pending.SelectMany(t => t.AssigneeList.Concat(t.StandInPairs.Select(p => p.StandIn)).Concat(t.EscalatedList))
             .Append(run.SubmitterEmail)
             .Concat(await _db.RunComments.AsNoTracking().Where(c => c.RunId == run.Id).Select(c => c.AuthorEmail).Distinct().ToListAsync(ct))
-            .Where(p => p.Length > 0 && p != email).Distinct().ToList();
-        await NotifyAsync(run, people, $"New message: {run.Label}",
+            .Where(p => p.Length > 0 && p != email)
+            .Where(p => !isPrivate || !string.Equals(p, run.SubmitterEmail, StringComparison.OrdinalIgnoreCase))
+            .Distinct().ToList();
+        await NotifyAsync(run, people, $"New {(isPrivate ? "private " : "")}message: {run.Label}",
             $"{name} wrote:\n\n{(body.Length > 600 ? body[..600] + "…" : body)}", $"/Requests/Detail/{run.Id}", ct,
-            card: Card(run, "New message", EmailTones.Brand, $"New message on {run.Label}",
-                $"**{name}** wrote a message on this request.", "Reply in Greenlight",
+            card: Card(run, isPrivate ? "Private message" : "New message", EmailTones.Brand, $"New {(isPrivate ? "private " : "")}message on {run.Label}",
+                isPrivate ? $"**{name}** wrote a private message on this request (the requester cannot see it)." : $"**{name}** wrote a message on this request.", "Reply in Greenlight",
                 "You got this because you are part of this request (you sent it, are asked to act on it, or wrote in it).",
                 notes: new[] { new EmailNote($"{name} wrote", body.Length > 600 ? body[..600] + "…" : body) }));
         await _db.SaveChangesAsync(ct);
@@ -1292,6 +1297,38 @@ public sealed class RunService
         else if (line.Name.Length == 0) line.Name = line.Email;
     }
 
+    /// <summary>
+    /// Queue #66: a memo whose approved line names a later step (memo → checked → approved) gets the approver's name,
+    /// title and date once they approve, and only then goes to the form's PDF folder. If the request completes without
+    /// that approval, the memo is saved with the line blank; a rejected request saves none.
+    /// </summary>
+    private async Task<DateTime> FillLateApprovalsAsync(WorkflowRun run, RunState state, DateTime at, CancellationToken ct)
+    {
+        var open = await _db.RunMemos.Where(m => m.RunId == run.Id && m.Status != RunMemoStatus.Replaced).ToListAsync(ct);
+        if (open.Count == 0) return at;
+        var flow = Json.ParseDefinition(run.DefinitionJson).Flow;
+        foreach (var row in open)
+        {
+            var memo = System.Text.Json.JsonSerializer.Deserialize<FrozenMemo>(row.ContentJson, Json.Options) ?? new FrozenMemo();
+            if (!Memos.WaitsForApproval(memo)) continue;
+            if (Memos.FindApproval(memo.Approved!.Ref, flow, state.Context) is { } found)
+            {
+                found.Label = memo.Approved.Label;
+                found.Ref = memo.Approved.Ref;
+                memo.Approved = found;
+                await FillApproverAsync(memo, ct);
+                row.ContentJson = Json.Serialize(memo);
+                _db.RunEvents.Add(new RunEventRow { RunId = run.Id, At = at = at.AddTicks(1), Kind = "info",
+                    Message = $"{row.Title}: the “{memo.Approved.Label.TrimEnd(':')}” line was filled in ({memo.Approved.Name})." });
+                if (row.Status == RunMemoStatus.Final) EnqueueMemoPdf(run, row, at = at.AddTicks(1));
+            }
+            else if (state.Status == RunStatus.Completed && row.Status == RunMemoStatus.Final
+                     && !await _db.PdfExports.AnyAsync(x => x.MemoId == row.Id, ct))
+                EnqueueMemoPdf(run, row, at = at.AddTicks(1));
+        }
+        return at;
+    }
+
     /// <summary>Queue #65: TO/FROM lines from the staff list — "Name, Title" for each person (else their Greenlight name, else the address).</summary>
     private async Task FillPeopleLinesAsync(FrozenMemo memo, CancellationToken ct)
     {
@@ -1439,6 +1476,9 @@ public sealed class RunService
             foreach (var t in pending) t.Status = ApprovalStatus.Cancelled;
         }
 
+        // Queue #66: memos made before the step their approved line names was approved are filled in now.
+        at = await FillLateApprovalsAsync(run, state, at, ct);
+
         // Memos from "Make memo" steps (queue #58): a newer memo from the same step replaces the earlier one.
         foreach (var memo in state.NewMemos)
         {
@@ -1452,7 +1492,8 @@ public sealed class RunService
                 ContentJson = Json.Serialize(memo), Status = memo.Draft ? RunMemoStatus.Draft : RunMemoStatus.Final, CreatedAt = DateTime.UtcNow,
             };
             _db.RunMemos.Add(row);
-            if (!memo.Draft) EnqueueMemoPdf(run, row, at = at.AddTicks(1));
+            // Queue #66: a memo waiting for its approved line is saved as a PDF once it is filled in.
+            if (!memo.Draft && (!Memos.WaitsForApproval(memo) || state.Status == RunStatus.Completed)) EnqueueMemoPdf(run, row, at = at.AddTicks(1));
         }
         state.NewMemos.Clear();
 
