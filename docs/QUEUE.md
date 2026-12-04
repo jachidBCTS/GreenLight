@@ -7,7 +7,9 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- #72 Letterhead library (Dec 4): admins upload the district's letterheads (named) in one admin page; each form's
+  Settings tab (and memo step) picks one from a dropdown instead of uploading its own. Existing per-form letterheads
+  to be moved into the library.
 
 ## Done
 
