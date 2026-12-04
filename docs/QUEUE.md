@@ -11,6 +11,11 @@ Ask clarifying questions for unclear items in ONE message before starting.
   "Read" a line saying read notifications are cleared after 7 days. Needs a real daily clean-up (today they are kept
   7 years): delete notifications read more than 7 days ago (never unread ones, never ones whose email is still
   waiting to go out); the requests themselves are untouched. Wording: "removed" (owner, Dec 4: no archive needed).
+- #75 Form designer skill (Dec 4): a Claude skill in `.claude/skills/` that turns a plain-language form description
+  into an import file for Workflows (fields, rules, formulas, worksheets/tables, flow steps, checker rules, worked
+  examples with made-up names). Also a zip of the same files for the owner to upload to claude.ai (works without the
+  code). Verify by generating a couple of forms and importing them in the browser test. Add a NOTES rule: update the
+  skill whenever a batch changes field or step types.
 
 ## Done
 
