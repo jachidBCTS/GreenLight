@@ -62,5 +62,6 @@ deploy/                Install/Update scripts, SQL, templates      docs/DEPLOY-I
   `main` holds everything. CI builds only for pull requests and pushes to `main`: a push to the work
   branch alone makes no update package. **Each batch: push, then open a new PR from
   this branch into `main`** (owner, Nov 29, 2026); its CI run makes the update package. **The owner merges
-  the PR themselves** — don't merge it. Notes-only pushes need no PR. Don't watch or report CI runs — the owner checks GitHub Actions
+  the PR themselves** — don't merge it unless they ask (Dec 4, 2026: they may ask when away from their PC). When
+  reporting a batch, skip how-to-merge/where-to-download/install steps — the owner knows them (Dec 4, 2026). Notes-only pushes need no PR. Don't watch or report CI runs — the owner checks GitHub Actions
   themselves (Nov 23, 2026). Build a zip only when asked.
