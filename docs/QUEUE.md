@@ -7,7 +7,11 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- #77 School names instead of numbers for students (Dec 4): the roster gives some BCTS schools as codes (20, 300,
+  301, 302, 70, 75); show a readable name wherever a student's school appears (lookup, request page, printout,
+  exports). New setting `Students:SchoolNames` (roster value → name shown), prefilled in the example settings file
+  and `deploy/student-location-match.json`; display only — access matching keeps using the roster's own values, so
+  `Students:Match:Locations` stays as it is. Owner to confirm the names (code 75 = Paramus Tec and Paramus Voc).
 
 ## Done
 
