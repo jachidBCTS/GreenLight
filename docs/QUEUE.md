@@ -7,7 +7,9 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- #79 Deeper tidy-up (Dec 4): top-to-bottom review of every file (C#, Razor pages, JS, CSS, tests, scripts,
+  docs): duplicate logic, over-long methods, dead branches, unused settings/routes/columns. Report first (like #78),
+  owner picks, then one batch; behaviour stays the same.
 
 ## Done
 
