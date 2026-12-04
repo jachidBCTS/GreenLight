@@ -1,0 +1,225 @@
+{
+ "schoolflow": 1,
+ "name": "Purchase Request",
+ "description": "Request a purchase; approved by your supervisor and, for $1,000 or more, the Business Office.",
+ "category": "Purchasing",
+ "color": "amber",
+ "definition": {
+  "trigger": {
+   "type": "form"
+  },
+  "form": {
+   "submitLabel": "Submit for approval",
+   "fields": [
+    {
+     "key": "vendor",
+     "label": "Vendor",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "supervisor",
+     "label": "Your supervisor",
+     "type": "staff",
+     "required": true
+    },
+    {
+     "key": "items",
+     "label": "Items",
+     "type": "table",
+     "required": true,
+     "minRows": 1,
+     "columns": [
+      {
+       "key": "description",
+       "label": "Description",
+       "type": "text",
+       "required": true
+      },
+      {
+       "key": "quantity",
+       "label": "Quantity",
+       "type": "number",
+       "required": true
+      },
+      {
+       "key": "unit_price",
+       "label": "Unit price",
+       "type": "currency",
+       "required": true
+      },
+      {
+       "key": "line_total",
+       "label": "Line total",
+       "type": "calculated",
+       "formula": "quantity * unit_price",
+       "format": "currency",
+       "decimals": 2
+      }
+     ]
+    },
+    {
+     "key": "total",
+     "label": "Grand total",
+     "type": "calculated",
+     "formula": "SUM(items.line_total)",
+     "format": "currency",
+     "decimals": 2
+    },
+    {
+     "key": "supervisor_signature",
+     "label": "Supervisor signature",
+     "type": "signature",
+     "help": "Signed by your supervisor when they approve."
+    },
+    {
+     "key": "business_signature",
+     "label": "Business Office signature",
+     "type": "signature",
+     "visibleWhen": "total >= 1000",
+     "help": "Signed by the Business Office when they approve."
+    }
+   ]
+  },
+  "flow": {
+   "nodes": [
+    {
+     "id": "start",
+     "type": "start",
+     "label": "Form submitted",
+     "x": 290,
+     "y": 40
+    },
+    {
+     "id": "sup",
+     "type": "approval",
+     "label": "Supervisor approval",
+     "x": 290,
+     "y": 190,
+     "config": {
+      "approvers": "{{supervisor.email}}",
+      "signs": "supervisor_signature",
+      "instructions": "Purchase from {{vendor}}, total {{TEXT(total, 'C2')}}."
+     }
+    },
+    {
+     "id": "big",
+     "type": "condition",
+     "label": "Total $1,000 or more?",
+     "x": 290,
+     "y": 340,
+     "config": {
+      "expression": "total >= 1000"
+     }
+    },
+    {
+     "id": "biz",
+     "type": "approval",
+     "label": "Business Office approval",
+     "x": 290,
+     "y": 490,
+     "config": {
+      "approvers": "[Business Office]",
+      "signs": "business_signature",
+      "instructions": "Purchase from {{vendor}}, total {{TEXT(total, 'C2')}}. Approved by the supervisor."
+     }
+    },
+    {
+     "id": "po",
+     "type": "task",
+     "label": "Enter the PO number",
+     "x": 290,
+     "y": 640,
+     "config": {
+      "assignees": "[Business Office]",
+      "instructions": "Enter the PO number for the purchase from {{vendor}} ({{TEXT(total, 'C2')}})."
+     },
+     "fields": [
+      {
+       "key": "po_number",
+       "label": "PO number",
+       "type": "text",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "tell",
+     "type": "notify",
+     "label": "Tell the requester: PO number",
+     "x": 290,
+     "y": 790,
+     "config": {
+      "to": "{{submitter.email}}",
+      "subject": "Purchase approved: PO {{po_number}}",
+      "message": "Your purchase from {{vendor}} ({{TEXT(total, 'C2')}}) is approved. PO number: {{po_number}}."
+     }
+    },
+    {
+     "id": "done",
+     "type": "end",
+     "label": "Done",
+     "x": 290,
+     "y": 940
+    },
+    {
+     "id": "rejected",
+     "type": "end",
+     "label": "Not approved",
+     "x": 550,
+     "y": 340,
+     "config": {
+      "outcome": "rejected"
+     }
+    }
+   ],
+   "edges": [
+    {
+     "from": "start",
+     "port": "next",
+     "to": "sup"
+    },
+    {
+     "from": "sup",
+     "port": "approved",
+     "to": "big"
+    },
+    {
+     "from": "sup",
+     "port": "rejected",
+     "to": "rejected"
+    },
+    {
+     "from": "big",
+     "port": "true",
+     "to": "biz"
+    },
+    {
+     "from": "big",
+     "port": "false",
+     "to": "po"
+    },
+    {
+     "from": "biz",
+     "port": "approved",
+     "to": "po"
+    },
+    {
+     "from": "biz",
+     "port": "rejected",
+     "to": "rejected"
+    },
+    {
+     "from": "po",
+     "port": "next",
+     "to": "tell"
+    },
+    {
+     "from": "tell",
+     "port": "next",
+     "to": "done"
+    }
+   ]
+  }
+ }
+}

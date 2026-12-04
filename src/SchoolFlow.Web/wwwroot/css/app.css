@@ -330,6 +330,8 @@ html.a11y .toast { transition: none; font-size: 17px; }
 
 /* notifications */
 .note-list { padding: 4px 0; }
+.note-group { margin-bottom: 14px; }
+.note-group .note-empty { margin: 0 2px 8px; }
 .note { display: flex; gap: 12px; align-items: flex-start; padding: 12px 18px; border-bottom: 1px solid var(--line); color: inherit; }
 .note:last-child { border-bottom: 0; }
 .note:hover { background: #fafbfe; text-decoration: none; }

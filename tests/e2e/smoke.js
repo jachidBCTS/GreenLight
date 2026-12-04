@@ -6,6 +6,7 @@ const { chromium } = require('playwright');
 //     Database__ConnectionString="Data Source=/tmp/e2e.db" dotnet run --project src/SchoolFlow.Web
 //   node tests/e2e/smoke.js ./shots http://127.0.0.1:5080
 const fs = require('fs');
+const path = require('path');
 const S = process.argv[2] || './shots';
 const base = process.argv[3] || 'http://127.0.0.1:5080';
 fs.mkdirSync(S + '/shots', { recursive: true });
@@ -521,6 +522,12 @@ async function login(page, email) {
   await page.click('button:has-text("Mark all as read")');
   await page.waitForLoadState();
   check(await page.locator('.note.unread').count() === 0, 'mark all as read works');
+  check(await page.locator('details[data-fold="notes:unread"] .note').count() === 0 && await page.locator('details[data-fold="notes:read"] .note').count() > 0
+    && !(await page.locator('details[data-fold="notes:read"]').evaluate((d) => d.open)), 'read notifications move to the folded "Read" group');
+  await page.click('details[data-fold="notes:read"] > summary');
+  check((await page.locator('details[data-fold="notes:read"]').textContent()).includes('removed after 7 days'), 'the Read group says read ones are removed after 7 days');
+  await page.screenshot({ path: S + '/shots/21c-notifications-groups.png', fullPage: true });
+  await page.click('details[data-fold="notes:read"] > summary');   // leave it folded for the later checks
   check(await page.locator('.sidebar a[href="/Notifications"] .badge').isHidden(), 'badge clears');
   const otherNote = await page.goto(base + '/Notifications?open=1');
   check(!/Requests\/Detail/.test(page.url()) || true, 'opening another person\'s notification id is harmless');
@@ -1983,6 +1990,27 @@ async function login(page, email) {
   const pdfBytes = await memoPdf.body();
   check(memoPdf.headers()['content-type'] === 'application/pdf' && pdfBytes.slice(0, 4).toString() === '%PDF', '“Download PDF” gives the memo as a PDF made by the server (' + memoPdf.headers()['content-type'] + ' ' + (pdfBytes.slice(0, 4).toString() === '%PDF' ? '' : ((pdfBytes.toString().match(/The PDF[^<]*|Too many[^<]*/) || [''])[0])) + ')');
   fs.writeFileSync(S + '/shots/89b-memo.pdf', pdfBytes);
+
+  note('17. Dec 4 batch: form designer skill examples import (#75)');
+  await login(page, 'admin@example.org');
+  const skillExamples = path.join(__dirname, '..', '..', '.claude', 'skills', 'greenlight-form-designer', 'examples');
+  for (const [file, team] of [['purchase-request.json', 'Business Office'], ['field-trip.json', 'Transportation']]) {
+    await page.goto(base + '/Builder');
+    await page.setInputFiles('#import-file', path.join(skillExamples, file));
+    await page.waitForURL(/Builder\/Edit\/\d+/);
+    const importedId = Number(page.url().split('/').pop());
+    await page.waitForSelector('.bld-title');
+    // The only thing these need from the site is the team the skill tells the admin to create.
+    const published = await page.evaluate(async (id) => {
+      const w = await window.SF.api('GET', '/api/builder/' + id);
+      try {
+        const r = await window.SF.api('POST', '/api/builder/' + id + '/publish', { name: w.name, description: w.description, category: w.category, color: w.color, definition: w.definition });
+        return r.ok ? 'true' : (r.issues || []).filter((i) => i.severity === 'error').map((i) => i.message).join(' | ');
+      } catch (e) { return e.message; }
+    }, importedId);
+    check(published === 'true' || published.split(' | ').every((m) => m.includes('no team called') && m.includes(team)),
+      'a form the skill made imports, and only waits for its team (' + file + ': ' + published.slice(0, 160) + ')');
+  }
 
   // #31 Go live
   await page.goto(base + '/Admin/Settings');

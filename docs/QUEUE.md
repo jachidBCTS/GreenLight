@@ -7,18 +7,16 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- #74 Notifications in two fold-outs (Dec 4): "Unread" (open) and "Read" (folded) on the Notifications page; under
-  "Read" a line saying read notifications are cleared after 7 days. Needs a real daily clean-up (today they are kept
-  7 years): delete notifications read more than 7 days ago (never unread ones, never ones whose email is still
-  waiting to go out); the requests themselves are untouched. Wording: "removed" (owner, Dec 4: no archive needed).
-- #75 Form designer skill (Dec 4): a Claude skill in `.claude/skills/` that turns a plain-language form description
-  into an import file for Workflows (fields, rules, formulas, worksheets/tables, flow steps, checker rules, worked
-  examples with made-up names). Also a zip of the same files for the owner to upload to claude.ai (works without the
-  code). Verify by generating a couple of forms and importing them in the browser test. Add a NOTES rule: update the
-  skill whenever a batch changes field or step types.
+- #76 Student field by district (Dec 4, asked during the #74/#75 batch): the Student field gets the same "Which …"
+  district setting as Location/Staff/Department (fixed district, or the district chosen in another field); search
+  results and the server check follow it (on top of each person's own student access).
 
 ## Done
 
+- #74 Notifications in two fold-outs (Dec 4): Unread (open) / Read (folded, "removed after 7 days"); read ones are
+  deleted 7 days after being read (not unread ones, not ones still waiting to be emailed). See NOTES.
+- #75 Form designer skill (Dec 4): `.claude/skills/greenlight-form-designer` + zip for claude.ai; a test keeps it in
+  step with the app. See NOTES.
 - #72 Letterhead library (Dec 4): Admin → Letterheads (add, rename, replace, remove when unused); forms and memo
   steps pick one from a dropdown; each form's old picture moved into the library. See NOTES "Dec 4, 2026 batch".
 - #73 Departments and Schools by district (Dec 4): District (BCTS/BCSS/Both) on each row; the Department box can follow
