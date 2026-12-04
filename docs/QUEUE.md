@@ -11,7 +11,8 @@ Ask clarifying questions for unclear items in ONE message before starting.
   301, 302, 70, 75); show a readable name wherever a student's school appears (lookup, request page, printout,
   exports). New setting `Students:SchoolNames` (roster value → name shown), prefilled in the example settings file
   and `deploy/student-location-match.json`; display only — access matching keeps using the roster's own values, so
-  `Students:Match:Locations` stays as it is. Owner to confirm the names (code 75 = Paramus Tec and Paramus Voc).
+  `Students:Match:Locations` stays as it is. Names (owner, Dec 4): 20 BCA, 300 ATHS, 301 Northern Valley, 302 CIHS,
+  70 Teterboro, 75 Paramus.
 
 ## Done
 
