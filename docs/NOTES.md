@@ -520,16 +520,11 @@ Known gaps (not requested yet, worth raising):
 - The school has a .NET developer on staff who can maintain this; the app is used alongside
   Freshservice and Microsoft 365, not instead of them. Seven-year retention matches state rules.
 
-- They asked for clarifying questions before big features and for bug checking throughout: run
-  the unit tests and the browser smoke test after changes, and look at screenshots (desktop and
-  phone) rather than relying on measurements alone.
-- They follow along from a phone and are not a .NET developer: explain outcomes in plain language,
-  and say clearly what was and was not verified.
-- Develop on a branch and open a pull request into `main`.
-- **Do not build the server package (the update zip) until the owner asks for it** (owner, Nov 18,
-  2026). Build the zip only on request.
-- **Push as usual** (owner, Nov 20, 2026): every push makes a new CI package (`Greenlight-update-run-NN`), and
-  each package holds *all* changes so far — the owner installs the newest green one. Tell them its run number.
+- They asked for clarifying questions before big features and for bug checking: run the unit tests and the
+  browser smoke test once per batch, and look at screenshots (desktop and phone) rather than relying on
+  measurements alone.
+- The current working rules (queue, branch, PR per batch, CI, zip only on request) are in `CLAUDE.md`; they
+  replace the older Nov 18–20 notes that used to be here (#79).
 
 ## Nov 23, 2026 batch (queue #1–#6)
 
@@ -541,7 +536,7 @@ Known gaps (not requested yet, worth raising):
 - **Live ticket** on the request page: `TicketView.LoadAsync` → `GetTicketAsync` + `PublicRepliesAsync`
   (`GET /api/v2/tickets/{id}/conversations`, only `private: false`). Unverified against real Freshservice.
 - **Ticket status names** (queue #21, Nov 24): custom statuses by name via `TicketStatusNames`
-  (see QUEUE #21). The shape of the Status field's choices in real Freshservice is **unverified**; the parser
+  (see "Change history" #21 below). The shape of the Status field's choices in real Freshservice is **unverified**; the parser
   accepts [{id,value}], {"6":"Name"}, {"6":["Name",…]} and {"Name":6}, and a list without 2–5 (internal ids)
   falls back to the standard four, which then show "In progress" for custom numbers as before.
   Check: Settings → Show ticket fields → the "Ticket statuses" line should list e.g. "6 Pending client info".
@@ -923,7 +918,6 @@ Known gaps (not requested yet, worth raising):
   `StudentInfo.School` for the name, keeping the roster's value in `StudentInfo.RosterSchool`; `StudentFilter.Allows`
   uses `RosterSchool`, so `Students:Match:Locations` keeps the codes. Applies to the lookup, request page, printout,
   exports and old requests alike (only the ID is stored). The owner tried renaming in the view (Dec 4) and undid it.
-
 
 ## Dec 4, 2026 batch 2 (queue #78, code tidy-up)
 
