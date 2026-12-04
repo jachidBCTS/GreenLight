@@ -27,7 +27,7 @@ public sealed class StudentsController : ControllerBase
 
     [HttpGet]
     [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting(LookupLimit.Policy)]
-    public async Task<IActionResult> Search(string? q, CancellationToken ct)
+    public async Task<IActionResult> Search(string? q, string? district, CancellationToken ct)
     {
         if (!await _access.CanViewStudentsAsync(User, ct))
             return StatusCode(StatusCodes.Status403Forbidden, new { error = "You do not have access to student information. Ask an administrator." });
@@ -47,7 +47,14 @@ public sealed class StudentsController : ControllerBase
             var filter = await _scope.FilterForAsync(User.Email(), ct) ?? StudentFilter.Nobody;
             if (filter.IsEmpty)
                 return StatusCode(StatusCodes.Status403Forbidden, new { error = "You are not on the staff list with a location, so no students can be shown. Ask an administrator." });
-            rows = await _roster.SearchAsync(words, 15, filter, ct);
+            // A Student field limited to one district (queue #76): only that district's students, on top of the
+            // person's own access. The district is matched by code or full name and never sent to the browser.
+            var aliases = SchoolCalendar.DistrictAliases(HttpContext.RequestServices.GetService<IConfiguration>());
+            string Code(string? text) { var t = (text ?? "").Trim(); return aliases.TryGetValue(t, out var c) ? c : t; }
+            var wanted = Code(district);
+            rows = wanted.Length == 0
+                ? await _roster.SearchAsync(words, 15, filter, ct)
+                : (await _roster.SearchAsync(words, 60, filter, ct)).Where(s => string.Equals(Code(s.District), wanted, StringComparison.OrdinalIgnoreCase)).Take(15).ToList();
         }
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException)
         {

@@ -980,7 +980,7 @@
     }
 
     /** Search the student roster by name or ID. Only people an admin has given student access get results. */
-    /** The district a location, department or staff field is limited to right now ('' = any). */
+    /** The district a location, department, staff or student field is limited to right now ('' = any). */
     function districtWanted(field, code) {
       if (field.districtField) {
         const chosen = values[field.districtField];
@@ -1071,10 +1071,12 @@
         const mine = ++latest;
         if (query.length < 2) { list.hidden = true; return; }
         try {
-          const items = (await api('GET', '/api/students?q=' + encodeURIComponent(query))).items || [];
+          // Limited to one district (queue #76): the server matches the code or full name.
+          const district = (field.district || field.districtField) ? districtWanted(field, (t) => String(t || '').trim()) : '';
+          const items = (await api('GET', '/api/students?q=' + encodeURIComponent(query) + (district ? '&district=' + encodeURIComponent(district) : ''))).items || [];
           if (mine !== latest) return;
           list.textContent = '';
-          if (items.length === 0) list.appendChild(h('div', { class: 'sf-suggest-empty' }, 'No matches'));
+          if (items.length === 0) list.appendChild(h('div', { class: 'sf-suggest-empty' }, district ? 'No matches in ' + district : 'No matches'));
           for (const item of items) {
             list.appendChild(h('button', { type: 'button', class: 'sf-suggest-item', role: 'option', onclick: () => choose(item) },
               h('strong', null, item.name), h('small', null, detail(item))));

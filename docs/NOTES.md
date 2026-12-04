@@ -911,4 +911,10 @@ Known gaps (not requested yet, worth raising):
   (they only wait for their team). For claude.ai: zip the folder (`cd .claude/skills && zip -r
   greenlight-form-designer.zip greenlight-form-designer`) and upload it under Settings → Capabilities → Skills;
   re-upload after changes. The claude.ai copy cannot see the code, so the files must stand alone.
+- **Student field by district (#76, owner Dec 4, 2026):** the Student field takes the same "Which students" district
+  setting (`District` / `DistrictField`). `GET /api/students?q=&district=` (code or full name, via
+  `SchoolCalendar.DistrictAliases`) searches 60 within the person's own access, keeps that district's, returns 15; the
+  district is still never sent to the browser. `FormEvaluator.NormalizeStudent` refuses a student of another district
+  ("That student is not in the chosen district"); roster districts are compared through `PlaceDistricts.Same`.
+  The skill's format.md lists `student` under district settings.
 

@@ -115,7 +115,7 @@ public static class FormEvaluator
                         FieldTypes.Location => InDistrict(NormalizeListed(raw, locations, "location", state.Errors), district, places, state.Errors),
                         FieldTypes.Staff => NormalizeStaff(raw, staff, district, places, state.Errors),
                         FieldTypes.Attachments => NormalizeAttachments(field, raw, attachments, state.Errors),
-                        FieldTypes.Student => NormalizeStudent(raw, students, state.Errors),
+                        FieldTypes.Student => NormalizeStudent(raw, students, district, places, state.Errors),
                         // Worked out by the server from the ZIP code and dates; whatever the browser sends is ignored.
                         FieldTypes.PerDiem => PerDiemValue(field, result.Values, perDiem, raw),
                         FieldTypes.ApprovalChain => Workflows.ChainValue.Normalize(raw, submitterEmail.Length > 0 ? submitterEmail : null, state.Errors, allowedDomains),
@@ -445,7 +445,7 @@ public static class FormEvaluator
         return zip is null ? null : directory.Quote(zip, from, to);
     }
 
-    private static object? NormalizeStudent(object? raw, StudentDirectory? students, List<string> errors)
+    private static object? NormalizeStudent(object? raw, StudentDirectory? students, string district, PlaceDistricts? places, List<string> errors)
     {
         var id = StudentIdOf(raw);
         if (id.Length == 0) return null;
@@ -467,6 +467,12 @@ public static class FormEvaluator
             errors.Add("That student was not found. Search again.");
             return null;
         }
+        else if (district.Length > 0 && !(places?.Same(info.District, district) ?? string.Equals(info.District.Trim(), district, StringComparison.OrdinalIgnoreCase)))
+        {
+            // Queue #76: a Student field limited to one district. (The district itself is never shown or kept.)
+            errors.Add("That student is not in the chosen district. Search again.");
+            return null;
+        }
         var clean = Values.NewDict();
         clean["id"] = info.Id;
         clean["name"] = info.Name;
@@ -485,7 +491,7 @@ public static class FormEvaluator
     public static string WantedDistrict(FieldDef field, IDictionary<string, object?> values, PlaceDistricts? places,
         IReadOnlyDictionary<string, FieldDef>? fields = null)
     {
-        if (field.Type is not (FieldTypes.Location or FieldTypes.Staff or FieldTypes.Department)) return "";
+        if (field.Type is not (FieldTypes.Location or FieldTypes.Staff or FieldTypes.Department or FieldTypes.Student)) return "";
         if (!string.IsNullOrWhiteSpace(field.DistrictField))
         {
             var sourceKey = field.DistrictField.Trim();

@@ -82,7 +82,7 @@ Field types:
 | `staff` | A person from the district's staff list | Answer `{email, name, title, location, department, district}`: use `{{supervisor.email}}` in steps. `default: "submitter.email"` = the person filling in. `district` / `districtField` (below). |
 | `department` | Department or school (Admin → Departments and Schools) | Answer `{id, name}`. Files the request under it; an approval chain can add its final approver. `district` / `districtField`. |
 | `location` | A building (Admin → Freshservice Locations) | Answer `{id, name}`: `{{location.name}}`. `district` / `districtField`. |
-| `student` | ONE student, picked by name/ID | Stores ONLY the ID; needs student access on the site. Show with `INITIALS(field)`. For several students use several `student` fields (`student_1` required, `student_2`… optional, `width: "half"`); `INITIALS(student_1, student_2)` gives "R.J. and A.B.". A table column cannot be a student. |
+| `student` | ONE student, picked by name/ID | Stores ONLY the ID; needs student access on the site. Show with `INITIALS(field)`. For several students use several `student` fields (`student_1` required, `student_2`… optional, `width: "half"`); `INITIALS(student_1, student_2)` gives "R.J. and A.B.". A table column cannot be a student. `district` / `districtField` (below). |
 | `approval_chain` | The requester lists approvers in order | Used by an `approval_chain` step with `chainSource: "field"`. |
 | `perdiem` | Federal meal and hotel rates | `perDiem: { "zip": key, "place": key, "from": key, "to": key }` — ZIP text field, optional foreign-place text field (`suggest: "foreign_place"`), first and last travel dates. Values: `gsa.meals`, `gsa.lodging`, `gsa.first_last_day` (see the travel example). |
 | `table` | Rows the person adds | `columns`: `[{key,label,type,required,options,formula,decimals,format}]`, column types `text number currency date select checkbox calculated`; `minRows`, `maxRows`. Column formulas use other column keys; outside, `SUM(items.line_total)`, `COUNT(items)`. |
@@ -94,7 +94,7 @@ Field types:
 | `worksheet` | Arranges other fields as a cost table | `rows: [{number, item, description, cost}]`; `description` can hold other fields as `{field_key}`, `cost` is a field key. Only `text number currency calculated date time select checkbox` fields can go inside; each field in one place only. Max 60 rows. See the travel example. |
 | `task_answer` | A spot showing a later task's answer | `source` = the task field's key. |
 
-**District settings** (`staff`, `department`, `location`): `district: "BCTS"` limits the list to one district, or
+**District settings** (`staff`, `department`, `location`, `student`): `district: "BCTS"` limits the list to one district, or
 `districtField: "<key>"` follows the district chosen in another field — a choice question whose options are the
 district names ("Bergen County Technical Schools" / "Bergen County Special Services", or the codes BCTS / BCSS), or
 a staff/location/department answer. Departments and schools marked "Both" are always offered. Use only one of the two.

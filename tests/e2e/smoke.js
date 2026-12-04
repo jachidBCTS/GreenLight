@@ -1541,6 +1541,10 @@ async function login(page, email) {
   check(await page.locator('.sf-suggest-item').count() === 1 && (await page.locator('.sf-suggest-item').textContent()).includes('Okafor, Maya'), 'staff with access find a student by name');
   const okon = await page.evaluate(async () => (await (await fetch('/api/students?q=Okon')).json()).items.length);
   check(okon === 0, 'a teacher with "own location" access does not find students at another building (' + okon + ')');
+  // Queue #76: a Student field limited to a district only finds that district's students (code or full name).
+  const byDistrict = await page.evaluate(async () => Promise.all(['BCTS', 'Bergen County Special Services'].map(async (d) =>
+    (await (await fetch('/api/students?q=oka&district=' + encodeURIComponent(d))).json()).items.length)));
+  check(byDistrict[0] === 1 && byDistrict[1] === 0, 'a student search limited to a district only finds that district\'s students (' + byDistrict + ')');
   await page.locator('.sf-suggest-item').click();
   check((await page.locator('.sf-student').textContent()).includes('ID 20451') && (await page.locator('.sf-student').textContent()).includes('Grade 10'), 'the chosen student shows ID, school, grade and academy');
   await field('Reason').locator('input').fill('Medical appointment');

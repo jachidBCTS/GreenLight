@@ -7,12 +7,12 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- #76 Student field by district (Dec 4, asked during the #74/#75 batch): the Student field gets the same "Which …"
-  district setting as Location/Staff/Department (fixed district, or the district chosen in another field); search
-  results and the server check follow it (on top of each person's own student access).
+(none)
 
 ## Done
 
+- #76 Student field by district (Dec 4): fixed district or the one chosen on the form; search and the server check
+  follow it, on top of each person's own student access. See NOTES.
 - #74 Notifications in two fold-outs (Dec 4): Unread (open) / Read (folded, "removed after 7 days"); read ones are
   deleted 7 days after being read (not unread ones, not ones still waiting to be emailed). See NOTES.
 - #75 Form designer skill (Dec 4): `.claude/skills/greenlight-form-designer` + zip for claude.ai; a test keeps it in

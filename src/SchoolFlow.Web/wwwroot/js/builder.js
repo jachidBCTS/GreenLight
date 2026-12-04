@@ -814,12 +814,12 @@
     }
   }
 
-  /** Location, staff and department fields: offer everything, one district, or the district chosen in another field. */
+  /** Location, staff, department and student fields: offer everything, one district, or the district chosen in another field. */
   function renderDistrictSetting(panel, field, refresh) {
     const mode = field.districtField ? 'field' : field.district ? 'fixed' : '';
     const sources = state.def.form.fields.filter((f) => f.key && f !== field
       && ['select', 'radio', 'text', 'location', 'staff'].includes(f.type)).map((f) => [f.key, (f.label || f.key) + ' (' + f.key + ')']);
-    const noun = field.type === 'staff' ? 'people' : field.type === 'department' ? 'departments and schools' : 'locations';
+    const noun = field.type === 'staff' ? 'people' : field.type === 'department' ? 'departments and schools' : field.type === 'student' ? 'students' : 'locations';
     panel.append(h('h4', { class: 'b-section' }, 'Which ' + noun),
       row('Offer', select(mode, [['', 'All ' + noun], ['fixed', 'Only one district'], ['field', 'The district chosen in another field']], (v) => {
         if (v === 'fixed') { delete field.districtField; field.district = field.district || 'BCTS'; }
@@ -831,6 +831,7 @@
       panel.append(row('District', textInput(field.district, (v) => { field.district = v.trim(); refresh(); }, { placeholder: 'e.g. BCTS', maxlength: 40 }),
         field.type === 'staff' ? 'As on the staff list (DistrictShort), e.g. BCTS or BCSS.'
           : field.type === 'department' ? 'As set on Admin → Departments and Schools, e.g. BCTS or BCSS. Those marked “Both” are always offered.'
+          : field.type === 'student' ? 'The district on the student roster, e.g. BCTS or BCSS. People still only find the students their own student access allows.'
           : 'As set for each location on Admin → Freshservice Locations, e.g. BCTS or BCSS.'));
     if (mode === 'field')
       panel.append(row('District comes from', select(field.districtField || '', [['', 'Choose a field…']].concat(sources), (v) => { field.districtField = clean(v); refresh(); }),
@@ -991,7 +992,7 @@
       panel.append(row('Default value (formula)', formulaInput(field.default, (v) => { field.default = clean(v); refresh(); }, { placeholder: field.type === 'date' ? 'TODAY()' : field.type === 'staff' ? 'submitter.email' : 'e.g. submitter.email' }),
         'Worked out once when the form opens. Put plain text in quotes.' + (field.type === 'staff' ? ' For the person filling in the form, use submitter.email.' : '')));
 
-    if (field.type === 'location' || field.type === 'staff' || field.type === 'department') renderDistrictSetting(panel, field, refresh);
+    if (['location', 'staff', 'department', 'student'].includes(field.type)) renderDistrictSetting(panel, field, refresh);
 
     if (!isSection && !isCalc && field.type !== 'perdiem') {
       panel.append(toggle('Read only — people cannot change it', field.readOnly === true, (v) => { if (v) field.readOnly = true; else delete field.readOnly; refresh(); renderAll(); }));
