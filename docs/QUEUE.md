@@ -10,6 +10,12 @@ Ask clarifying questions for unclear items in ONE message before starting.
 - #72 Letterhead library (Dec 4): admins upload the district's letterheads (named) in one admin page; each form's
   Settings tab (and memo step) picks one from a dropdown instead of uploading its own. Existing per-form letterheads
   to be moved into the library.
+- #73 Departments and Schools by district (Dec 4): menu "Departments" → "Departments and Schools", "Locations" →
+  "Freshservice Locations" (labels only). Each department/school row gets a District: BCTS / BCSS / Both (blank = Both).
+  Department box in the builder gets the same district setting as Location (fixed, or from another field: district
+  question, staff or location answer); list narrows in the browser, server rejects a wrong pair, changing the district
+  clears the choice. Shared offices with different approvers per district = two rows (owner's choice). Update the
+  Department box help text; travel form's box can be relabelled "Department or school" by the owner.
 
 ## Done
 
