@@ -1623,6 +1623,30 @@ public sealed class RunServiceTests : IDisposable
     // ---- export --------------------------------------------------------------------------
 
     [Fact]
+    public async Task ReadNotifications_AreRemovedSevenDaysAfterBeingRead()
+    {
+        // Queue #74: unread ones and ones whose email has not gone out yet stay.
+        var now = new DateTime(2027, 3, 1, 3, 0, 0, DateTimeKind.Utc);
+        await using (var db = Db())
+        {
+            db.Notifications.RemoveRange(db.Notifications);
+            db.Notifications.AddRange(
+                new Notification { UserEmail = "t@school.org", Title = "Read long ago", CreatedAt = now.AddDays(-30), ReadAt = now.AddDays(-8) },
+                new Notification { UserEmail = "t@school.org", Title = "Read lately", CreatedAt = now.AddDays(-30), ReadAt = now.AddDays(-6) },
+                new Notification { UserEmail = "t@school.org", Title = "Never read", CreatedAt = now.AddDays(-60) },
+                new Notification { UserEmail = "t@school.org", Title = "Held for the summary", CreatedAt = now.AddDays(-30), ReadAt = now.AddDays(-9), EmailStatus = EmailStatus.Held });
+            await db.SaveChangesAsync();
+        }
+        await using (var db = Db())
+        {
+            var result = await new RetentionService(db, Files(db), Config).PurgeAsync(now, default);
+            Assert.Equal(1, result.ReadNotifications);
+            Assert.Equal(new[] { "Held for the summary", "Never read", "Read lately" },
+                (await db.Notifications.Select(n => n.Title).ToListAsync()).OrderBy(t => t));
+        }
+    }
+
+    [Fact]
     public async Task Export_HasOneColumnPerAnswer_AndCannotSmuggleSpreadsheetFormulas()
     {
         await using (var db = Db())

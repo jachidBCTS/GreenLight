@@ -11,6 +11,12 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Done
 
+- #76 Student field by district (Dec 4): fixed district or the one chosen on the form; search and the server check
+  follow it, on top of each person's own student access. See NOTES.
+- #74 Notifications in two fold-outs (Dec 4): Unread (open) / Read (folded, "removed after 7 days"); read ones are
+  deleted 7 days after being read (not unread ones, not ones still waiting to be emailed). See NOTES.
+- #75 Form designer skill (Dec 4): `.claude/skills/greenlight-form-designer` + zip for claude.ai; a test keeps it in
+  step with the app. See NOTES.
 - #72 Letterhead library (Dec 4): Admin → Letterheads (add, rename, replace, remove when unused); forms and memo
   steps pick one from a dropdown; each form's old picture moved into the library. See NOTES "Dec 4, 2026 batch".
 - #73 Departments and Schools by district (Dec 4): District (BCTS/BCSS/Both) on each row; the Department box can follow

@@ -1,0 +1,276 @@
+{
+ "schoolflow": 1,
+ "name": "Field Trip Request",
+ "description": "Request approval for a class trip, with bus booking if needed.",
+ "category": "Trips",
+ "color": "green",
+ "definition": {
+  "trigger": {
+   "type": "form"
+  },
+  "form": {
+   "submitLabel": "Submit for approval",
+   "fields": [
+    {
+     "key": "district",
+     "label": "District",
+     "type": "radio",
+     "required": true,
+     "options": [
+      "Bergen County Technical Schools",
+      "Bergen County Special Services"
+     ]
+    },
+    {
+     "key": "school",
+     "label": "School / Department",
+     "type": "department",
+     "required": true,
+     "districtField": "district",
+     "help": "Choose your school. The list follows the district above."
+    },
+    {
+     "key": "trip_section",
+     "label": "Trip details",
+     "type": "section"
+    },
+    {
+     "key": "destination",
+     "label": "Destination",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "trip_date",
+     "label": "Trip date",
+     "type": "date",
+     "required": true,
+     "width": "half"
+    },
+    {
+     "key": "departure_time",
+     "label": "Departure time",
+     "type": "time",
+     "required": true,
+     "width": "half"
+    },
+    {
+     "key": "return_time",
+     "label": "Return time",
+     "type": "time",
+     "required": true,
+     "width": "half",
+     "rules": [
+      {
+       "check": "return_time > departure_time",
+       "message": "The return time must be after the departure time."
+      }
+     ]
+    },
+    {
+     "key": "student_count",
+     "label": "Number of students",
+     "type": "number",
+     "required": true,
+     "min": 1,
+     "decimals": 0,
+     "width": "half"
+    },
+    {
+     "key": "chaperone_count",
+     "label": "Number of chaperones",
+     "type": "number",
+     "required": true,
+     "min": 0,
+     "decimals": 0,
+     "width": "half"
+    },
+    {
+     "key": "needs_bus",
+     "label": "Is a bus needed?",
+     "type": "radio",
+     "required": true,
+     "options": [
+      "Yes",
+      "No"
+     ],
+     "width": "half"
+    },
+    {
+     "key": "bus_cost",
+     "label": "Bus cost",
+     "type": "currency",
+     "min": 0,
+     "width": "half",
+     "visibleWhen": "needs_bus == 'Yes'",
+     "requiredWhen": "needs_bus == 'Yes'"
+    },
+    {
+     "key": "students_section",
+     "label": "Students and permission slips",
+     "type": "section"
+    },
+    {
+     "key": "student_1",
+     "label": "Student 1",
+     "type": "student",
+     "required": true,
+     "width": "half"
+    },
+    {
+     "key": "student_2",
+     "label": "Student 2",
+     "type": "student",
+     "width": "half"
+    },
+    {
+     "key": "student_3",
+     "label": "Student 3",
+     "type": "student",
+     "width": "half"
+    },
+    {
+     "key": "student_4",
+     "label": "Student 4",
+     "type": "student",
+     "width": "half"
+    },
+    {
+     "key": "permission_slips",
+     "label": "Parent permission slips",
+     "type": "attachments",
+     "required": true,
+     "maxFiles": 20,
+     "help": "Upload the signed slips for the students listed above."
+    }
+   ]
+  },
+  "flow": {
+   "nodes": [
+    {
+     "id": "start",
+     "type": "start",
+     "label": "Form submitted",
+     "x": 290,
+     "y": 40
+    },
+    {
+     "id": "principal",
+     "type": "approval_chain",
+     "label": "School final approver",
+     "x": 290,
+     "y": 190,
+     "config": {
+      "chainSource": "",
+      "departmentSource": "field",
+      "departmentField": "school",
+      "instructions": "Field trip to {{destination}} on {{TEXT(trip_date, 'MMM d, yyyy')}}, {{departure_time}} to {{return_time}}. {{student_count}} students, {{chaperone_count}} chaperones. Bus needed: {{needs_bus}}."
+     }
+    },
+    {
+     "id": "bus_q",
+     "type": "condition",
+     "label": "Bus needed?",
+     "x": 290,
+     "y": 340,
+     "config": {
+      "expression": "needs_bus == 'Yes'"
+     }
+    },
+    {
+     "id": "book_bus",
+     "type": "task",
+     "label": "Book the bus",
+     "x": 290,
+     "y": 490,
+     "config": {
+      "assignees": "[Transportation]",
+      "instructions": "Book a bus for the trip to {{destination}} on {{TEXT(trip_date, 'MMM d, yyyy')}}, leaving {{departure_time}} and returning {{return_time}}. {{student_count}} students and {{chaperone_count}} chaperones. Budgeted bus cost: {{TEXT(bus_cost, 'C2')}}."
+     },
+     "fields": [
+      {
+       "key": "bus_company",
+       "label": "Bus company",
+       "type": "text",
+       "required": true,
+       "width": "half"
+      },
+      {
+       "key": "bus_confirmation",
+       "label": "Confirmation number",
+       "type": "text",
+       "required": true,
+       "width": "half"
+      }
+     ]
+    },
+    {
+     "id": "tell_bus",
+     "type": "notify",
+     "label": "Tell the teacher: bus booked",
+     "x": 290,
+     "y": 640,
+     "config": {
+      "to": "{{submitter.email}}",
+      "subject": "Bus booked for {{destination}}",
+      "message": "Your trip to {{destination}} on {{TEXT(trip_date, 'MMM d, yyyy')}} is approved. Bus company: {{bus_company}}. Confirmation number: {{bus_confirmation}}."
+     }
+    },
+    {
+     "id": "done",
+     "type": "end",
+     "label": "Approved",
+     "x": 290,
+     "y": 790
+    },
+    {
+     "id": "rejected",
+     "type": "end",
+     "label": "Not approved",
+     "x": 550,
+     "y": 340,
+     "config": {
+      "outcome": "rejected"
+     }
+    }
+   ],
+   "edges": [
+    {
+     "from": "start",
+     "port": "next",
+     "to": "principal"
+    },
+    {
+     "from": "principal",
+     "port": "approved",
+     "to": "bus_q"
+    },
+    {
+     "from": "principal",
+     "port": "rejected",
+     "to": "rejected"
+    },
+    {
+     "from": "bus_q",
+     "port": "true",
+     "to": "book_bus"
+    },
+    {
+     "from": "bus_q",
+     "port": "false",
+     "to": "done"
+    },
+    {
+     "from": "book_bus",
+     "port": "next",
+     "to": "tell_bus"
+    },
+    {
+     "from": "tell_bus",
+     "port": "next",
+     "to": "done"
+    }
+   ]
+  }
+ }
+}

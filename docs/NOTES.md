@@ -897,4 +897,24 @@ Known gaps (not requested yet, worth raising):
   `/api/departments` returns `district` + `districts` aliases; `form-runtime.js` narrows the dropdown (blank = always
   offered) and clears the choice when the district changes. A shared office with a different approver per district
   = two rows, e.g. "Business Office (BCTS)" / "(BCSS)" (owner's choice). Builder palette: "Department or school".
+- **Notifications in two fold-outs (#74, owner Dec 4, 2026):** Notifications page: "Unread" (open) and "Read" (folded)
+  `details.form-group[data-fold]` (fold remembered per device), each up to 200, list in `_NotificationList.cshtml`;
+  under Read: "Read notifications are removed after 7 days." `RetentionService.PurgeAsync` (daily) deletes
+  notifications read more than `KeepReadNotificationsFor` (7 days) ago, except ones whose email is Pending or Held
+  (daily summary); unread ones follow the 7-year rule. No audit entry (routine). Wording "removed" — no archive.
+- **Form designer skill (#75, owner Dec 4, 2026):** `.claude/skills/greenlight-form-designer/` — `SKILL.md` (how to
+  design + checklist), `reference/format.md` (import file format, every field/step type), `reference/functions.md`
+  (GENERATED: `SF_WRITE_SKILL=1 dotnet test --filter FormDesignerSkillTests`), `examples/` (the three deploy templates
+  + field-trip and purchase-request made by a trial run of the skill). `FormDesignerSkillTests` fails when a field
+  type, step type, reserved name or formula function is missing from the skill, or an example stops passing the
+  checker: **update the skill in any batch that changes fields or steps.** The browser test imports two examples
+  (they only wait for their team). For claude.ai: zip the folder (`cd .claude/skills && zip -r
+  greenlight-form-designer.zip greenlight-form-designer`) and upload it under Settings → Capabilities → Skills;
+  re-upload after changes. The claude.ai copy cannot see the code, so the files must stand alone.
+- **Student field by district (#76, owner Dec 4, 2026):** the Student field takes the same "Which students" district
+  setting (`District` / `DistrictField`). `GET /api/students?q=&district=` (code or full name, via
+  `SchoolCalendar.DistrictAliases`) searches 60 within the person's own access, keeps that district's, returns 15; the
+  district is still never sent to the browser. `FormEvaluator.NormalizeStudent` refuses a student of another district
+  ("That student is not in the chosen district"); roster districts are compared through `PlaceDistricts.Same`.
+  The skill's format.md lists `student` under district settings.
 

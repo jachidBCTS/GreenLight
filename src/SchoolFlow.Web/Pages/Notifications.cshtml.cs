@@ -17,7 +17,8 @@ public class NotificationsModel : PageModel
         _email = email;
     }
 
-    public List<Notification> Items { get; private set; } = new();
+    public List<Notification> Unread { get; private set; } = new();
+    public List<Notification> Read { get; private set; } = new();
     public bool WantsEmail { get; private set; } = true;
     public int? DigestMinute { get; private set; }
     public bool EmailEnabled => _email.IsEnabled;
@@ -34,8 +35,10 @@ public class NotificationsModel : PageModel
             await _db.SaveChangesAsync();
             return note.Link.Length > 0 && Url.IsLocalUrl(note.Link) ? LocalRedirect(note.Link) : RedirectToPage();
         }
-        Items = await _db.Notifications.AsNoTracking().Where(n => n.UserEmail == email && email != "")
-            .OrderByDescending(n => n.Id).Take(100).ToListAsync();
+        // Queue #74: unread and read in separate fold-outs; read ones are removed 7 days after being read.
+        var mine = _db.Notifications.AsNoTracking().Where(n => n.UserEmail == email && email != "");
+        Unread = await mine.Where(n => n.ReadAt == null).OrderByDescending(n => n.Id).Take(200).ToListAsync();
+        Read = await mine.Where(n => n.ReadAt != null).OrderByDescending(n => n.Id).Take(200).ToListAsync();
         var me = await _db.Users.AsNoTracking().Where(u => u.Email == email).Select(u => new { u.EmailNotifications, u.DigestMinute }).FirstOrDefaultAsync();
         WantsEmail = me?.EmailNotifications ?? true;
         DigestMinute = me?.DigestMinute;

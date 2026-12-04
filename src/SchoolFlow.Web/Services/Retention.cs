@@ -26,10 +26,17 @@ public sealed class RetentionService
     /// <summary>Years a request is kept after its last activity; 0 means requests are never deleted.</summary>
     public int Years => int.TryParse(_config["Retention:Years"], out var years) ? Math.Clamp(years, 0, 100) : DefaultYears;
 
-    public sealed record PurgeResult(int Requests, int Files, int Notifications, int Drafts, int TestRequests = 0)
+    public sealed record PurgeResult(int Requests, int Files, int Notifications, int Drafts, int TestRequests = 0, int ReadNotifications = 0)
     {
-        public bool Any => Requests + Files + Notifications + Drafts + TestRequests > 0;
+        public bool Any => Requests + Files + Notifications + Drafts + TestRequests + ReadNotifications > 0;
     }
+
+    /// <summary>
+    /// Queue #74 (owner, Dec 4, 2026): a notification is removed this long after it was read (the request keeps its
+    /// own history). Unread ones stay, and so do ones whose email has not gone out yet (pending, or held for the
+    /// daily summary).
+    /// </summary>
+    public static readonly TimeSpan KeepReadNotificationsFor = TimeSpan.FromDays(7);
 
     /// <summary>Test requests (queue #28) are deleted this long after they were started, whatever their state.</summary>
     public static readonly TimeSpan KeepTestRequestsFor = TimeSpan.FromDays(7);
@@ -111,7 +118,11 @@ public sealed class RetentionService
             await _db.SaveChangesAsync(ct);
         }
 
-        if (Years <= 0) return new PurgeResult(0, 0, 0, 0, tests.Requests);
+        var readCutoff = nowUtc - KeepReadNotificationsFor;
+        var read = await _db.Notifications.Where(n => n.ReadAt != null && n.ReadAt < readCutoff
+            && n.EmailStatus != EmailStatus.Pending && n.EmailStatus != EmailStatus.Held).ExecuteDeleteAsync(ct);
+
+        if (Years <= 0) return new PurgeResult(0, 0, 0, 0, tests.Requests, read);
         var cutoff = nowUtc.AddYears(-Years);
         var old = await DeleteRunsAsync(r => r.UpdatedAt < cutoff && (r.Status == RunStatus.Completed || r.Status == RunStatus.Rejected || r.Status == RunStatus.Cancelled || r.Status == RunStatus.Failed), nowUtc, ct);
         int requests = old.Requests, files = old.Files;
@@ -121,7 +132,7 @@ public sealed class RetentionService
         // Files uploaded to a draft are cleared by the daily clean-up once no draft mentions them.
         var drafts = await _db.FormDrafts.Where(d => d.UpdatedAt < cutoff).ExecuteDeleteAsync(ct);
 
-        var result = new PurgeResult(requests, files, notifications, drafts, tests.Requests);
+        var result = new PurgeResult(requests, files, notifications, drafts, tests.Requests, read);
         if (requests + files + notifications + drafts > 0)
         {
             _db.AuditEntries.Add(new AuditEntry

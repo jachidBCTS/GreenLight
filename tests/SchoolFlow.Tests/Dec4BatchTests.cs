@@ -80,4 +80,29 @@ public class Dec4BatchTests
         var plain = new NodeDef { Id = "p", Type = "memo", Memo = new MemoDef() };
         Assert.Null(Memos.Freeze(plain, new FlowDefinition { Nodes = { plain } }, new Dictionary<string, object?>(), new SchoolFlow.Core.Expressions.Scope(new Dictionary<string, object?>()), new HashSet<string>()).LetterheadId);
     }
+
+    [Fact]
+    public void A_student_must_be_in_the_district_chosen_on_the_form()
+    {
+        // Queue #76. The roster holds full district names; the form's question may use either name.
+        var students = new StudentDirectory(true, new Dictionary<string, StudentInfo>
+        {
+            ["1"] = new("1", "Maya", "Okafor", "Teterboro", "10", "Aerospace") { District = "Bergen County Technical Schools" },
+            ["2"] = new("2", "Ana", "Ruiz", "Hackensack", "9", "") { District = "Bergen County Special Services" },
+        });
+        var form = new FormDefinition { Fields =
+        {
+            new FieldDef { Key = "district", Label = "District", Type = FieldTypes.Radio, Options = new() { "Bergen County Technical Schools", "Bergen County Special Services" } },
+            new FieldDef { Key = "student", Label = "Student", Type = FieldTypes.Student, DistrictField = "district" },
+        } };
+        FormResult Pick(string district, string id) => FormEvaluator.Evaluate(form,
+            new Dictionary<string, object?> { ["district"] = district, ["student"] = new Dictionary<string, object?> { ["id"] = id } }, students: students, places: Places);
+        Assert.True(Pick("Bergen County Technical Schools", "1").IsValid);
+        var wrong = Pick("Bergen County Special Services", "1");
+        Assert.Contains("not in the chosen district", string.Join(" ", wrong.Fields["student"].Errors));
+        Assert.Null(wrong.Values["student"]);
+        Assert.True(Pick("Bergen County Special Services", "2").IsValid);
+        var fixedForm = new FormDefinition { Fields = { new FieldDef { Key = "student", Label = "Student", Type = FieldTypes.Student, District = "BCSS" } } };
+        Assert.False(FormEvaluator.Evaluate(fixedForm, new Dictionary<string, object?> { ["student"] = new Dictionary<string, object?> { ["id"] = "1" } }, students: students, places: Places).IsValid);
+    }
 }

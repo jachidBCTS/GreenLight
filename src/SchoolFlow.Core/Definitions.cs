@@ -184,10 +184,10 @@ public sealed class FieldDef
     /// "foreign_place" lists places that have State Department per diem rates ("Paris, France", queue #41).
     /// The answer is still plain text: anything typed is kept, picked or not.</summary>
     public string? Suggest { get; set; }
-    /// <summary>Location, staff and department fields: only offer those in this district (e.g. "BCTS"); a department
-    /// or school marked for both districts is always offered.</summary>
+    /// <summary>Location, staff, department and student fields: only offer those in this district (e.g. "BCTS"); a
+    /// department or school marked for both districts is always offered.</summary>
     public string? District { get; set; }
-    /// <summary>Location, staff and department fields: only offer those in the district chosen in this other field of the form.</summary>
+    /// <summary>Location, staff, department and student fields: only offer those in the district chosen in this other field of the form.</summary>
     public string? DistrictField { get; set; }
 
     /// <summary>Whether the person filling in the form is kept from changing the answer.</summary>

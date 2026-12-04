@@ -5,31 +5,28 @@
 }
 <div class="page-head">
     <div><h1>Notifications</h1><p class="sub" data-tip>Approvals waiting for you and updates on your requests.</p></div>
-    @if (Model.Items.Any(n => n.ReadAt == null))
+    @if (Model.Unread.Count > 0)
     {
         <form method="post" asp-page-handler="ReadAll"><button class="btn">Mark all as read</button></form>
     }
 </div>
 
-@if (Model.Items.Count == 0)
+@if (Model.Unread.Count + Model.Read.Count == 0)
 {
     <div class="empty"><div class="empty-art"><partial name="_Icons" model='"bell"' /></div><p>Nothing yet. You'll see approvals and request updates here.</p></div>
 }
 else
 {
-    <div class="panel note-list">
-        @foreach (var n in Model.Items)
-        {
-            <a class="note @(n.ReadAt == null ? "unread" : "")" href="/Notifications?open=@n.Id">
-                <span class="note-dot"></span>
-                <span class="grow">
-                    <strong>@n.Title</strong>
-                    @if (n.Body.Length > 0) { <span class="note-body">@n.Body</span> }
-                </span>
-                <span class="muted small">@Ui.When(n.CreatedAt)</span>
-            </a>
-        }
-    </div>
+    <details class="form-group note-group" open data-fold="notes:unread">
+        <summary><span class="form-group-name">Unread</span> <span class="pal-count">@Model.Unread.Count</span></summary>
+        @if (Model.Unread.Count == 0) { <p class="muted small note-empty">You're all caught up.</p> }
+        else { <partial name="_NotificationList" model="Model.Unread" /> }
+    </details>
+    <details class="form-group note-group" data-fold="notes:read">
+        <summary><span class="form-group-name">Read</span> <span class="pal-count">@Model.Read.Count</span></summary>
+        <p class="muted small note-empty">Read notifications are removed after 7 days.</p>
+        @if (Model.Read.Count > 0) { <partial name="_NotificationList" model="Model.Read" /> }
+    </details>
 }
 
 <section class="panel">

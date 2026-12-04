@@ -1,0 +1,14 @@
+@model List<SchoolFlow.Web.Data.Notification>
+<div class="panel note-list">
+    @foreach (var n in Model)
+    {
+        <a class="note @(n.ReadAt == null ? "unread" : "")" href="/Notifications?open=@n.Id">
+            <span class="note-dot"></span>
+            <span class="grow">
+                <strong>@n.Title</strong>
+                @if (n.Body.Length > 0) { <span class="note-body">@n.Body</span> }
+            </span>
+            <span class="muted small">@Ui.When(n.CreatedAt)</span>
+        </a>
+    }
+</div>
