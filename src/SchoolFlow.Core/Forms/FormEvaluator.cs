@@ -107,11 +107,11 @@ public static class FormEvaluator
                         try { raw = Formula.Evaluate(field.Default, scope); }
                         catch (ExpressionException ex) { state.Errors.Add($"Default value formula: {ex.Message}"); }
                     }
-                    var district = WantedDistrict(field, result.Values, places);
+                    var district = WantedDistrict(field, result.Values, places, byKey);
                     value = field.Type switch
                     {
                         FieldTypes.Table => NormalizeTable(field, raw, scope, state),
-                        FieldTypes.Department => NormalizeListed(raw, departments, "department", state.Errors),
+                        FieldTypes.Department => DepartmentInDistrict(NormalizeListed(raw, departments, "department", state.Errors), district, places, state.Errors),
                         FieldTypes.Location => InDistrict(NormalizeListed(raw, locations, "location", state.Errors), district, places, state.Errors),
                         FieldTypes.Staff => NormalizeStaff(raw, staff, district, places, state.Errors),
                         FieldTypes.Attachments => NormalizeAttachments(field, raw, attachments, state.Errors),
@@ -482,18 +482,22 @@ public static class FormEvaluator
     /// The district a location or staff field is limited to: the fixed one, or whatever was chosen in the
     /// field it follows (a district question, or a location/staff answer, whose district is used). "" = any.
     /// </summary>
-    public static string WantedDistrict(FieldDef field, IDictionary<string, object?> values, PlaceDistricts? places)
+    public static string WantedDistrict(FieldDef field, IDictionary<string, object?> values, PlaceDistricts? places,
+        IReadOnlyDictionary<string, FieldDef>? fields = null)
     {
-        if (field.Type is not (FieldTypes.Location or FieldTypes.Staff)) return "";
+        if (field.Type is not (FieldTypes.Location or FieldTypes.Staff or FieldTypes.Department)) return "";
         if (!string.IsNullOrWhiteSpace(field.DistrictField))
         {
-            values.TryGetValue(field.DistrictField.Trim(), out var chosen);
+            var sourceKey = field.DistrictField.Trim();
+            values.TryGetValue(sourceKey, out var chosen);
             if (chosen is Dictionary<string, object?> record)
             {
-                // A staff answer carries its district; a location answer is looked up.
+                // A staff answer carries its district; a location (or department) answer is looked up.
                 var own = Values.ToText(Member(record, "district")).Trim();
                 if (own.Length > 0) return places?.CodeOf(own) ?? own;
-                if (places is not null && Values.TryToNumber(Member(record, "id"), out var id) && places.LocationDistricts.TryGetValue((long)id, out var d)) return d;
+                var fromDepartment = fields is not null && fields.TryGetValue(sourceKey, out var source) && source.Type == FieldTypes.Department;
+                var lookup = fromDepartment ? places?.DepartmentDistricts : places?.LocationDistricts;
+                if (lookup is not null && Values.TryToNumber(Member(record, "id"), out var id) && lookup.TryGetValue((long)id, out var d)) return d;
                 return "";
             }
             var text = Values.ToText(chosen).Trim();
@@ -501,6 +505,16 @@ public static class FormEvaluator
         }
         var fixedDistrict = (field.District ?? "").Trim();
         return places?.CodeOf(fixedDistrict) ?? fixedDistrict;
+    }
+
+    /// <summary>A department or school must be in the wanted district, unless it is marked for both (queue #73).</summary>
+    private static object? DepartmentInDistrict(object? department, string district, PlaceDistricts? places, List<string> errors)
+    {
+        if (department is not Dictionary<string, object?> record || district.Length == 0 || places is null) return department;
+        var id = (long)(decimal)record["id"]!;
+        if (!places.DepartmentDistricts.TryGetValue(id, out var its) || places.Same(its, district)) return department;
+        errors.Add("That department or school is not in the chosen district. Choose another.");
+        return null;
     }
 
     private static object? InDistrict(object? location, string district, PlaceDistricts? places, List<string> errors)

@@ -36,6 +36,8 @@ deploy/                Install/Update scripts, SQL, templates      docs/DEPLOY-I
 - All run state changes go through `RunService`; keep `run.Version++` on every save.
 - Reserved formula names: see `DefinitionValidator.Reserved` (mirrored in `builder.js`).
 - Student data: only the ID is stored; access per person; see NOTES before touching it.
+- **The repo is public** (owner, Dec 4, 2026): never commit real people's names or email addresses (staff,
+  students) — not in templates, examples, tests or notes. Templates use `[Team name]`; examples use made-up names.
 - Phones: list tables `class="table stack"` + `data-label`; grid tracks `minmax(0, 1fr)`.
 - Owner's UI taste: fold-out sections, tight spacing, instructions behind ⓘ tips, suggestion lists
   under the box. Look: design direction B ("Bold"), see NOTES "Look".

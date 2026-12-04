@@ -126,10 +126,8 @@ The full design notes moved out of CLAUDE.md (Nov 22, 2026) to keep every sessio
   every workflow's `Category` —, order, remove → "Other"). `Workflow.Category` stays a name. Filled once from
   existing workflows on start (`Categories.EnsureFromWorkflows`). Builder Settings picks from the list; Home
   orders groups by it.
-- **Letterhead (Nov 19, 2026):** `FormImages` (one per workflow, bytes in the database, migration
-  `AddCategoriesAndLetterheads`), admins upload in the builder's Settings tab (`POST/DELETE api/builder/{id}/letterhead`,
-  PNG/JPEG/GIF/WebP by magic bytes, 2 MB, **no SVG**), served by `/forms/{id}/letterhead?v=` (`LetterheadController`,
-  any signed-in person). Shown on Start, Revise, the builder preview and the Print page. Not versioned, not exported.
+- **Letterhead (Nov 19, 2026; library since Dec 4, queue #72):** see "Dec 4, 2026 batch" below. Shown on Start, Revise,
+  the builder preview, the Print page and memos. Not versioned, not exported.
 - **Confirmations (Nov 19, 2026):** `SF.toast` is a large green/red bar at the top; `SF.toastAfterLoad` carries one
   to the next page (submit, resubmit, task done). `.flash.ok/.bad` have an icon and stand out.
 - **Zip download**: `GET /files/run/{id}/zip` (`FilesController.Zip`, built in a temp file, names
@@ -875,3 +873,28 @@ Known gaps (not requested yet, worth raising):
   and is also an admin/approver still never sees private ones on that request.
 - **Verified**: unit tests (late approved line + PDF timing, rejected = no PDF, private messages/emails), browser test
   (private by default, requester cannot see or choose private), screenshots of the request page.
+
+## Dec 4, 2026 batch (queue #72, #73)
+
+- **Letterhead library (#72, owner Dec 4, 2026):** `LetterheadImage` (table `Letterheads`: Id, Name, ContentType,
+  FileName, Data, UpdatedAt/By) replaces `FormImages`. Admin → Letterheads (`Pages/Admin/Letterheads`): add (name +
+  picture), rename, replace the picture (every form using it changes), remove (refused while a form or a memo step
+  uses it; memo use found by `"letterhead": id` in Draft/Published JSON). PNG/JPEG/GIF/WebP by magic bytes, 2 MB, no SVG
+  (`Letterhead.ContentTypeOf`). Served at `/letterheads/{id}?v=` to anyone signed in (PDF passes allow `/letterheads`).
+  A form picks one: `Workflow.LetterheadId`, builder → Settings → Letterhead dropdown, saved at once by
+  `PUT api/builder/{id}/letterhead` (admins; audited). A "Make memo" step can pick its own (`MemoDef.Letterhead`,
+  frozen into `FrozenMemo.LetterheadId` when the memo is made; null or removed = the form's). Copying a workflow copies
+  its choice. Migration `LetterheadLibraryAndDepartmentDistrict` moved each form's picture into the library (one entry
+  per different picture, named after the first form, keeping that form's id) and dropped `FormImages`. The data move
+  was tested on SQLite only; the SQL Server version (with IDENTITY_INSERT) runs first on the real server.
+- **Departments and Schools by district (#73, owner Dec 4, 2026):** menu/page "Departments and Schools" (route still
+  `/Admin/Departments`), "Freshservice Locations" (route `/Admin/Locations`) — labels only. `Department.District`
+  (code; blank = **both**, owner's choice); shown as a pill and a District dropdown (Both + codes from
+  `Students:Match:Districts` and in use) on each card; changes audited (`department.district`). A Department field
+  takes the same "Which …" district setting as Location/Staff (`District` / `DistrictField`); `PlaceDistricts.DepartmentDistricts`
+  (cached 30 s with the other lists) and `FormEvaluator.DepartmentInDistrict` reject a wrong pair on the server; a
+  `DistrictField` that is a department answer is looked up among departments (`WantedDistrict` gets the field list).
+  `/api/departments` returns `district` + `districts` aliases; `form-runtime.js` narrows the dropdown (blank = always
+  offered) and clears the choice when the district changes. A shared office with a different approver per district
+  = two rows, e.g. "Business Office (BCTS)" / "(BCSS)" (owner's choice). Builder palette: "Department or school".
+

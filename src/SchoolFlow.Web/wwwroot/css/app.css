@@ -358,7 +358,7 @@ html.a11y .toast { transition: none; font-size: 17px; }
 .chain-track .chain-waiting { border-top-color: #e0a100; background: #fffcf3; }
 .chain-track .chain-skipped { opacity: .6; }
 .chain-mark { display: none; }
-.dept-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) minmax(200px, 2fr) auto; gap: 12px; align-items: start; }
+.dept-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) minmax(170px, 2fr) minmax(110px, 1fr) auto; gap: 12px; align-items: start; }
 .dept-form .lbl { margin-top: 0; }
 .dept-save { display: flex; gap: 10px; align-items: center; padding-top: 23px; flex-wrap: wrap; }
 .dept-save .b-toggle { margin: 0; }
@@ -1060,6 +1060,11 @@ html.a11y .form-group > summary::after { transition: none; }
 .letterhead { display: block; width: auto; max-width: 100%; max-height: 170px; margin: 0 auto; padding: 18px 26px 6px; object-fit: contain; }
 .has-letterhead > .form-head { border-top-width: 2px; }
 .print-letterhead { padding: 0 0 12px; max-height: 150px; }
+.lh-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; gap: 12px; align-items: start; }
+.lh-form .lbl { margin-top: 0; }
+.lh-form input[type=file] { max-width: 100%; }
+.lh-remove { margin-top: 10px; }
+@media (max-width: 640px) { .lh-form { grid-template-columns: minmax(0, 1fr); } }
 .letterhead-preview { display: grid; gap: 6px; justify-items: start; margin: 8px 0 12px; }
 .letterhead-preview img { max-width: 100%; max-height: 120px; border: 1px solid var(--line); border-radius: 8px; padding: 6px; background: #fff; }
 @media print { .letterhead { max-height: 150px; padding: 0 0 10px; } }

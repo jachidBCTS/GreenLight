@@ -172,6 +172,8 @@
     // placed by the worksheet instead of in the grid.
     const byKey = {};
     fields.forEach((f) => { byKey[f.key.toLowerCase()] = f; });
+    /** The lists location and department fields loaded (with each one's district), by field type. */
+    const listedItems = {};
     const rowKeys = (row) => {
       const keys = [];
       (row.description || '').replace(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_, k) => { keys.push(k); return ''; });
@@ -721,33 +723,36 @@
         values[field.key] = { id: v.id, name: v.name };
         if (loaded) choose(v.id); else wanted = v.id;
       };
-      // A location field can be limited to one district: a fixed one, or the one chosen in another field.
+      // A location or department field can be limited to one district: a fixed one, or the one chosen in another field.
       let all = [];
       let aliases = {};
       let shownFor = null;
       const code = (text) => { const t = String(text || '').trim(); return aliases[t] || aliases[t.toUpperCase()] || t; };
-      const wantedDistrict = () => districtWanted(field, (t) => code(t), all);
+      const wantedDistrict = () => districtWanted(field, (t) => code(t));
+      const narrows = (field.type === 'location' || field.type === 'department') && (field.district || field.districtField);
       const fill = () => {
         const district = wantedDistrict();
         if (district === shownFor) return;
         shownFor = district;
-        items = district ? all.filter((i) => code(i.district).toLowerCase() === district.toLowerCase()) : all;
+        // A department or school with no district belongs to both (queue #73).
+        items = district ? all.filter((i) => (field.type === 'department' && !i.district) || code(i.district).toLowerCase() === district.toLowerCase()) : all;
         const current = values[field.key] && values[field.key].id;
         select.textContent = '';
-        select.appendChild(h('option', { value: '' }, items.length ? 'Choose…' : (district ? 'No locations in ' + district + ' yet' : emptyText)));
+        select.appendChild(h('option', { value: '' }, items.length ? 'Choose…' : (district ? 'No ' + noun + ' in ' + district + ' yet' : emptyText)));
         items.forEach((i) => select.appendChild(h('option', { value: String(i.id) }, i.name)));
         if (current !== undefined && current !== null) {
           if (items.some((i) => String(i.id) === String(current))) select.value = String(current);
           else if (loaded) { values[field.key] = null; changed(field.key, true); }
         }
       };
-      if (field.type === 'location' && (field.district || field.districtField)) control.update = () => { if (loaded) fill(); };
+      if (narrows) control.update = () => { if (loaded) fill(); };
       api('GET', url).then((data) => {
         all = data.items || [];
         aliases = data.districts || {};
+        listedItems[field.type] = all;
         items = all;
         select.textContent = '';
-        if (field.type === 'location' && (field.district || field.districtField)) fill();
+        if (narrows) fill();
         else {
           select.appendChild(h('option', { value: '' }, items.length ? 'Choose…' : emptyText));
           items.forEach((i) => select.appendChild(h('option', { value: String(i.id) }, i.name)));
@@ -975,13 +980,16 @@
     }
 
     /** Search the student roster by name or ID. Only people an admin has given student access get results. */
-    /** The district a location or staff field is limited to right now ('' = any). */
-    function districtWanted(field, code, locations) {
+    /** The district a location, department or staff field is limited to right now ('' = any). */
+    function districtWanted(field, code) {
       if (field.districtField) {
         const chosen = values[field.districtField];
         if (chosen && typeof chosen === 'object') {
           if (chosen.district) return code(chosen.district);
-          const place = (locations || []).find((l) => String(l.id) === String(chosen.id));
+          // A location or department answer: its district is looked up in that list.
+          const source = byKey[String(field.districtField).toLowerCase()];
+          const list = listedItems[source && source.type === 'department' ? 'department' : 'location'] || [];
+          const place = list.find((l) => String(l.id) === String(chosen.id));
           return place && place.district ? code(place.district) : '';
         }
         return chosen ? code(chosen) : '';

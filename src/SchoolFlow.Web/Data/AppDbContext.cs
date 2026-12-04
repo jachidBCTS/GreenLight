@@ -29,6 +29,8 @@ public class Workflow
     /// who can sign in. Takes effect as soon as it is saved (it is not part of the published version).
     /// </summary>
     public string AudienceGroups { get; set; } = "";
+    /// <summary>The letterhead from the library shown on the form and its printout; null for none (queue #72).</summary>
+    public int? LetterheadId { get; set; }
     public string CreatedBy { get; set; } = "";
     public DateTime CreatedAt { get; set; }
     public string UpdatedBy { get; set; } = "";
@@ -283,12 +285,14 @@ public class WorkflowCategory
 }
 
 /// <summary>
-/// A form's letterhead: an image shown at the top of the form and of its printout / PDF. One per workflow,
-/// kept in the database (small, and backed up with everything else). Like owners, it is not versioned.
+/// A letterhead in the library (queue #72, owner Dec 4, 2026): admins upload the district's letterheads once on
+/// Admin → Letterheads, and each form (and a memo step) picks one from a dropdown. Kept in the database (small,
+/// and backed up with everything else). Like owners, a form's choice is not versioned.
 /// </summary>
-public class FormImage
+public class LetterheadImage
 {
-    public int WorkflowId { get; set; }
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
     public string ContentType { get; set; } = "";
     public string FileName { get; set; } = "";
     public byte[] Data { get; set; } = Array.Empty<byte>();
@@ -392,6 +396,9 @@ public class Department
     public string FinalApprovers { get; set; } = "";
     public string FinalRule { get; set; } = "any";
     public bool IsActive { get; set; } = true;
+    /// <summary>The district the department or school is in (its short code, e.g. BCTS); blank = both districts (queue #73).</summary>
+    [System.ComponentModel.DataAnnotations.MaxLength(40)]
+    public string? District { get; set; }
 
     public List<string> FinalApproverList => FinalApprovers.Split(';', StringSplitOptions.RemoveEmptyEntries).ToList();
 }
@@ -652,7 +659,7 @@ public class AppDbContext : DbContext
     public DbSet<ForeignPerDiemRate> ForeignPerDiemRates => Set<ForeignPerDiemRate>();
     public DbSet<Team> Teams => Set<Team>();
     public DbSet<WorkflowCategory> Categories => Set<WorkflowCategory>();
-    public DbSet<FormImage> FormImages => Set<FormImage>();
+    public DbSet<LetterheadImage> Letterheads => Set<LetterheadImage>();
     public DbSet<SignatureImage> SignatureImages => Set<SignatureImage>();
     public DbSet<WorkflowVersion> WorkflowVersions => Set<WorkflowVersion>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
@@ -795,10 +802,10 @@ public class AppDbContext : DbContext
             e.Property(x => x.OwnerEmail).HasMaxLength(320);
             e.HasIndex(x => x.OwnerEmail);
         });
-        b.Entity<FormImage>(e =>
+        b.Entity<LetterheadImage>(e =>
         {
-            e.HasKey(x => x.WorkflowId);
-            e.Property(x => x.WorkflowId).ValueGeneratedNever();
+            e.ToTable("Letterheads");
+            e.Property(x => x.Name).HasMaxLength(200);
             e.Property(x => x.ContentType).HasMaxLength(40);
             e.Property(x => x.FileName).HasMaxLength(200);
             e.Property(x => x.UpdatedBy).HasMaxLength(320);

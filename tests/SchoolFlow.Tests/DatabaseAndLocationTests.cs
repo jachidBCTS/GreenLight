@@ -85,6 +85,39 @@ public sealed class MigrationTests : IDisposable
     }
 
     [Fact]
+    public async Task FormLetterheads_MoveIntoTheLibrary_OnePerDifferentPicture()
+    {
+        // Queue #72: before the library, each form had its own picture in FormImages.
+        using (var db = Sqlite())
+        {
+            db.GetService<IMigrator>().Migrate("20261203204156_PrivateComments");
+            db.Database.ExecuteSqlRaw("""
+                INSERT INTO Workflows (Id, Name, Description, Category, Color, DraftJson, PublishedVersion, TriggerType, IsEnabled, CreatedBy, CreatedAt, UpdatedBy, UpdatedAt, Owners, AudienceGroups)
+                    VALUES (4, 'Travel', '', '', 'green', '{{}}', 0, 'form', 1, 'a@school.org', '2026-01-01', 'a@school.org', '2026-01-01', '', ''),
+                           (6, 'Field trip', '', '', 'green', '{{}}', 0, 'form', 1, 'a@school.org', '2026-01-01', 'a@school.org', '2026-01-01', '', ''),
+                           (9, 'Purchase', '', '', 'green', '{{}}', 0, 'form', 1, 'a@school.org', '2026-01-01', 'a@school.org', '2026-01-01', '', ''),
+                           (11, 'No picture', '', '', 'green', '{{}}', 0, 'form', 1, 'a@school.org', '2026-01-01', 'a@school.org', '2026-01-01', '', '');
+                INSERT INTO FormImages (WorkflowId, ContentType, FileName, Data, UpdatedAt, UpdatedBy)
+                    VALUES (4, 'image/png', 'district.png', X'89504E4701', '2026-01-01', 'a@school.org'),
+                           (6, 'image/png', 'district-copy.png', X'89504E4701', '2026-01-02', 'a@school.org'),
+                           (9, 'image/png', 'board.png', X'89504E4702', '2026-01-03', 'a@school.org');
+                """);
+        }
+        using (var db = Sqlite())
+        {
+            DatabaseSetup.Migrate(db, NullLogger.Instance);
+            var library = await db.Letterheads.OrderBy(l => l.Id).ToListAsync();
+            Assert.Equal(new[] { 4, 9 }, library.Select(l => l.Id));            // the same picture is kept once
+            Assert.Equal(new[] { "Travel", "Purchase" }, library.Select(l => l.Name));
+            var chosen = await db.Workflows.OrderBy(w => w.Id).Select(w => w.LetterheadId).ToListAsync();
+            Assert.Equal(new int?[] { 4, 4, 9, null }, chosen);
+            db.Letterheads.Add(new LetterheadImage { Name = "New", ContentType = "image/png", FileName = "n.png", Data = new byte[] { 1 }, UpdatedAt = DateTime.UtcNow });
+            await db.SaveChangesAsync();
+            Assert.Equal(10, (await db.Letterheads.SingleAsync(l => l.Name == "New")).Id);   // new ones carry on after the moved ids
+        }
+    }
+
+    [Fact]
     public async Task UpgradingAnExistingDatabase_KeepsItsData()
     {
         // A site deployed at the first release, holding data written the way that release stored it

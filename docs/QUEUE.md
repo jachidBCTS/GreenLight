@@ -11,6 +11,10 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Done
 
+- #72 Letterhead library (Dec 4): Admin → Letterheads (add, rename, replace, remove when unused); forms and memo
+  steps pick one from a dropdown; each form's old picture moved into the library. See NOTES "Dec 4, 2026 batch".
+- #73 Departments and Schools by district (Dec 4): District (BCTS/BCSS/Both) on each row; the Department box can follow
+  the district chosen on the form (checked on the server); menu renames. See NOTES "Dec 4, 2026 batch".
 - #66–#71 (Dec 3): memo approved line filled in when a later step approves (PDF saved then); request page: What was
   submitted under "Where this request is" and Progress as fold-outs, memo shown in full above the approval box,
   approval near the bottom, Discussion last; private/public messages (private by default, requester never sees private).

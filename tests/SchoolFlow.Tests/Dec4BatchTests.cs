@@ -1,0 +1,83 @@
+using SchoolFlow.Core;
+using SchoolFlow.Core.Forms;
+using SchoolFlow.Core.Workflows;
+
+namespace SchoolFlow.Tests;
+
+/// <summary>Queue #72 (letterhead library) and #73 (departments and schools by district).</summary>
+public class Dec4BatchTests
+{
+    private static Dictionary<string, object?> Pick(long id) => new() { ["id"] = (decimal)id, ["name"] = "x" };
+
+    private static readonly Dictionary<long, string> Departments = new() { [1] = "Academy", [2] = "Business Office", [3] = "Brownstone" };
+
+    private static readonly PlaceDistricts Places = new(new Dictionary<long, string> { [10] = "BCSS" },
+        new Dictionary<string, string> { ["BCTS"] = "BCTS", ["Bergen County Technical Schools"] = "BCTS", ["BCSS"] = "BCSS", ["Bergen County Special Services"] = "BCSS" },
+        new Dictionary<long, string> { [1] = "BCTS", [3] = "BCSS" });   // Business Office: blank = both
+
+    private static FormResult Eval(FormDefinition form, Dictionary<string, object?> input) =>
+        FormEvaluator.Evaluate(form, input, departments: Departments, locations: new Dictionary<long, string> { [10] = "Bleshman" }, places: Places);
+
+    [Fact]
+    public void A_department_follows_the_district_chosen_on_the_form()
+    {
+        var form = new FormDefinition { Fields =
+        {
+            new FieldDef { Key = "dept", Label = "Department or school", Type = FieldTypes.Department, DistrictField = "district" },
+            new FieldDef { Key = "district", Label = "District", Type = FieldTypes.Radio, Options = new() { "Bergen County Technical Schools", "Bergen County Special Services" } },
+        } };
+        Assert.True(Eval(form, new() { ["district"] = "Bergen County Technical Schools", ["dept"] = Pick(1) }).IsValid);
+        var wrong = Eval(form, new() { ["district"] = "Bergen County Special Services", ["dept"] = Pick(1) });   // Academy is BCTS
+        Assert.False(wrong.IsValid);
+        Assert.Null(wrong.Values["dept"]);
+        Assert.Contains("not in the chosen district", string.Join(" ", wrong.Fields["dept"].Errors));
+        // Marked for both districts: offered whichever is chosen.
+        Assert.True(Eval(form, new() { ["district"] = "Bergen County Special Services", ["dept"] = Pick(2) }).IsValid);
+        // No district chosen yet: anything goes.
+        Assert.True(Eval(form, new() { ["dept"] = Pick(3) }).IsValid);
+    }
+
+    [Fact]
+    public void A_department_can_be_fixed_to_one_district_or_follow_a_location()
+    {
+        var fixedForm = new FormDefinition { Fields = { new FieldDef { Key = "dept", Label = "Dept", Type = FieldTypes.Department, District = "BCSS" } } };
+        Assert.True(Eval(fixedForm, new() { ["dept"] = Pick(3) }).IsValid);
+        Assert.False(Eval(fixedForm, new() { ["dept"] = Pick(1) }).IsValid);
+
+        var fromLocation = new FormDefinition { Fields =
+        {
+            new FieldDef { Key = "where", Label = "Where", Type = FieldTypes.Location },
+            new FieldDef { Key = "dept", Label = "Dept", Type = FieldTypes.Department, DistrictField = "where" },
+        } };
+        Assert.False(Eval(fromLocation, new() { ["where"] = Pick(10), ["dept"] = Pick(1) }).IsValid);   // Bleshman is BCSS
+        Assert.True(Eval(fromLocation, new() { ["where"] = Pick(10), ["dept"] = Pick(3) }).IsValid);
+
+        // A department answer's district is looked up among departments, not locations (same id 1 would be wrong).
+        var fromDepartment = new FormDefinition { Fields =
+        {
+            new FieldDef { Key = "school", Label = "School", Type = FieldTypes.Department },
+            new FieldDef { Key = "where", Label = "Where", Type = FieldTypes.Location, DistrictField = "school" },
+        } };
+        Assert.False(Eval(fromDepartment, new() { ["school"] = Pick(1), ["where"] = Pick(10) }).IsValid);  // Academy (BCTS) vs Bleshman (BCSS)
+        Assert.True(Eval(fromDepartment, new() { ["school"] = Pick(3), ["where"] = Pick(10) }).IsValid);
+    }
+
+    [Fact]
+    public void The_checker_knows_a_departments_district_field()
+    {
+        var def = new WorkflowDefinition();
+        def.Form.Fields.Add(new FieldDef { Key = "dept", Label = "Dept", Type = FieldTypes.Department, DistrictField = "missing" });
+        Assert.Contains(DefinitionValidator.Validate(def), i => i.Message.Contains("not a field on this form"));
+    }
+
+    [Fact]
+    public void A_memo_keeps_the_letterhead_its_step_chose()
+    {
+        var node = new NodeDef { Id = "m", Type = "memo", Memo = new MemoDef { Letterhead = 7 } };
+        var flow = new FlowDefinition { Nodes = { node } };
+        var memo = Memos.Freeze(node, flow, new Dictionary<string, object?>(), new SchoolFlow.Core.Expressions.Scope(new Dictionary<string, object?>()), new HashSet<string>());
+        Assert.Equal(7, memo.LetterheadId);
+        var plain = new NodeDef { Id = "p", Type = "memo", Memo = new MemoDef() };
+        Assert.Null(Memos.Freeze(plain, new FlowDefinition { Nodes = { plain } }, new Dictionary<string, object?>(), new SchoolFlow.Core.Expressions.Scope(new Dictionary<string, object?>()), new HashSet<string>()).LetterheadId);
+    }
+}

@@ -426,6 +426,10 @@ namespace SchoolFlow.Web.Migrations.SqlServer
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("District")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
                     b.Property<string>("FinalApprovers")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -559,10 +563,13 @@ namespace SchoolFlow.Web.Migrations.SqlServer
                     b.ToTable("FormDrafts");
                 });
 
-            modelBuilder.Entity("SchoolFlow.Web.Data.FormImage", b =>
+            modelBuilder.Entity("SchoolFlow.Web.Data.LetterheadImage", b =>
                 {
-                    b.Property<int>("WorkflowId")
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<string>("ContentType")
                         .IsRequired()
@@ -578,6 +585,11 @@ namespace SchoolFlow.Web.Migrations.SqlServer
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime2");
 
@@ -586,9 +598,9 @@ namespace SchoolFlow.Web.Migrations.SqlServer
                         .HasMaxLength(320)
                         .HasColumnType("nvarchar(320)");
 
-                    b.HasKey("WorkflowId");
+                    b.HasKey("Id");
 
-                    b.ToTable("FormImages");
+                    b.ToTable("Letterheads", (string)null);
                 });
 
             modelBuilder.Entity("SchoolFlow.Web.Data.Location", b =>
@@ -1067,6 +1079,9 @@ namespace SchoolFlow.Web.Migrations.SqlServer
 
                     b.Property<bool>("IsEnabled")
                         .HasColumnType("bit");
+
+                    b.Property<int?>("LetterheadId")
+                        .HasColumnType("int");
 
                     b.Property<string>("Name")
                         .IsRequired()

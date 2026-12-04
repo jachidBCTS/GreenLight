@@ -116,7 +116,7 @@ public sealed class Dec2BatchTests
         Assert.False(await Print(302));                        // sent to sign-in
         Assert.False(await Print(404));
         Assert.False(await Print(200, rosterProblem: true));   // students would show as "Restricted"
-        Assert.False(await Print(200, path: "/forms/3/letterhead"));   // a picture, not the printout
+        Assert.False(await Print(200, path: "/letterheads/3"));   // a picture, not the printout
         Assert.False(passes.PrintedCleanly("nope"));
     }
 
@@ -141,7 +141,7 @@ public sealed class Dec2BatchTests
 
         Assert.Equal(7, PdfExportPasses.RunOf(await Visit("/Requests/Print/7", query: pass)));
         Assert.Equal(7, PdfExportPasses.RunOf(await Visit("/signatures/run/7/sig", cookie: pass)));
-        Assert.Equal(7, PdfExportPasses.RunOf(await Visit("/forms/3/letterhead", cookie: pass)));
+        Assert.Equal(7, PdfExportPasses.RunOf(await Visit("/letterheads/3", cookie: pass)));
         Assert.Null(PdfExportPasses.RunOf(await Visit("/Requests/Print/8", query: pass)));       // another request
         Assert.Null(PdfExportPasses.RunOf(await Visit("/Requests/Detail/7", query: pass)));      // not the printout
         Assert.Null(PdfExportPasses.RunOf(await Visit("/api/runs", cookie: pass)));

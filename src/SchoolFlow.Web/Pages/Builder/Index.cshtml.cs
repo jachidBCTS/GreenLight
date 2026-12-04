@@ -106,7 +106,7 @@ public class IndexModel : PageModel
             Name = name.Length > 200 ? name[..200] : name,
             Description = source.Description, Category = source.Category, Color = source.Color,
             DraftJson = source.DraftJson, TriggerType = source.TriggerType,
-            Owners = ApprovalTask.Pack(new[] { User.Email() }), AudienceGroups = source.AudienceGroups,
+            Owners = ApprovalTask.Pack(new[] { User.Email() }), AudienceGroups = source.AudienceGroups, LetterheadId = source.LetterheadId,
             CreatedBy = User.Email(), UpdatedBy = User.Email(), CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
         };
         _db.Workflows.Add(copy);
@@ -197,7 +197,6 @@ public class IndexModel : PageModel
         // Unfinished drafts of a form that no longer exists cannot be completed.
         _db.FormDrafts.RemoveRange(_db.FormDrafts.Where(d => d.WorkflowId == id));
         _db.WorkflowVersions.RemoveRange(_db.WorkflowVersions.Where(v => v.WorkflowId == id));
-        _db.FormImages.RemoveRange(_db.FormImages.Where(i => i.WorkflowId == id));
         await _db.SaveChangesAsync();
         TempData["Flash"] = $"Deleted “{w.Name}”.";
         return RedirectToPage();
