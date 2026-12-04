@@ -850,7 +850,7 @@ Known gaps (not requested yet, worth raising):
   from the staff list" / "FROM from the staff list" rows above the typed ones.
 - **Template**: `deploy/templates/Home Instruction Admin Notification (import in Workflows).json` — the owner's form
   (Supervisor or Get Contract → BA (Outside Agency, signs BA line) → Assistant Superintendent → Board memo), TO
-  andshe@, FROM jamgui@ from the staff list. `HomeInstructionImportFile_…` test checks it passes the checker.
+  [Assistant Superintendent], FROM [Special Ed Supervisor] (teams the school sets up in Admin → Teams; no real addresses in the repo). `HomeInstructionImportFile_…` test checks it passes the checker.
 - **Verified**: unit tests (staff-list lines, fallback to Greenlight name, template file), browser test, builder
   screenshot. Not verified: the school's real staff list giving the titles; the owner importing the file.
 
@@ -860,7 +860,7 @@ Known gaps (not requested yet, worth raising):
   approval (`Memos.WaitsForApproval`) is filled in by `RunService.FillLateApprovalsAsync` on the save where the approval
   is recorded (timeline: "the … line was filled in"), and its PDF is queued only then. Completed without that approval →
   PDF with the line blank; rejected → no memo PDF. Older memos (no `Ref`) are never filled in. Home Instruction:
-  Supervisor/BA → memo (patcar@ checks wording) → andshe@ approves.
+  Supervisor/BA → memo (Business Office checks wording) → Assistant Superintendent approves.
 - **Request page order (#67–#70, owner Dec 3)**: Where this request is → What was submitted (fold-out, open) → help desk
   ticket → Progress (fold-out, closed, count in the title) → PDF problem / Email a link → memo(s) → your task /
   approval / waiting boxes → Discussion (always last). Fold-outs are `details.panel.fold`.

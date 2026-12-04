@@ -216,7 +216,7 @@
      "x": 220,
      "y": 370,
      "config": {
-      "approvers": "jamgui@bergen.org",
+      "approvers": "[Special Ed Supervisor]",
       "signs": "sup_special_signature"
      },
      "customFields": {}
@@ -228,7 +228,7 @@
      "x": 340,
      "y": 760,
      "config": {
-      "approvers": "andshe@bergen.org",
+      "approvers": "[Assistant Superintendent]",
       "signs": "assistant_superintendent"
      },
      "customFields": {}
@@ -256,12 +256,12 @@
       "approvedBy": "approval_oj10i",
       "paragraphs": [
        {
-        "text": "This memo requests approval from the Board of Education for home instruction for a {{student_name.school}} student, {{INITIALS(student_name.name)}}, which began {{TEXT(effective_date, \"MMMM d, yyyy\")}}."
+        "text": "This memo requests approval from the Board of Education for home instruction for a {{student_name.school}} student, {{INITIALS(student_name)}}, which began {{TEXT(effective_date, \"MMMM d, yyyy\")}}."
        }
       ],
-      "re": "Home Instruction Request for {{INITIALS(student_name.name)}} - {{campus}}",
-      "toPeople": "andshe@bergen.org",
-      "fromPeople": "jamgui@bergen.org"
+      "re": "Home Instruction Request for {{INITIALS(student_name)}} - {{campus}}",
+      "toPeople": "[Assistant Superintendent]",
+      "fromPeople": "[Special Ed Supervisor]"
      }
     },
     {
@@ -271,7 +271,7 @@
      "x": 580,
      "y": 370,
      "config": {
-      "assignees": "patcar@bergen.org",
+      "assignees": "[Business Office]",
       "instructions": "Get the contract for the outside agency and approved by the BA"
      },
      "customFields": {},
@@ -284,7 +284,7 @@
      "x": 580,
      "y": 560,
      "config": {
-      "approvers": "johsus@bergen.org",
+      "approvers": "[Business Administrator]",
       "signs": "business_administrator"
      },
      "customFields": {}
