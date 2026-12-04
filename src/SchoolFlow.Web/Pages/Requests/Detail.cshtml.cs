@@ -65,7 +65,7 @@ public class DetailModel : PageModel
 
     public WorkflowRun Run { get; private set; } = null!;
     /// <summary>The form's letterhead (shown on the printout).</summary>
-    public string? LetterheadUrl { get; private set; }
+    public string? LetterheadUrl { get; protected set; }
     public List<RunEventRow> Events { get; private set; } = new();
     public List<ApprovalTask> MyTasks { get; private set; } = new();
     public List<string> PendingAssignees { get; private set; } = new();

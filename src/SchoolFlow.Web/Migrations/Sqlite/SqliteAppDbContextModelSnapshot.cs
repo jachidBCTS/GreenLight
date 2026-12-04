@@ -407,6 +407,10 @@ namespace SchoolFlow.Web.Migrations.Sqlite
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("District")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("FinalApprovers")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -534,9 +538,10 @@ namespace SchoolFlow.Web.Migrations.Sqlite
                     b.ToTable("FormDrafts");
                 });
 
-            modelBuilder.Entity("SchoolFlow.Web.Data.FormImage", b =>
+            modelBuilder.Entity("SchoolFlow.Web.Data.LetterheadImage", b =>
                 {
-                    b.Property<int>("WorkflowId")
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("ContentType")
@@ -553,6 +558,11 @@ namespace SchoolFlow.Web.Migrations.Sqlite
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("TEXT");
 
@@ -561,9 +571,9 @@ namespace SchoolFlow.Web.Migrations.Sqlite
                         .HasMaxLength(320)
                         .HasColumnType("TEXT");
 
-                    b.HasKey("WorkflowId");
+                    b.HasKey("Id");
 
-                    b.ToTable("FormImages");
+                    b.ToTable("Letterheads", (string)null);
                 });
 
             modelBuilder.Entity("SchoolFlow.Web.Data.Location", b =>
@@ -1017,6 +1027,9 @@ namespace SchoolFlow.Web.Migrations.Sqlite
                         .HasColumnType("TEXT");
 
                     b.Property<bool>("IsEnabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("LetterheadId")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Name")

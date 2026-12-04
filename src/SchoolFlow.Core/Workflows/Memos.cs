@@ -8,6 +8,8 @@ namespace SchoolFlow.Core.Workflows;
 /// </summary>
 public sealed class MemoDef
 {
+    /// <summary>A letterhead from the library (queue #72); null for the form's own letterhead.</summary>
+    public int? Letterhead { get; set; }
     /// <summary>Bold line under the letterhead, e.g. the district's name.</summary>
     public string? Heading { get; set; }
     /// <summary>Line under the heading; blank for "Interoffice Memorandum".</summary>
@@ -80,6 +82,8 @@ public sealed class FrozenMemo
     public string Title { get; set; } = "";
     /// <summary>Made, but waiting for someone to check the wording (queue #59).</summary>
     public bool Draft { get; set; }
+    /// <summary>The library letterhead the step chose when the memo was made (queue #72); null for the form's.</summary>
+    public int? LetterheadId { get; set; }
     public List<MemoPart> Heading { get; set; } = new();
     public List<MemoPart> Subheading { get; set; } = new();
     public List<MemoLine> Header { get; set; } = new();
@@ -107,6 +111,7 @@ public static class Memos
         var memo = new FrozenMemo
         {
             NodeId = node.Id,
+            LetterheadId = def.Letterhead,
             Title = string.IsNullOrWhiteSpace(node.Label) ? "Memo" : node.Label!.Trim(),
             Heading = Parts(def.Heading, scope, privateKeys),
             Subheading = Parts(string.IsNullOrWhiteSpace(def.Subheading) ? DefaultSubheading : def.Subheading, scope, privateKeys),

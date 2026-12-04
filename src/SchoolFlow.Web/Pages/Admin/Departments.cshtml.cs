@@ -16,12 +16,18 @@ public class DepartmentsModel : PageModel
     private readonly SchoolFlow.Web.Services.AuditService _audit;
     private readonly SchoolFlow.Web.Services.IStaffDirectory _staff;
 
-    public DepartmentsModel(AppDbContext db, SchoolFlow.Web.Services.AuditService audit, SchoolFlow.Web.Services.IStaffDirectory staff)
+    private readonly IConfiguration _config;
+
+    public DepartmentsModel(AppDbContext db, SchoolFlow.Web.Services.AuditService audit, SchoolFlow.Web.Services.IStaffDirectory staff, IConfiguration config)
     {
         _db = db;
         _audit = audit;
         _staff = staff;
+        _config = config;
     }
+
+    /// <summary>The district codes an admin can pick (queue #73): those in the settings file, and any already in use. Blank = both.</summary>
+    public List<string> DistrictChoices { get; private set; } = new();
 
     public bool HasStaffList => _staff.IsConfigured;
 
@@ -58,14 +64,19 @@ public class DepartmentsModel : PageModel
     public async Task OnGetAsync()
     {
         Departments = await _db.Departments.AsNoTracking().OrderByDescending(d => d.IsActive).ThenBy(d => d.Name).ToListAsync();
+        DistrictChoices = SchoolFlow.Web.Services.SchoolCalendar.DistrictAliases(_config).Values
+            .Concat(Departments.Select(d => d.District ?? "")).Where(d => d.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(d => d).ToList();
         RunCounts = (await _db.Runs.Where(r => r.DepartmentId != null).GroupBy(r => r.DepartmentId!.Value)
             .Select(g => new { g.Key, Count = g.Count() }).ToListAsync()).ToDictionary(x => (int)x.Key, x => x.Count);
     }
 
-    public async Task<IActionResult> OnPostSaveAsync(int? id, string? name, string? approvers, string? rule, bool active)
+    public async Task<IActionResult> OnPostSaveAsync(int? id, string? name, string? approvers, string? rule, bool active, string? district)
     {
         name = (name ?? "").Trim();
-        if (name.Length == 0 || name.Length > 200) return Fail("Give the department a name (up to 200 characters).");
+        if (name.Length == 0 || name.Length > 200) return Fail("Give the department or school a name (up to 200 characters).");
+        district = (district ?? "").Trim();
+        if (district.Length > 40) return Fail("The district is too long (40 characters at most).");
 
         var entries = (approvers ?? "").Split(new[] { ',', ';', ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries)
             .Select(e => e.Trim().ToLowerInvariant()).Distinct().ToList();
@@ -74,7 +85,7 @@ public class DepartmentsModel : PageModel
         if (entries.Count > 10) return Fail("A department can have at most 10 final approvers.");
 
         if (await _db.Departments.AnyAsync(d => d.Name == name && d.Id != (id ?? 0)))
-            return Fail($"There is already a department called “{name}”.");
+            return Fail($"There is already a department or school called “{name}”.");
 
         Department department;
         if (id is int existing)
@@ -93,10 +104,14 @@ public class DepartmentsModel : PageModel
         var newRule = ApprovalRules.Normalize(rule);
         // Final approvers decide requests and can see their department's requests, so changes are recorded.
         if (id is null)
-            _audit.Record(User, "department.created", name, $"Final approvers: {(entries.Count == 0 ? "none" : string.Join(", ", entries))} ({newRule}).");
+            _audit.Record(User, "department.created", name, $"Final approvers: {(entries.Count == 0 ? "none" : string.Join(", ", entries))} ({newRule}); district: {(district.Length == 0 ? "both" : district)}.");
         else if (department.FinalApprovers != newApprovers || department.FinalRule != newRule)
             _audit.Record(User, "department.approvers", name,
                 $"Final approvers changed from [{string.Join(", ", department.FinalApproverList)}] ({department.FinalRule}) to [{string.Join(", ", entries)}] ({newRule}).");
+        var newDistrict = district.Length == 0 ? null : district;
+        if (id is not null && (department.District ?? "") != district)
+            _audit.Record(User, "department.district", name, $"District changed from {(string.IsNullOrEmpty(department.District) ? "both" : department.District)} to {(newDistrict ?? "both")}.");
+        department.District = newDistrict;
         department.Name = name;
         department.FinalApprovers = newApprovers;
         department.FinalRule = newRule;

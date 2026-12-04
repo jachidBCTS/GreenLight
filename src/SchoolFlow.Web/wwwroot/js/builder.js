@@ -29,7 +29,7 @@
     { type: 'student', label: 'Student', hint: 'Needs student access' },
     { type: 'staff', label: 'Staff member', hint: 'Pick someone from the staff list' },
     { type: 'perdiem', label: 'Per diem rates', hint: 'Meals and hotel limit (GSA by ZIP, or abroad)' },
-    { type: 'department', label: 'Department', hint: 'Sets the final approver' },
+    { type: 'department', label: 'Department or school', hint: 'Sets the final approver' },
     { type: 'approval_chain', label: 'Approval chain', hint: 'Requester picks approvers' },
     { type: 'location', label: 'Location', hint: 'Building or room' },
     { type: 'attachments', label: 'Attachments', hint: 'Upload files' },
@@ -160,6 +160,7 @@
       const data = await api('GET', '/api/builder/' + workflowId);
       state.categories = data.categories || [];
       state.letterhead = data.letterhead || null;
+      state.letterheads = data.letterheads || [];
       state.meta = { name: data.name, description: data.description || '', category: data.category || '', color: data.color || 'indigo',
         owners: data.owners || [], audienceGroups: data.audienceGroups || [] };
       state.groups = data.groups || [];
@@ -813,12 +814,12 @@
     }
   }
 
-  /** Location and staff fields: offer everything, one district, or the district chosen in another field. */
+  /** Location, staff and department fields: offer everything, one district, or the district chosen in another field. */
   function renderDistrictSetting(panel, field, refresh) {
     const mode = field.districtField ? 'field' : field.district ? 'fixed' : '';
     const sources = state.def.form.fields.filter((f) => f.key && f !== field
       && ['select', 'radio', 'text', 'location', 'staff'].includes(f.type)).map((f) => [f.key, (f.label || f.key) + ' (' + f.key + ')']);
-    const noun = field.type === 'staff' ? 'people' : 'locations';
+    const noun = field.type === 'staff' ? 'people' : field.type === 'department' ? 'departments and schools' : 'locations';
     panel.append(h('h4', { class: 'b-section' }, 'Which ' + noun),
       row('Offer', select(mode, [['', 'All ' + noun], ['fixed', 'Only one district'], ['field', 'The district chosen in another field']], (v) => {
         if (v === 'fixed') { delete field.districtField; field.district = field.district || 'BCTS'; }
@@ -828,7 +829,9 @@
       })));
     if (mode === 'fixed')
       panel.append(row('District', textInput(field.district, (v) => { field.district = v.trim(); refresh(); }, { placeholder: 'e.g. BCTS', maxlength: 40 }),
-        field.type === 'staff' ? 'As on the staff list (DistrictShort), e.g. BCTS or BCSS.' : 'As set for each location on Admin → Locations, e.g. BCTS or BCSS.'));
+        field.type === 'staff' ? 'As on the staff list (DistrictShort), e.g. BCTS or BCSS.'
+          : field.type === 'department' ? 'As set on Admin → Departments and Schools, e.g. BCTS or BCSS. Those marked “Both” are always offered.'
+          : 'As set for each location on Admin → Freshservice Locations, e.g. BCTS or BCSS.'));
     if (mode === 'field')
       panel.append(row('District comes from', select(field.districtField || '', [['', 'Choose a field…']].concat(sources), (v) => { field.districtField = clean(v); refresh(); }),
         'Usually a district question, such as choice buttons with "Bergen County Technical Schools" and "Bergen County Special Services" — the full names and the short codes (BCTS, BCSS) both work. It can also be a location or staff field: then its district is used.'));
@@ -947,9 +950,9 @@
     if (field.type === 'time')
       panel.append(h('p', { class: 'b-help' }, 'Stored as 24-hour text such as 14:30, so formulas can compare times: ' + (field.key || 'field') + ' >= "08:00".'));
     if (field.type === 'department')
-      panel.append(h('p', { class: 'b-help' }, 'People choose from the departments admins have set up (Admin → Departments). The request is filed under it, and an “Approval chain” flow step can add that department\'s final approver.'));
+      panel.append(h('p', { class: 'b-help' }, 'People choose from the departments and schools admins have set up (Admin → Departments and Schools). The request is filed under it, and an “Approval chain” flow step can add its final approver. Under “Which departments and schools” the list can follow the district chosen on the form.'));
     if (field.type === 'location')
-      panel.append(h('p', { class: 'b-help' }, 'People choose from the school\'s locations (Admin → Locations, which can be synced from Freshservice). In formulas use ' + (field.key || 'field') + '.name.'));
+      panel.append(h('p', { class: 'b-help' }, 'People choose from the school\'s locations (Admin → Freshservice Locations, which can be synced from Freshservice). In formulas use ' + (field.key || 'field') + '.name.'));
     if (field.type === 'attachments')
       panel.append(
         row('Most files allowed', numberInput(field.maxFiles, (v) => { field.maxFiles = v === null ? null : Math.max(1, Math.min(20, Math.round(v))); }, { min: 1, max: 20, step: 1, placeholder: '5' })),
@@ -988,7 +991,7 @@
       panel.append(row('Default value (formula)', formulaInput(field.default, (v) => { field.default = clean(v); refresh(); }, { placeholder: field.type === 'date' ? 'TODAY()' : field.type === 'staff' ? 'submitter.email' : 'e.g. submitter.email' }),
         'Worked out once when the form opens. Put plain text in quotes.' + (field.type === 'staff' ? ' For the person filling in the form, use submitter.email.' : '')));
 
-    if (field.type === 'location' || field.type === 'staff') renderDistrictSetting(panel, field, refresh);
+    if (field.type === 'location' || field.type === 'staff' || field.type === 'department') renderDistrictSetting(panel, field, refresh);
 
     if (!isSection && !isCalc && field.type !== 'perdiem') {
       panel.append(toggle('Read only — people cannot change it', field.readOnly === true, (v) => { if (v) field.readOnly = true; else delete field.readOnly; refresh(); renderAll(); }));
@@ -1781,7 +1784,13 @@
         panel.append(
           h('p', { class: 'b-help' }, 'Fills in the memo when the request reaches this step and keeps it on the request (Open / Download PDF). If the form saves PDFs to a network folder, the memo is saved there too. Test requests make a memo, so use the Test button to see it.'),
           h('h4', { class: 'b-section' }, 'Top of the memo'),
-          row('Heading', mtpl('heading', 1, 'e.g. BERGEN COUNTY TECHNICAL SCHOOLS'), 'Bold line under the form\'s letterhead picture. Blank for none.'),
+          // Queue #72: a letterhead from the library, or the form's own.
+          row('Letterhead', select(m.letterhead ? String(m.letterhead) : '', [['', 'The form\'s letterhead']]
+            .concat((state.letterheads || []).map((l) => [String(l.id), l.name]))
+            .concat(m.letterhead && !(state.letterheads || []).some((l) => l.id === m.letterhead) ? [[String(m.letterhead), 'Removed from the library (the form\'s is used)']] : []),
+          (v) => { if (v) m.letterhead = Number(v); else delete m.letterhead; refreshNode(); }),
+            'Admins add letterheads on Admin → Letterheads.'),
+          row('Heading', mtpl('heading', 1, 'e.g. BERGEN COUNTY TECHNICAL SCHOOLS'), 'Bold line under the letterhead picture. Blank for none.'),
           row('Under the heading', mtpl('subheading', 1, 'Interoffice Memorandum')),
           row('Approved line', select(m.approvedBy || '', signers, (v) => { mset('approvedBy')(v); }),
             'Signed with the name, title and date of whoever approved that step (so it follows each district\'s approver). Put this step after that approval.'),
@@ -1989,48 +1998,31 @@
     body.append(versionsPanel());
   }
 
-  /** The form's letterhead: an image at the top of the form and of its printout / PDF (admins change it). */
+  /** The form's letterhead, picked from the library on Admin → Letterheads (queue #72; admins change it). */
   function letterheadPanel() {
     const current = state.letterhead;
-    const status = h('p', { class: 'b-help', role: 'status' });
-    const picker = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', class: 'sf-file-input', id: 'letterhead-file' });
-    picker.addEventListener('change', async () => {
-      const file = picker.files && picker.files[0];
-      if (!file) return;
-      const data = new FormData();
-      data.append('file', file);
-      status.textContent = 'Uploading…';
+    const choose = async (v) => {
       try {
-        const response = await fetch('/api/builder/' + workflowId + '/letterhead', { method: 'POST', credentials: 'same-origin', body: data, redirect: 'manual',
-          headers: { Accept: 'application/json', RequestVerificationToken: document.querySelector('meta[name="csrf-token"]')?.content || '' } });
-        const result = await response.json().catch(() => null);
-        if (!response.ok) throw new Error((result && result.error) || 'The image could not be uploaded (' + response.status + ').');
-        state.letterhead = result.letterhead;
-        window.SF.toast('Letterhead saved. It shows on the form and its printout straight away.');
-        renderAll();
-      } catch (e) {
-        status.textContent = '';
-        window.SF.toast(e.message, 'bad');
-      }
-    });
-    const remove = async () => {
-      if (!window.confirm('Remove the letterhead from this form?')) return;
-      try {
-        await api('DELETE', '/api/builder/' + workflowId + '/letterhead');
-        state.letterhead = null;
-        window.SF.toast('Letterhead removed.');
-        renderAll();
+        const result = await api('PUT', '/api/builder/' + workflowId + '/letterhead', { letterheadId: v ? Number(v) : null });
+        state.letterhead = result.letterhead || null;
+        window.SF.toast(state.letterhead ? 'Letterhead set. It shows on the form and its printout straight away.' : 'Letterhead removed from this form.');
       } catch (e) { window.SF.toast(e.message, 'bad'); }
+      renderAll();
     };
     const canChange = state.canEditForm;
+    const options = [['', 'No letterhead']].concat((state.letterheads || []).map((l) => [String(l.id), l.name]));
+    // Saved at once, so not through select() (that would mark the form as having unsaved changes).
+    const picker = h('select', null, options.map(([v, label]) => h('option', { value: v }, label)));
+    picker.value = current ? String(current.id) : '';
+    picker.addEventListener('change', () => choose(picker.value));
     return h('section', { class: 'bld-settings panel' },
       h('h3', null, 'Letterhead'),
-      h('p', { class: 'b-help' }, 'An image across the top of the form and of its printout or PDF — for example the district letterhead. PNG, JPEG, GIF or WebP, up to 2 MB; a wide image about 1600 pixels across prints best. It takes effect straight away (it is not part of a published version).'),
-      current ? h('div', { class: 'letterhead-preview' }, h('img', { src: current.url, alt: 'Current letterhead' }), h('span', { class: 'muted small' }, current.fileName)) : h('p', { class: 'muted' }, 'No letterhead yet.'),
-      canChange ? h('div', { class: 'row wrap' },
-        h('label', { class: 'btn small', for: 'letterhead-file' }, current ? 'Replace image' : 'Upload an image'), picker,
-        current ? h('button', { type: 'button', class: 'btn small ghost-danger', onclick: remove }, 'Remove') : null) : h('p', { class: 'muted small' }, 'Only an administrator can change it.'),
-      status);
+      h('p', { class: 'b-help' }, 'A picture across the top of the form and of its printout or PDF, chosen from the letterheads admins upload on Admin → Letterheads. It takes effect straight away (it is not part of a published version).'),
+      canChange
+        ? row('Letterhead', picker,
+          (state.letterheads || []).length ? null : 'The library is empty: upload one on Admin → Letterheads first.')
+        : h('p', { class: 'muted small' }, current ? current.name + ' — only an administrator can change it.' : 'No letterhead. Only an administrator can change it.'),
+      current ? h('div', { class: 'letterhead-preview' }, h('img', { src: current.url, alt: 'Current letterhead' }), h('span', { class: 'muted small' }, current.name)) : null);
   }
 
   function versionsPanel() {

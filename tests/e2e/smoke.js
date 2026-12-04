@@ -1644,6 +1644,17 @@ async function login(page, email) {
   const districtOf = async (name) => page.locator(`tr:has(input[value="${name}"]) select[name$=".District"]`).inputValue();
   check(await districtOf('Academy') === 'BCTS' && await districtOf('N. A. Bleshman Regional Day School') === 'BCSS' && await districtOf('Venture Program') === 'BCSS',
     'districts set in the list are saved');
+  // Departments and schools by district (queue #73): Science is BCTS, Athletics BCSS, the rest both.
+  await page.goto(base + '/Admin/Departments');
+  check((await page.locator('h1').textContent()).includes('Departments and Schools'), 'the page is called Departments and Schools');
+  for (const [name, code] of [['Science', 'BCTS'], ['Athletics', 'BCSS']]) {
+    const card = page.locator(`details.team-card:has(input[name=name][value="${name}"])`);
+    await card.locator('summary').click();
+    await card.locator('select[name=district]').selectOption(code);
+    await card.locator('button:has-text("Save")').click();
+    await page.waitForSelector('.flash.ok');
+  }
+  check(await page.locator('details.team-card:has(input[value="Athletics"]) .pill:text-is("BCSS")').count() === 1, 'a department keeps its district');
   await page.goto(base + '/Admin/Categories');
   check(await page.locator('.cat-row').count() >= 4, 'categories already used by workflows start the list (' + await page.locator('.cat-row').count() + ')');
   await page.fill('input[aria-label="Category name"]', 'Business Office');
@@ -1665,6 +1676,7 @@ async function login(page, email) {
       { key: 'request_date', label: 'Date of request', type: 'date', default: 'TODAY()', readOnly: true, width: 'half' },
       { key: 'district', label: 'District', type: 'radio', options: ['Bergen County Technical Schools', 'Bergen County Special Services'], required: true },
       { key: 'where', label: 'Where', type: 'location', districtField: 'district', required: true },
+      { key: 'dept', label: 'Department or school', type: 'department', districtField: 'district' },
       { key: 'supervisor', label: 'Supervisor', type: 'staff', district: 'BCTS' },
       { key: 'asked_by', label: 'Asked by', type: 'staff', default: 'submitter.email', readOnly: true },
     ] },
@@ -1678,24 +1690,30 @@ async function login(page, email) {
     try { await window.SF.api('POST', '/api/builder/' + id + '/publish', body); return 'ok'; } catch (e) { return e.message; }
   }, [demoId, demoDef]);
   check(demoSaved === 'ok', 'a form with district, staff and read-only fields publishes (' + demoSaved + ')');
-  // Letterhead: a tiny PNG uploaded through the builder's endpoint.
-  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
-  const uploaded = await page.evaluate(async ([id, b64]) => {
-    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-    const data = new FormData();
-    data.append('file', new Blob([bytes], { type: 'image/png' }), 'letterhead.png');
-    const r = await fetch('/api/builder/' + id + '/letterhead', { method: 'POST', body: data, headers: { RequestVerificationToken: document.querySelector('meta[name="csrf-token"]').content } });
-    const svg = new FormData();
-    svg.append('file', new Blob(['<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'], { type: 'image/svg+xml' }), 'x.svg');
-    const bad = await fetch('/api/builder/' + id + '/letterhead', { method: 'POST', body: svg, headers: { RequestVerificationToken: document.querySelector('meta[name="csrf-token"]').content } });
-    return [r.status, bad.status];
-  }, [demoId, png]);
-  check(uploaded[0] === 200 && uploaded[1] === 400, 'a letterhead image can be uploaded, an SVG cannot (' + uploaded + ')');
+  // Letterheads (queue #72): uploaded once on Admin → Letterheads, then picked on the form.
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64');
+  await page.goto(base + '/Admin/Letterheads');
+  await page.fill('#new-name', 'Bad picture');
+  await page.setInputFiles('#new-file', { name: 'x.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>') });
+  await page.click('.lh-form button.primary');
+  await page.waitForSelector('.flash.bad');
+  check((await page.locator('.flash.bad').textContent()).includes('not a PNG'), 'an SVG letterhead is refused');
+  await page.fill('#new-name', 'District letterhead');
+  await page.setInputFiles('#new-file', { name: 'letterhead.png', mimeType: 'image/png', buffer: png });
+  await page.click('.lh-form button.primary');
+  await page.waitForSelector('.flash.ok');
+  check(await page.locator('.team-card .team-name:text-is("District letterhead")').count() === 1, 'a letterhead is added to the library');
+  await page.goto(base + '/Builder/Edit/' + demoId);
+  await page.waitForSelector('.bld-tabs');
+  await page.click('.bld-tabs button:has-text("Settings")');
+  const lhPicker = page.locator('section.bld-settings:has(h3:text-is("Letterhead")) select');
+  await lhPicker.selectOption({ label: 'District letterhead' });
+  await page.waitForSelector('.letterhead-preview img');
   await page.reload();
   await page.waitForSelector('.bld-tabs');
   await page.click('.bld-tabs button:has-text("Settings")');
-  check(await page.locator('.letterhead-preview img').count() === 1 && await page.locator('.bld-settings select').first().inputValue() === 'Business Office',
-    'the builder shows the letterhead and picks the category from the list');
+  check(await page.locator('.letterhead-preview img').count() === 1 && await page.locator('.bld-settings select').first().inputValue() === 'Business Office'
+    && await lhPicker.inputValue() !== '', 'the form picks a letterhead from the library and the category from the list');
   await page.screenshot({ path: S + '/shots/66-builder-letterhead.png', fullPage: true });
 
   await login(page, 'teacher@example.org');
@@ -1713,6 +1731,10 @@ async function login(page, email) {
   await page.check('input[type=radio][value="Bergen County Technical Schools"]');
   await page.waitForFunction(() => { const o = [...document.querySelectorAll('.sf-field select option')].map((x) => x.textContent); return o.includes('Academy') && !o.includes('Venture Program'); }, null, { timeout: 5000 }).catch(() => {});
   check(!(await page.locator('.sf-field:has-text("Where") select option').allTextContents()).includes('Venture Program'), 'changing the district changes the locations offered');
+  const deptOffered = await page.locator('.sf-field:has-text("Department or school") select option').allTextContents();
+  check(deptOffered.includes('Science') && deptOffered.includes('Mathematics') && !deptOffered.includes('Athletics'),
+    'departments follow the district too; those for both are always offered (' + deptOffered.join(', ') + ')');
+  await page.locator('.sf-field:has-text("Department or school") select').selectOption({ label: 'Science' });
   await page.locator('.sf-field:has-text("Where") select').selectOption({ label: 'Academy' });
   const supervisor = page.locator('.sf-field:has-text("Supervisor") .sf-typeahead input');
   await supervisor.pressSequentially('Bailey', { delay: 30 });

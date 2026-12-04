@@ -38,7 +38,14 @@ public sealed class SchoolCalendar
             return (await _db.Locations.AsNoTracking().Where(l => l.IsActive && l.District != null && l.District != "")
                 .Select(l => new { l.Id, l.District }).ToListAsync(ct)).ToDictionary(l => (long)l.Id, l => l.District!);
         }))!;
-        return new PlaceDistricts(districts, DistrictAliases(_config));
+        // Departments and schools with one district (queue #73); the rest belong to both.
+        var departments = (await _cache.GetOrCreateAsync("department-districts", async entry =>
+        {
+            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(30);
+            return (await _db.Departments.AsNoTracking().Where(d => d.IsActive && d.District != null && d.District != "")
+                .Select(d => new { d.Id, d.District }).ToListAsync(ct)).ToDictionary(d => (long)d.Id, d => d.District!);
+        }))!;
+        return new PlaceDistricts(districts, DistrictAliases(_config), departments);
     }
 
     /// <summary>Full name → code, and code → code, from the settings file's district matches.</summary>
@@ -108,6 +115,7 @@ public sealed class SchoolCalendar
         _cache.Remove("departments");
         _cache.Remove("locations");
         _cache.Remove("location-districts");
+        _cache.Remove("department-districts");
     }
 
     /// <summary>School days that have passed going from one moment to another (the starting day is not counted).</summary>

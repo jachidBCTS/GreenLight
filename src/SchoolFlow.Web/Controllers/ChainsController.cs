@@ -36,7 +36,9 @@ public sealed class ChainsController : ControllerBase
         var rows = await _db.Departments.AsNoTracking().Where(d => d.IsActive).OrderBy(d => d.Name).ToListAsync(ct);
         return Ok(new
         {
-            items = rows.Select(d => new { id = d.Id, name = d.Name, finalApprovers = d.FinalApproverList, rule = d.FinalRule }),
+            items = rows.Select(d => new { id = d.Id, name = d.Name, finalApprovers = d.FinalApproverList, rule = d.FinalRule, district = d.District ?? "" }),
+            // Blank district = both districts (queue #73); the names each district goes by, as for locations.
+            districts = SchoolCalendar.DistrictAliases(HttpContext.RequestServices.GetService<IConfiguration>()),
         });
     }
 

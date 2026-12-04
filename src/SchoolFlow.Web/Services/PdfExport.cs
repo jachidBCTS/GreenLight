@@ -55,12 +55,12 @@ public sealed class PdfExportPasses
 
     /// <summary>
     /// The pages a pass opens: this request's printout, its memos (the memo page checks the memo is this request's),
-    /// signatures, and form letterheads (pictures only).
+    /// signatures, and letterheads (pictures only).
     /// </summary>
     public static bool Allows(PathString path, int runId) =>
         IsPrintout(path, runId)
         || path.StartsWithSegments($"/signatures/run/{runId}", StringComparison.OrdinalIgnoreCase)
-        || (path.StartsWithSegments("/forms", StringComparison.OrdinalIgnoreCase) && path.Value!.EndsWith("/letterhead", StringComparison.OrdinalIgnoreCase));
+        || path.StartsWithSegments("/letterheads", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The pages a PDF is made of: the request's printout, or one of its memos (queue #58).</summary>
     public static bool IsPrintout(PathString path, int runId) =>

@@ -184,9 +184,10 @@ public sealed class FieldDef
     /// "foreign_place" lists places that have State Department per diem rates ("Paris, France", queue #41).
     /// The answer is still plain text: anything typed is kept, picked or not.</summary>
     public string? Suggest { get; set; }
-    /// <summary>Location and staff fields: only offer those in this district (e.g. "BCTS").</summary>
+    /// <summary>Location, staff and department fields: only offer those in this district (e.g. "BCTS"); a department
+    /// or school marked for both districts is always offered.</summary>
     public string? District { get; set; }
-    /// <summary>Location and staff fields: only offer those in the district chosen in this other field of the form.</summary>
+    /// <summary>Location, staff and department fields: only offer those in the district chosen in this other field of the form.</summary>
     public string? DistrictField { get; set; }
 
     /// <summary>Whether the person filling in the form is kept from changing the answer.</summary>
@@ -260,13 +261,17 @@ public sealed record StaffDirectory(bool Connected, IReadOnlyDictionary<string, 
 /// </summary>
 public sealed class PlaceDistricts
 {
-    public PlaceDistricts(IReadOnlyDictionary<long, string> locationDistricts, IReadOnlyDictionary<string, string>? aliases = null)
+    public PlaceDistricts(IReadOnlyDictionary<long, string> locationDistricts, IReadOnlyDictionary<string, string>? aliases = null,
+        IReadOnlyDictionary<long, string>? departmentDistricts = null)
     {
         LocationDistricts = locationDistricts;
+        DepartmentDistricts = departmentDistricts ?? new Dictionary<long, string>();
         Aliases = new Dictionary<string, string>(aliases ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase);
     }
 
     public IReadOnlyDictionary<long, string> LocationDistricts { get; }
+    /// <summary>Departments and schools with one district (queue #73); one that is missing here belongs to both.</summary>
+    public IReadOnlyDictionary<long, string> DepartmentDistricts { get; }
     /// <summary>Any name for a district (code or full name) → its code.</summary>
     public IReadOnlyDictionary<string, string> Aliases { get; }
 

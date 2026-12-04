@@ -168,7 +168,7 @@ public static class DefinitionValidator
             }
             if (f.IsReadOnly && string.IsNullOrWhiteSpace(f.Default))
                 issues.Add(new Issue("warning", "form", f.Key, $"“{name}” is read only but has no default value, so it will always be blank."));
-            if (f.Type is FieldTypes.Location or FieldTypes.Staff && !string.IsNullOrWhiteSpace(f.DistrictField))
+            if (f.Type is FieldTypes.Location or FieldTypes.Staff or FieldTypes.Department && !string.IsNullOrWhiteSpace(f.DistrictField))
             {
                 var source = form.Fields.FirstOrDefault(x => string.Equals(x.Key, f.DistrictField.Trim(), StringComparison.OrdinalIgnoreCase));
                 if (source is null) Error($"its district comes from '{f.DistrictField}', which is not a field on this form.");

@@ -7,18 +7,14 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- #72 Letterhead library (Dec 4): admins upload the district's letterheads (named) in one admin page; each form's
-  Settings tab (and memo step) picks one from a dropdown instead of uploading its own. Existing per-form letterheads
-  to be moved into the library.
-- #73 Departments and Schools by district (Dec 4): menu "Departments" → "Departments and Schools", "Locations" →
-  "Freshservice Locations" (labels only). Each department/school row gets a District: BCTS / BCSS / Both (blank = Both).
-  Department box in the builder gets the same district setting as Location (fixed, or from another field: district
-  question, staff or location answer); list narrows in the browser, server rejects a wrong pair, changing the district
-  clears the choice. Shared offices with different approvers per district = two rows (owner's choice). Update the
-  Department box help text; travel form's box can be relabelled "Department or school" by the owner.
+(none)
 
 ## Done
 
+- #72 Letterhead library (Dec 4): Admin → Letterheads (add, rename, replace, remove when unused); forms and memo
+  steps pick one from a dropdown; each form's old picture moved into the library. See NOTES "Dec 4, 2026 batch".
+- #73 Departments and Schools by district (Dec 4): District (BCTS/BCSS/Both) on each row; the Department box can follow
+  the district chosen on the form (checked on the server); menu renames. See NOTES "Dec 4, 2026 batch".
 - #66–#71 (Dec 3): memo approved line filled in when a later step approves (PDF saved then); request page: What was
   submitted under "Where this request is" and Progress as fold-outs, memo shown in full above the approval box,
   approval near the bottom, Discussion last; private/public messages (private by default, requester never sees private).

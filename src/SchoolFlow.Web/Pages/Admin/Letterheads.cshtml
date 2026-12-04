@@ -1,0 +1,49 @@
+@page
+@model SchoolFlow.Web.Pages.Admin.LetterheadsModel
+@{
+    ViewData["Title"] = "Letterheads";
+}
+<div class="page-head">
+    <div><h1>Letterheads</h1><p class="sub" data-tip>Upload each letterhead once here. A form picks one in the builder's Settings tab (it shows across the top of the form and its printout or PDF), and a "Make memo" step can pick its own. Replacing a picture changes it on every form that uses it. PNG, JPEG, GIF or WebP, up to 2 MB; a wide image about 1600 pixels across prints best.</p></div>
+</div>
+
+<section class="panel">
+    <h2>Add a letterhead</h2>
+    <form method="post" asp-page-handler="Add" enctype="multipart/form-data" class="lh-form">
+        <div><label class="lbl" for="new-name">Name</label><input id="new-name" name="name" required maxlength="200" placeholder="e.g. BCTS district letterhead" /></div>
+        <div><label class="lbl" for="new-file">Picture</label><input id="new-file" name="file" type="file" required accept="image/png,image/jpeg,image/gif,image/webp" /></div>
+        <div class="dept-save"><button class="btn primary">Add</button></div>
+    </form>
+</section>
+
+@if (Model.List.Count == 0)
+{
+    <div class="empty small"><p>No letterheads yet. Add the first one above.</p></div>
+}
+<div class="team-list">
+@foreach (var l in Model.List)
+{
+    var uses = Model.Forms(l);
+    <details class="panel team-card">
+        <summary><span class="team-head">
+            <span class="team-name">@l.Name</span>
+            <span class="team-use muted small">@(uses == 0 ? "Not used" : $"Used by {uses} workflow{(uses == 1 ? "" : "s")}")</span>
+        </span></summary>
+        <div class="team-body">
+            <div class="letterhead-preview"><img src="@l.Url" alt="@l.Name" /><span class="muted small">@l.FileName · @l.KiloBytes KB</span></div>
+            @if (l.Forms.Count > 0) { <p class="small">Forms: @string.Join(", ", l.Forms)</p> }
+            @if (l.Memos.Count > 0) { <p class="small">Memo steps in: @string.Join(", ", l.Memos)</p> }
+            <form method="post" asp-page-handler="Save" enctype="multipart/form-data" class="lh-form">
+                <input type="hidden" name="id" value="@l.Id" />
+                <div><label class="lbl" for="name-@l.Id">Name</label><input id="name-@l.Id" name="name" required maxlength="200" value="@l.Name" /></div>
+                <div><label class="lbl" for="file-@l.Id">Replace the picture (optional)</label><input id="file-@l.Id" name="file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" /></div>
+                <div class="dept-save"><button class="btn">Save</button></div>
+            </form>
+            <form method="post" asp-page-handler="Remove" data-confirm="Remove “@l.Name” from the library?" class="lh-remove">
+                <input type="hidden" name="id" value="@l.Id" />
+                <button class="btn small ghost-danger" disabled="@(uses > 0)" title="@(uses > 0 ? "In use: choose another letterhead on those forms first" : null)">Remove</button>
+            </form>
+        </div>
+    </details>
+}
+</div>

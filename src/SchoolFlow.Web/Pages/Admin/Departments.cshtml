@@ -1,10 +1,29 @@
 @page
 @model SchoolFlow.Web.Pages.Admin.DepartmentsModel
 @{
-    ViewData["Title"] = "Departments";
+    ViewData["Title"] = "Departments and Schools";
+}
+@functions {
+    // Queue #73: blank = both districts.
+    private Microsoft.AspNetCore.Html.IHtmlContent DistrictBox(string id, string? current)
+    {
+        var w = new System.IO.StringWriter();
+        var enc = System.Text.Encodings.Web.HtmlEncoder.Default;
+        w.Write($"<div><label class=\"lbl\" for=\"{id}\">District</label>");
+        if (Model.DistrictChoices.Count > 0)
+        {
+            w.Write($"<select id=\"{id}\" name=\"district\"><option value=\"\"{(string.IsNullOrEmpty(current) ? " selected" : "")}>Both</option>");
+            foreach (var d in Model.DistrictChoices)
+                w.Write($"<option value=\"{enc.Encode(d)}\"{(string.Equals(d, current, StringComparison.OrdinalIgnoreCase) ? " selected" : "")}>{enc.Encode(d)}</option>");
+            w.Write("</select>");
+        }
+        else w.Write($"<input id=\"{id}\" name=\"district\" maxlength=\"40\" value=\"{enc.Encode(current ?? "")}\" placeholder=\"Blank = both\" autocomplete=\"off\" />");
+        w.Write("</div>");
+        return new Microsoft.AspNetCore.Html.HtmlString(w.ToString());
+    }
 }
 <div class="page-head">
-    <div><h1>Departments</h1><p class="sub" data-tip>Requests are categorised by department. The people you set here always give the final approval, whatever chain the requester builds.</p></div>
+    <div><h1>Departments and Schools</h1><p class="sub" data-tip>Requests are categorised by department or school. The people you set here always give the final approval, whatever chain the requester builds. The district decides which ones a Department box limited to a district offers; “Both” is offered in either district. If a shared office has a different approver in each district, add it twice, e.g. “Business Office (BCTS)” and “Business Office (BCSS)”.</p></div>
     @if (Model.HasStaffList)
     {
         <form method="post" asp-page-handler="FromStaff"><button class="btn">Add departments from the staff list</button></form>
@@ -12,19 +31,20 @@
 </div>
 
 <section class="panel">
-    <h2>Add a department</h2>
+    <h2>Add a department or school</h2>
     <form method="post" asp-page-handler="Save" class="dept-form">
         <div><label class="lbl" for="new-name">Name</label><input id="new-name" name="name" required maxlength="200" placeholder="e.g. Science" /></div>
         <div><label class="lbl" for="new-approvers">Final approver(s)</label><input id="new-approvers" name="approvers" placeholder="email addresses, separated by commas" autocomplete="off" data-people="multi" /></div>
         <div><label class="lbl" for="new-rule">If more than one</label>
             <select id="new-rule" name="rule"><option value="any">Any one can approve</option><option value="all">All must approve</option></select></div>
-        <div class="dept-save"><button class="btn primary">Add department</button></div>
+        @DistrictBox("new-district", null)
+        <div class="dept-save"><button class="btn primary">Add</button></div>
     </form>
 </section>
 
 @if (Model.Departments.Count == 0)
 {
-    <div class="empty small"><p>No departments yet. Add the first one above.</p></div>
+    <div class="empty small"><p>No departments or schools yet. Add the first one above.</p></div>
 }
 <div class="team-list">
 @{ var openDept = TempData["OpenDepartment"] as int?; }
@@ -34,6 +54,7 @@
     <details class="panel team-card @(d.IsActive ? "" : "inactive")" open="@(openDept == d.Id ? "open" : null)">
         <summary><span class="team-head">
             <span class="team-name">@d.Name</span>
+            <span class="pill muted">@(string.IsNullOrEmpty(d.District) ? "Both" : d.District)</span>
             @if (!d.IsActive) { <span class="pill muted">Off</span> }
             @if (noApprover) { <span class="pill @(d.IsActive ? "bad" : "warn")">No final approver</span> }
             else { <span class="muted small">Final: @string.Join(", ", d.FinalApproverList)@(d.FinalApproverList.Count > 1 ? (d.FinalRule == "all" ? " (all)" : " (any one)") : "")</span> }
@@ -45,13 +66,14 @@
             <div><label class="lbl" for="name-@d.Id">Name</label><input id="name-@d.Id" name="name" required maxlength="200" value="@d.Name" /></div>
             <div><label class="lbl" for="approvers-@d.Id">Final approver(s)</label>
                 <input id="approvers-@d.Id" name="approvers" value="@string.Join(", ", d.FinalApproverList)" placeholder="email addresses, separated by commas" autocomplete="off" data-people="multi" />
-                @if (d.IsActive && noApprover) { <div class="sf-error">No final approver: requests for this department will stop with an error until one is set.</div> }
+                @if (d.IsActive && noApprover) { <div class="sf-error">No final approver: requests for it will stop with an error until one is set.</div> }
             </div>
             <div><label class="lbl" for="rule-@d.Id">If more than one</label>
                 <select id="rule-@d.Id" name="rule">
                     <option value="any" selected="@(d.FinalRule != "all")">Any one can approve</option>
                     <option value="all" selected="@(d.FinalRule == "all")">All must approve</option>
                 </select></div>
+            @DistrictBox("district-" + d.Id, d.District)
             <div class="dept-save">
                 <label class="b-toggle"><input type="checkbox" name="active" value="true" checked="@d.IsActive" /> <span>Active</span></label>
                 <button class="btn">Save</button>
@@ -61,4 +83,4 @@
     </details>
 }
 </div>
-<p class="muted small" data-tip="page">Departments cannot be deleted once requests refer to them; untick <em>Active</em> to stop offering one on forms. Requests already in progress keep the approvers they started with.</p>
+<p class="muted small" data-tip="page">Departments and schools cannot be deleted once requests refer to them; untick <em>Active</em> to stop offering one on forms. Requests already in progress keep the approvers they started with.</p>

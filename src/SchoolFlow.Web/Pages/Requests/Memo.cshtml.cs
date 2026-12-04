@@ -42,6 +42,8 @@ public class MemoModel : DetailModel
         if (memo is null || !await LoadAsync(memo.RunId)) return false;
         Memo = memo;
         View = MemoView.Build(memo, LoadedContext, SeesStudents, RosterProblem);
+        // The memo step's own letterhead from the library (queue #72), else the form's.
+        if (await Letterhead.UrlOfAsync(_db, Made.LetterheadId) is string own) LetterheadUrl = own;
         CanDownload = !Restricted && PdfExportPasses.RunOf(User) is null;
         return true;
     }
