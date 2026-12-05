@@ -519,7 +519,7 @@ Known gaps (not requested yet, worth raising):
 
 Skill `.claude/skills/greenlight-feature-review/` (owner, Dec 5, 2026): reviews a feature or the whole app from the
 users' side (school situations, roles, things going wrong, the school year, admin work) and reports gaps, ideas and
-questions. Security/privacy stay with Anti-Gravity (`docs/REVIEW.md`). Review only; the owner picks items for the queue.
+questions, keeping security and data privacy in mind (🔒 items). The full security review stays with Anti-Gravity (`docs/REVIEW.md`). Review only; the owner picks items for the queue.
 Log each review here (date, area, one line per item: queued as #N / declined / later) so later reviews don't repeat it.
 
 (no reviews yet)

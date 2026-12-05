@@ -1,6 +1,6 @@
 ---
 name: greenlight-feature-review
-description: Reviews a Greenlight (SchoolFlow) feature or the whole app from the users' side — real school situations, each role's experience, what happens when things go wrong, the school year, admin workload — and reports gaps, ideas and questions in plain language. Use when the owner asks for a feature review, "what am I missing", "what am I not thinking of", or a second opinion on how a feature works for staff. Not for security or data privacy (Anti-Gravity covers those, see docs/REVIEW.md) and not for code bugs.
+description: Reviews a Greenlight (SchoolFlow) feature or the whole app from the users' side — real school situations, each role's experience, what happens when things go wrong, the school year, admin workload — with security and data privacy kept in mind throughout — and reports gaps, ideas and questions in plain language. Use when the owner asks for a feature review, "what am I missing", "what am I not thinking of", or a second opinion on how a feature works for staff. Not a full security audit (Anti-Gravity does that, see docs/REVIEW.md) and not a code bug hunt.
 ---
 
 # Greenlight feature review
@@ -9,9 +9,10 @@ The owner is a school IT admin, not a developer, and reads the report on a phone
 what they are **not thinking of**: situations the feature does not handle, steps that confuse people, work that
 stays manual. This is a review only: **change no code, run no tests, push nothing.**
 
-Out of scope: security, data privacy, access checks (Anti-Gravity reviews those daily with `docs/REVIEW.md`), and
-code quality or bugs (`/code-review`). If you happen to notice a real bug, mention it in one line at the end and
-say it was not the focus.
+**Security and data privacy stay in mind the whole time**: look at who can see what, what a feature exposes, and
+whether a suggestion would weaken a rule. But don't do a line-by-line security audit of the code: Anti-Gravity
+does the big security review daily with `docs/REVIEW.md`. Code quality and bug hunting are `/code-review`'s job.
+If you happen to notice a real bug, mention it in one line at the end and say it was not the focus.
 
 ## 1. Pick the scope
 
@@ -54,8 +55,16 @@ Go through these lenses and keep what is **specific and likely** in this school.
   starting lists); what happens when that goes out of date; the jobs at go-live and after it.
 - **Finding and reporting:** can people find an old request, show a principal "everything this year", answer an
   auditor or a board question? Exports and print.
+- **Security and privacy, from the users' side:** who can see this request, its attachments and its messages,
+  and should they? Student information (only the ID is stored, access per person; see NOTES "Student information"
+  and "Who sees which students"). What goes out in emails, PDFs, exports, the network folder and Freshservice
+  tickets, and who receives them. What happens to someone's access when they change role or leave. Mistakes like
+  sending to the wrong person or attaching the wrong file. Test data and real data at go-live. Records kept for
+  seven years.
 - **What similar tools usually have** that Greenlight doesn't, only where it would help here.
 
+**Every suggestion must keep the security and privacy rules** (CLAUDE.md "Rules that matter", `docs/REVIEW.md`):
+if an idea would show more data, add a recipient or loosen access, say so in the item and suggest the safe version.
 Stay within the owner's decisions: **no AI in workflows**, everything stays in house, forms are admin-only (flows
 can be changed by staff), and their UI taste (fold-outs, tight spacing, ⓘ tips, suggestions under the box).
 Never include real people's names or emails; use roles ("the principal", "a teacher").
@@ -68,7 +77,7 @@ the three groups so the owner can reply "queue 2, 5 and 7":
 ```
 **Feature review: <area>** (<what was looked at, one line>)
 
-**Gaps** (likely to cause a problem)
+**Gaps** (likely to cause a problem; tag privacy or security ones 🔒)
 1. <Situation> → <what happens today> → <suggestion>.
 
 **Ideas** (nice to have)
