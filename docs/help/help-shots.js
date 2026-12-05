@@ -33,7 +33,6 @@ async function shot(p, name, clip){ await p.waitForTimeout(300); await p.screens
  await p.setViewportSize({width:1280,height:1400});
  await p.goto(base+'/Start/4'); await p.waitForTimeout(800);
  await annotate(p,[{sel:'button:has-text("Start from a previous request")',n:1},{sel:'.tip-btn >> nth=1',n:2,pad:5,at:'tr'},{sel:'button:has-text("Save as my chain")',n:3},{sel:'button:has-text("Save for later")',n:4},{sel:'button:has-text("Send for approval")',n:5}]);
- const fh=await p.evaluate(()=>document.body.scrollHeight);
  await shot(p,'2-form',{x:236,y:0,width:830,height:1300});
  // 3 Request page (teacher)
  await p.setViewportSize({width:1280,height:860});

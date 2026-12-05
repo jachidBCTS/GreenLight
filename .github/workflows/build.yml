@@ -222,7 +222,12 @@ jobs:
           set -e
           rm -f kit/site/appsettings.Production.json kit/site/appsettings.Development.json
           cp deploy/Update-SchoolFlow.ps1 deploy/READ-ME-FIRST.txt deploy/student-roster-view.sql deploy/student-location-match.json kit/
-          cp -r deploy/templates kit/templates
+          # Import files for the server's templates folder: one copy lives in the form designer skill's examples.
+          ex=.claude/skills/greenlight-form-designer/examples
+          mkdir -p kit/templates
+          cp "$ex/work-related-travel.json" "kit/templates/Request for Work Related Travel (import in Workflows).json"
+          cp "$ex/report-an-issue.json" "kit/templates/Report an Issue (import in Workflows).json"
+          cp "$ex/home-instruction-notification.json" "kit/templates/Home Instruction Admin Notification (import in Workflows).json"
           cp docs/DEPLOY-IIS.md kit/
           echo "Built from commit ${GITHUB_SHA::7} on $(date -u +'%Y-%m-%d %H:%M') UTC (run ${GITHUB_RUN_NUMBER})" > kit/VERSION.txt
           test -f kit/site/SchoolFlow.Web.exe

@@ -1,5 +1,4 @@
 using SchoolFlow.Web.Services;
-using Xunit;
 
 namespace SchoolFlow.Tests;
 

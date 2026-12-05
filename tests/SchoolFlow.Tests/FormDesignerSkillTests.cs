@@ -13,7 +13,7 @@ namespace SchoolFlow.Tests;
 /// </summary>
 public class FormDesignerSkillTests
 {
-    private static string SkillDir()
+    internal static string SkillDir()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, ".claude", "skills", "greenlight-form-designer"))) dir = dir.Parent;

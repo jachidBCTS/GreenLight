@@ -64,7 +64,6 @@ public static class Journey
         var node = def.Flow.Nodes.FirstOrDefault(n => n.Type == NodeTypes.Start);
         var reachedCurrent = false;
         var seen = new HashSet<string>();
-        var people = (string text) => string.Join(", ", text.Split(',', ';').Select(p => p.Trim()).Where(p => p.Length > 0).Select(nameOf));
 
         while (node is not null && seen.Add(node.Id) && stops.Count < 60)
         {
@@ -116,7 +115,7 @@ public static class Journey
                             {
                                 "approved" => new("approval", title, "done", "Approved by " + nameOf(Values.ToText(step.GetValueOrDefault("by")) is { Length: > 0 } by ? EmailIn(by) : row?.DecidedBy ?? ""),
                                     row?.DecidedAt is DateTime at ? Ui.When(at) : null, Position: position),
-                                "rejected" => new("approval", title, "rejected", "Not approved by " + nameOf(EmailIn(Values.ToText(step.GetValueOrDefault("by"))))
+                                "rejected" => new("approval", title, "rejected", "Not approved by " + nameOf(Values.ToText(step.GetValueOrDefault("by")) is { Length: > 0 } nb ? EmailIn(nb) : row?.DecidedBy ?? "")
                                     , row?.DecidedAt is DateTime rt ? Ui.When(rt) : null, row?.Comment, Position: position),
                                 _ when here => PeopleStop("approval", title, rows.LastOrDefault(t => t.Status is ApprovalStatus.Pending or ApprovalStatus.Returned), run, true, false,
                                     approvers, nowUtc, closed, nameOf, position),

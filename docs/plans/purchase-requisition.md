@@ -39,7 +39,8 @@ everything committed here (owner's request: don't name the vendor in GitHub).
   approvers approve / send back / reject only.
 - **Private notes** (new): staff-to-staff notes the requester can't see (e.g. Purchasing → BA).
   Readable/writable by every approver on the route (picked approvers + business office).
-  Greenlight has only one comment thread today, visible to everyone on the request.
+  Since Dec 3, 2026 (queue #71) request messages can be private (everyone working on the request, not
+  the requester), which may already cover this.
 - **New vendor rejected by Purchasing**: the requisition is held, the requester is told, and it is
   sent back to them to choose another vendor. New-vendor form: name, address, contact, phone,
   email, W-9 upload.
@@ -145,9 +146,6 @@ Owner's answers (Dec 1, 2026):
 
 ## Waiting on the owner
 
-- Budget system import file layout (Monday).
-- After a send-back to an earlier step: do all later steps approve again, or jump back to the
-  sender? (owner checking)
 - Requisition number format (owner checking with the budget system).
 - Dollar thresholds — added later; owner believes the cap is **$12,000** today.
 - Views exist (owner, Dec 1): need their names and columns (see the chat request of Dec 1).
@@ -161,5 +159,5 @@ Owner's answers (Dec 1, 2026):
 5. New-vendor details on the form; Purchasing can't approve until the vendor code is entered.
 6. Send back to a chosen earlier approval step, then straight back to the sender (today: back to requester only).
 7. AP corrects account numbers at their step (changes shown in the timeline).
-8. Private (staff-only) notes on a request.
+8. Private (staff-only) notes on a request (see *Private notes* above: may already be covered).
 9. Batch CSV export screen; requisitions marked as exported so they aren't sent twice.

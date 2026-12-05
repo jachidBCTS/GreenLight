@@ -42,7 +42,6 @@ public class SettingsModel : PageModel
     public bool WebhookEnabled => (_config["Freshservice:WebhookSecret"] ?? "").Length >= 16;
     public string WebhookUrl => $"{Request.Scheme}://{Request.Host}/api/webhooks/freshservice";
     public HashSet<string> ConfigAdmins { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
-    public List<AppUser> Users { get; private set; } = new();
     public List<WebhookLog> WebhookLogs { get; private set; } = new();
     public EmailSettings Email => _email;
     public List<Notification> FailedEmails { get; private set; } = new();
@@ -80,10 +79,10 @@ public class SettingsModel : PageModel
     {
         ConfigAdmins = new HashSet<string>((_config.GetSection("Auth:Admins").Get<string[]>() ?? Array.Empty<string>())
             .Where(a => !string.IsNullOrWhiteSpace(a)).Select(a => a.Trim()), StringComparer.OrdinalIgnoreCase);
-        Users = await _db.Users.AsNoTracking().OrderBy(u => u.Name).ToListAsync();
+        var users = await _db.Users.AsNoTracking().OrderBy(u => u.Name).ToListAsync();
         Groups = await _db.DirectoryGroups.AsNoTracking().OrderBy(g => g.Name).ToListAsync();
         var grants = Groups.Where(g => g.Role is Roles.Admin or Roles.Builder).ToDictionary(g => g.ObjectId, g => (g.Role, g.Name));
-        People = Users.Select(u =>
+        People = users.Select(u =>
         {
             var resolved = RoleResolver.Resolve(u.Role, ConfigAdmins.Contains(u.Email), u.EntraRole,
                 u.Groups.Split(';', StringSplitOptions.RemoveEmptyEntries), grants);
@@ -97,18 +96,18 @@ public class SettingsModel : PageModel
         Site = await SiteSettings.LoadAsync(_db);
     }
 
-    /// <summary>Saves the district name, the email choice new people start with, and the reminder defaults.</summary>
-    public async Task<IActionResult> OnPostSiteAsync(string? districtName, string? defaultDigest, int? remindDays, int? escalateDays, CancellationToken ct)
+    /// <summary>Saves the district name, the Help page contact, the email choice new people start with, and the reminder defaults.</summary>
+    public async Task<IActionResult> OnPostSiteAsync(string? districtName, string? helpContact, string? defaultDigest, int? remindDays, int? escalateDays, CancellationToken ct)
     {
         var before = await SiteSettings.LoadAsync(_db, ct);
         var after = new SiteSettings.Values((districtName ?? "").Trim(), SiteSettings.ParseDigest(defaultDigest),
-            Math.Clamp(remindDays ?? before.RemindDays, 0, 60), Math.Clamp(escalateDays ?? before.EscalateDays, 0, 60));
+            Math.Clamp(remindDays ?? before.RemindDays, 0, 60), Math.Clamp(escalateDays ?? before.EscalateDays, 0, 60), (helpContact ?? "").Trim());
         await SiteSettings.SaveAsync(_db, after, User.DisplayName(), ct);
         after = await SiteSettings.LoadAsync(_db, ct);
         if (after != before)
         {
             _audit.Record(User, "settings.changed", "Emails and reminders",
-                $"District name “{after.DistrictName}”, new people get emails {Describe(after.DefaultDigestMinute)}, " +
+                $"District name “{after.DistrictName}”, help contact “{after.HelpContact}”, new people get emails {Describe(after.DefaultDigestMinute)}, " +
                 $"remind every {after.RemindDays} school day(s), escalate after {(after.EscalateDays == 0 ? "never" : after.EscalateDays + " school day(s)")}.");
             await _db.SaveChangesAsync(ct);
         }

@@ -52,9 +52,15 @@ public sealed class StudentsController : ControllerBase
             var aliases = SchoolCalendar.DistrictAliases(HttpContext.RequestServices.GetService<IConfiguration>());
             string Code(string? text) { var t = (text ?? "").Trim(); return aliases.TryGetValue(t, out var c) ? c : t; }
             var wanted = Code(district);
-            rows = wanted.Length == 0
-                ? await _roster.SearchAsync(words, 15, filter, ct)
-                : (await _roster.SearchAsync(words, 60, filter, ct)).Where(s => string.Equals(Code(s.District), wanted, StringComparison.OrdinalIgnoreCase)).Take(15).ToList();
+            if (wanted.Length == 0) rows = await _roster.SearchAsync(words, 15, filter, ct);
+            else
+            {
+                // Every name the roster may use for that district (its code and full name), matched in the query itself.
+                var names = aliases.Where(a => string.Equals(a.Value, wanted, StringComparison.OrdinalIgnoreCase)).Select(a => a.Key)
+                    .Append(wanted).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                rows = (await _roster.SearchAsync(words, 15, filter, ct, names))
+                    .Where(s => string.Equals(Code(s.District), wanted, StringComparison.OrdinalIgnoreCase)).ToList();
+            }
         }
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException)
         {

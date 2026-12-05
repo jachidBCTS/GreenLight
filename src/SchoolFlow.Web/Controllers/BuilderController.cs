@@ -1,14 +1,9 @@
-using Microsoft.Extensions.Caching.Memory;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SchoolFlow.Core;
 using SchoolFlow.Core.Expressions;
-using SchoolFlow.Core.Forms;
-using SchoolFlow.Core.Freshservice;
 using SchoolFlow.Core.Workflows;
 using SchoolFlow.Web.Data;
 using SchoolFlow.Web.Services;
@@ -329,7 +324,16 @@ public sealed class BuilderController : ControllerBase
         if (definition.ValueKind != JsonValueKind.Object) return BadRequest(new { error = "The workflow definition is missing." });
         var raw = definition.GetRawText();
         if (raw.Length > MaxDefinitionBytes) return BadRequest(new { error = "This workflow is too large." });
-        return Ok(new { issues = IssueShape(DefinitionValidator.Validate(Json.ParseDefinition(raw))) });
+        WorkflowDefinition parsed;
+        try
+        {
+            parsed = Json.ParseDefinition(raw);
+        }
+        catch (JsonException)
+        {
+            return BadRequest(new { error = "The workflow definition could not be read." });   // queue #86: a message, not a 500
+        }
+        return Ok(new { issues = IssueShape(DefinitionValidator.Validate(parsed)) });
     }
 
     [HttpPost("check-formula")]

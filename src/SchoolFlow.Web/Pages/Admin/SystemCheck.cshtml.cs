@@ -16,13 +16,11 @@ public class SystemCheckModel : PageModel
     private static readonly TimeSpan EachCheckTimeout = TimeSpan.FromSeconds(15);
     private readonly IServiceProvider _services;
     private readonly IConfiguration _config;
-    private readonly IWebHostEnvironment _env;
 
-    public SystemCheckModel(IServiceProvider services, IConfiguration config, IWebHostEnvironment env)
+    public SystemCheckModel(IServiceProvider services, IConfiguration config)
     {
         _services = services;
         _config = config;
-        _env = env;
     }
 
     /// <summary>ok = green, warn = amber, bad = red, off = grey (not set up, on purpose or not yet).</summary>

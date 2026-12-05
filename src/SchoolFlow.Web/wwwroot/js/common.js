@@ -98,7 +98,7 @@
   }
 
   // ---- staff email suggestions ---------------------------------------------------------
-  // Any <input data-people> suggests staff addresses as you type (from /api/people), in a list just
+  // Any <input data-people> (or builder <textarea data-people>, queue #80) suggests staff addresses as you type (from /api/people), in a list just
   // below the box. With data-people="multi" the box holds several addresses separated by commas or
   // semicolons and only the last one is completed. Inputs built later by scripts work too: the
   // listeners are on the document. Up/Down move through the list, Enter picks, Escape closes.
@@ -216,12 +216,12 @@
 
   document.addEventListener('input', (e) => {
     const input = e.target;
-    if (quiet || !input.matches || !input.matches('input[data-people]')) return;
+    if (quiet || !input.matches || !input.matches('input[data-people], textarea[data-people]')) return;
     lookupPeople(input);
   });
   document.addEventListener('keydown', (e) => {
     const input = e.target;
-    if (!input.matches || !input.matches('input[data-people]')) return;
+    if (!input.matches || !input.matches('input[data-people], textarea[data-people]')) return;
     const open = pop.input === input && pop.el && !pop.el.hidden && pop.items.length > 0;
     if (open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       e.preventDefault();
@@ -520,7 +520,7 @@
       timer = setTimeout(check, 1500);
       document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
     }
-    return { start, chime, popup, soundOn, store };
+    return { start, chime, popup, store };
   })();
   window.SF.alerts = alerts;
   alerts.start();

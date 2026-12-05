@@ -40,8 +40,6 @@ public sealed class Scope
         value = null;
         return false;
     }
-
-    public void Set(string name, object? value) => _values[name] = value;
 }
 
 public static class Evaluator

@@ -13,8 +13,6 @@ public static class Functions
 
     public static IReadOnlyList<FunctionInfo> Catalog { get; }
 
-    public static bool Exists(string name) => Table.ContainsKey(name);
-
     internal static object? Invoke(CallNode call, Scope scope)
     {
         if (!Table.TryGetValue(call.Name, out var def))
@@ -55,8 +53,6 @@ public static class Functions
 
     private static List<decimal> Numbers(object?[] args) =>
         Values.Flatten(args).Where(v => !Values.IsBlank(v)).Select(Values.ToNumber).ToList();
-
-    private static object? Arg(object?[] args, int i) => i < args.Length ? args[i] : null;
 
     private static int ToInt(object? v, string what)
     {

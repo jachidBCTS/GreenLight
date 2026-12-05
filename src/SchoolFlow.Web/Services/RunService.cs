@@ -78,10 +78,6 @@ public sealed class RunService
     }
 
     /// <summary>
-    /// Every notification about a request goes through here. On a test request (queue #28) it goes to the
-    /// tester alone, marked [Test], and says who it would really have gone to.
-    /// </summary>
-    /// <summary>
     /// The form's "When a request is finished, also email" list (queue #50): a link to the request, which they
     /// may then open. A team that cannot be found is noted on the timeline; it never stops the request.
     /// </summary>
@@ -106,6 +102,10 @@ public sealed class RunService
                 $"You got this because the form “{run.WorkflowName}” is set to tell you when its requests are finished."));
     }
 
+    /// <summary>
+    /// Every notification about a request goes through here. On a test request (queue #28) it goes to the
+    /// tester alone, marked [Test], and says who it would really have gone to.
+    /// </summary>
     private Task NotifyAsync(WorkflowRun run, IEnumerable<string> emails, string title, string body, string link, CancellationToken ct, bool urgent = false,
         EmailCard? card = null)
     {
@@ -145,6 +145,8 @@ public sealed class RunService
 
     public static string StepText(string title, string position) =>
         title + (position.Length > 0 ? $" ({position.ToLowerInvariant()})" : "");
+
+    private const string Raced = "Someone else acted on this request at the same moment. Refresh to see the latest.";
 
     private const string WhySubmitter = "You got this because you sent this request.";
 
@@ -290,10 +292,6 @@ public sealed class RunService
         return node is null ? null : (task, run, node, !task.CanBeDecidedBy(email));
     }
 
-    /// <summary>The fields a task asks for, as a form. Null when the task is not this person's to do.</summary>
-    public async Task<FormDefinition?> TaskFormAsync(int taskId, string email, bool isAdmin, CancellationToken ct) =>
-        await OpenTaskAsync(taskId, email, isAdmin, ct) is { } open ? TaskForm(open.Node) : null;
-
     private static FormDefinition TaskForm(NodeDef node) => new() { Fields = node.Fields ?? new List<FieldDef>(), SubmitLabel = "Complete task" };
 
     private async Task<FormResult> EvaluateTaskAsync(WorkflowRun run, NodeDef node, IDictionary<string, object?> input, string email, bool applyDefaults, CancellationToken ct)
@@ -405,7 +403,7 @@ public sealed class RunService
         if (reviewed is not null && !Memos.WaitsForApproval(System.Text.Json.JsonSerializer.Deserialize<FrozenMemo>(reviewed.ContentJson, Json.Options) ?? new FrozenMemo()))
             EnqueueMemoPdf(run, reviewed, DateTime.UtcNow);
         if (!await TrySaveAsync(run, state, ct))
-            return (form, ActionResult.Fail("Someone else acted on this request at the same moment. Refresh to see the latest."));
+            return (form, ActionResult.Fail(Raced));
         _attachments.DeleteFiles(removedFiles);   // only once the database agrees they are gone
         return (form, new ActionResult(true, RunId: run.Id));
     }
@@ -417,7 +415,6 @@ public sealed class RunService
     public async Task<ActionResult> DecideAsync(int taskId, string email, string name, bool isAdmin, ApprovalAction action, string? comment, CancellationToken ct,
         bool restartApprovals = false)
     {
-        const string Raced = "Someone else acted on this request at the same moment. Refresh to see the latest.";
         var task = await _db.ApprovalTasks.FirstOrDefaultAsync(t => t.Id == taskId, ct);
         if (task is null) return ActionResult.Fail("That approval no longer exists.");
         if (task.Kind == TaskKinds.Task) return ActionResult.Fail("This is a task to complete, not an approval.");
@@ -608,8 +605,7 @@ public sealed class RunService
                     new[] { new EmailRow("Next", $"Goes back to “{task.Title}” when you resubmit") },
                     new[] { new EmailNote($"{sender} wrote", comment ?? "", EmailTones.Amber) }));
         }
-        return await TrySaveAsync(run, state, ct) ? new ActionResult(true, RunId: run.Id)
-            : ActionResult.Fail("Someone else acted on this request at the same moment. Refresh to see the latest.");
+        return await TrySaveAsync(run, state, ct) ? new ActionResult(true, RunId: run.Id) : ActionResult.Fail(Raced);
     }
 
     private static readonly System.Text.RegularExpressions.Regex EmailShape = new(@"^[^@\s;,<>]+@[^@\s;,<>]+\.[^@\s;,<>]+$");
@@ -622,7 +618,6 @@ public sealed class RunService
     public async Task<ActionResult> ForwardAsync(int taskId, string email, string name, bool isAdmin, bool canManage, string? to, string? note,
         IReadOnlyList<string>? allowedDomains, CancellationToken ct)
     {
-        const string Raced = "Someone else acted on this request at the same moment. Refresh to see the latest.";
         var task = await _db.ApprovalTasks.FirstOrDefaultAsync(t => t.Id == taskId, ct);
         if (task is null || task.Status != ApprovalStatus.Pending) return ActionResult.Fail("This is no longer waiting on anyone. Refresh to see the latest.");
         if (!task.CanBeDecidedBy(email) && !isAdmin && !canManage) return ActionResult.Fail("This is not yours to pass on.");
@@ -678,7 +673,7 @@ public sealed class RunService
         var label = run.Label;
         var sender = string.IsNullOrWhiteSpace(name) ? email : name;
         await NotifyAsync(run, new[] { to }.Concat(standIns.Select(p => p.StandIn)), isTask ? $"Task for you: {label}" : $"Approval needed: {label}",
-            $"{sender} passed this to you: {task.Title}{(task.Position.Length > 0 ? $" ({task.Position.ToLowerInvariant()})" : "")}." +
+            $"{sender} passed this to you: {StepText(task.Title, task.Position)}." +
             (note is null ? "" : $"\n\nNote: {note}") + (task.Instructions.Length > 0 ? "\n\n" + task.Instructions : ""),
             $"/Requests/Detail/{run.Id}", ct, card: Card(run, isTask ? "Task for you" : "Approval needed", EmailTones.Blue,
                 $"{label} was passed to you", $"**{sender}** passed this {(isTask ? "task" : "approval")} to you. " +
@@ -831,7 +826,6 @@ public sealed class RunService
             : ActionResult.Fail("The request changed at the same moment. Refresh to see the latest.");
     }
 
-    /// <summary>Adds a message to a request's discussion and tells the other people involved.</summary>
     /// <summary>
     /// "Email a link" on a finished request (queue #50): the requester or someone who manages the request sends
     /// a link to up to 10 district addresses, who may then open it (read-only). Recorded on the timeline and audited.
@@ -883,6 +877,7 @@ public sealed class RunService
         }
     }
 
+    /// <summary>Adds a message to a request's discussion and tells the other people involved.</summary>
     /// <param name="isPrivate">Queue #71: everyone who can open the request sees it except the requester (whose own messages are always public).</param>
     public async Task<ActionResult> CommentAsync(WorkflowRun run, string email, string name, string? body, CancellationToken ct, bool isPrivate = false)
     {
@@ -900,12 +895,13 @@ public sealed class RunService
             .Where(p => p.Length > 0 && p != email)
             .Where(p => !isPrivate || !string.Equals(p, run.SubmitterEmail, StringComparison.OrdinalIgnoreCase))
             .Distinct().ToList();
+        var excerpt = body.Length > 600 ? body[..600] + "…" : body;
         await NotifyAsync(run, people, $"New {(isPrivate ? "private " : "")}message: {run.Label}",
-            $"{name} wrote:\n\n{(body.Length > 600 ? body[..600] + "…" : body)}", $"/Requests/Detail/{run.Id}", ct,
+            $"{name} wrote:\n\n{excerpt}", $"/Requests/Detail/{run.Id}", ct,
             card: Card(run, isPrivate ? "Private message" : "New message", EmailTones.Brand, $"New {(isPrivate ? "private " : "")}message on {run.Label}",
                 isPrivate ? $"**{name}** wrote a private message on this request (the requester cannot see it)." : $"**{name}** wrote a message on this request.", "Reply in Greenlight",
                 "You got this because you are part of this request (you sent it, are asked to act on it, or wrote in it).",
-                notes: new[] { new EmailNote($"{name} wrote", body.Length > 600 ? body[..600] + "…" : body) }));
+                notes: new[] { new EmailNote($"{name} wrote", excerpt) }));
         await _db.SaveChangesAsync(ct);
         return new ActionResult(true, RunId: run.Id);
     }
@@ -939,13 +935,13 @@ public sealed class RunService
 
     // ---- follow-up: reminders, escalation, missed ticket events ---------------------------
 
+    /// <summary>How many days before a due date the person is given a heads-up.</summary>
+    public const int DueSoonDays = 3;
+
     /// <summary>
     /// Sends reminders for approvals that have sat unanswered and escalates the ones that have sat too
     /// long. Ages are counted in school days. Returns (reminders sent, steps escalated).
     /// </summary>
-    /// <summary>How many days before a due date the person is given a heads-up.</summary>
-    public const int DueSoonDays = 3;
-
     public async Task<(int Reminded, int Escalated)> FollowUpApprovalsAsync(DateTime nowUtc, CancellationToken ct)
     {
         int reminded = 0, escalated = 0;
@@ -1004,6 +1000,7 @@ public sealed class RunService
                             "Review and decide", "You got this because this step names you to take over when nobody decides in time.",
                             new[] { new EmailRow("Step", StepText(task.Title, task.Position)), new EmailRow("Waiting on", string.Join(", ", task.AssigneeList)) }));
                     run.UpdatedAt = nowUtc;
+                    run.Version++;   // queue #83: escalation changes who may decide, so a decision read before it must refresh
                     escalated++;
                 }
             }
@@ -1063,6 +1060,7 @@ public sealed class RunService
                         Message = $"{task.Title}: overdue (was due {dueOn:MMM d, yyyy}). Reminded {string.Join(", ", owing)}" + (others.Count > 0 ? $" and told {string.Join(", ", others)}." : "."),
                     });
                     run.UpdatedAt = nowUtc;
+                    run.Version++;
                     reminded++;
                 }
                 else if (today < dueOn && today >= dueOn.AddDays(-DueSoonDays) && task.DueSoonSentAt is null)
@@ -1123,7 +1121,8 @@ public sealed class RunService
             var resumed = await (await EngineAsync(run, ct)).ResumeWithTicketEventAsync(def.Flow, state, ticket, ct);
             if (!resumed)
             {
-                // Still waiting: remember that we looked, without disturbing anything else about the run.
+                // Still waiting: remember that we looked, without disturbing anything else about the run. No
+                // Version++ on purpose (queue #83): a webhook arriving for the same run at that moment must still win.
                 run.LastPolledAt = nowUtc;
                 await _db.SaveChangesAsync(ct);
                 continue;
@@ -1186,7 +1185,7 @@ public sealed class RunService
                 var fresh = await _freshservice.GetTicketAsync(ticketId.Value, ct);
                 if (fresh is not null) foreach (var kv in fresh) merged[kv.Key] = kv.Value;
             }
-            catch (Exception ex) when (ex is FreshserviceException or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+            catch (Exception ex) when (ex is FreshserviceException or HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
             {
                 _log.LogWarning(ex, "Could not refresh ticket {TicketId} from Freshservice; using webhook payload only", ticketId);
             }
@@ -1458,7 +1457,7 @@ public sealed class RunService
                 var standInEmails = standIns.Select(p => p.StandIn).ToList();
                 var from = string.IsNullOrEmpty(run.SubmitterName) ? "A request" : run.SubmitterName + "’s request";
                 await NotifyAsync(run, approval.Assignees.Concat(standInEmails), isTask ? $"Task for you: {label}" : $"Approval needed: {label}",
-                    $"{from} is waiting for {(isTask ? "you to complete" : "your decision")}: {approval.Title}{(approval.Position.Length > 0 ? $" ({approval.Position.ToLowerInvariant()})" : "")}." +
+                    $"{from} is waiting for {(isTask ? "you to complete" : "your decision")}: {StepText(approval.Title, approval.Position)}." +
                     (approval.Instructions.Length > 0 ? "\n\n" + approval.Instructions : ""), link, ct,
                     card: Card(run, isTask ? "Task for you" : "Approval needed", EmailTones.Blue,
                         isTask ? $"{label} has a task for you" : $"{label} needs your decision",

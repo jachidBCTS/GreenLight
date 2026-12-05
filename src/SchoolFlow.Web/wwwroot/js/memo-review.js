@@ -23,7 +23,7 @@
   const add = h('button', { type: 'button', class: 'btn small', onclick: () => { list.append(box('')); list.lastChild.querySelector('textarea').focus(); } }, '+ Add a paragraph');
   const help = h('p', { class: 'muted small' }, 'Change the wording as needed. ');
   const note = 'Parts in {{ }} are filled in from the request when the memo is shown (for example the student initials). You can move or remove them, but not add new ones.';
-  if (tip) help.append(tip(note)); else help.append(note);
+  help.append(tip(note));
   const done = h('button', { type: 'button', class: 'btn primary' }, 'Make the memo final');
   done.addEventListener('click', async () => {
     error.hidden = true;

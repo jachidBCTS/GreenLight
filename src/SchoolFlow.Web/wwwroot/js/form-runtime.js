@@ -19,11 +19,11 @@
     return lookupCache.get(key);
   }
 
-  function formatValue(value, format, decimals, type) {
+  function formatValue(value, format, decimals) {
     if (value === null || value === undefined || value === '') return '—';
     if (typeof value === 'boolean') return value ? 'Yes' : 'No';
     if (typeof value === 'number') {
-      const currency = format === 'currency' || type === 'currency';
+      const currency = format === 'currency';
       const places = Number.isInteger(decimals) ? decimals : (currency ? 2 : undefined);
       try {
         return new Intl.NumberFormat('en-US', Object.assign(
@@ -45,7 +45,7 @@
    * @param root      element to render into
    * @param options   { definition, evaluate(values, init) → Promise<state>, submit(values) → Promise<{ok, state, runId}>,
    *                    onSuccess(runId), preview, requestTitle (show the optional "Request title" box), initialValues (answers to prefill, e.g. from a previous request),
- *                    previousDisplay ({ key: text } — how answers read before, for "Was: …" when one is changed),
+   *                    previousDisplay ({ key: text } — how answers read before, for "Was: …" when one is changed),
    *                    saveDraft(values) → Promise<{savedAt}> (adds a "Save for later" button; after the first
    *                    save, later changes are saved automatically) }
    */
@@ -728,7 +728,7 @@
       let aliases = {};
       let shownFor = null;
       const code = (text) => { const t = String(text || '').trim(); return aliases[t] || aliases[t.toUpperCase()] || t; };
-      const wantedDistrict = () => districtWanted(field, (t) => code(t));
+      const wantedDistrict = () => districtWanted(field, code);
       const narrows = (field.type === 'location' || field.type === 'department') && (field.district || field.districtField);
       const fill = () => {
         const district = wantedDistrict();
@@ -852,8 +852,7 @@
         uploading--;
         store(true);
         render();
-        control.uploadError = errors.join(' ');
-        uploadNote.textContent = control.uploadError;
+        uploadNote.textContent = errors.join(' ');
         uploadNote.hidden = errors.length === 0;
       });
 
@@ -979,7 +978,6 @@
       return h('div', { class: 'sf-typeahead' }, box, list);
     }
 
-    /** Search the student roster by name or ID. Only people an admin has given student access get results. */
     /** The district a location, department, staff or student field is limited to right now ('' = any). */
     function districtWanted(field, code) {
       if (field.districtField) {
@@ -1009,9 +1007,8 @@
         const query = box.value.trim();
         const mine = ++latest;
         if (query.length < 2) { list.hidden = true; return; }
-        // The server knows the district names; a district question's answer is passed as it is.
-        const chosenDistrict = field.districtField ? values[field.districtField] : field.district;
-        const district = chosenDistrict && typeof chosenDistrict === 'object' ? chosenDistrict.district || '' : chosenDistrict || '';
+        // The server knows the district names; a location/department answer's district comes from its list.
+        const district = (field.district || field.districtField) ? districtWanted(field, (t) => String(t || '').trim()) : '';
         try {
           const data = await api('GET', '/api/staff?q=' + encodeURIComponent(query) + (district ? '&district=' + encodeURIComponent(district) : ''));
           if (mine !== latest) return;
@@ -1059,6 +1056,7 @@
       return h('div', { class: 'sf-typeahead' }, box, list, chosen);
     }
 
+    /** Search the student roster by name or ID. Only people an admin has given student access get results. */
     function buildStudentLookup(field, id, control) {
       const box = h('input', { id, type: 'text', autocomplete: 'off', placeholder: field.placeholder || 'Type a student\'s name or ID…', role: 'combobox', 'aria-expanded': 'false', 'aria-autocomplete': 'list' });
       const list = h('div', { class: 'sf-suggest', hidden: true, role: 'listbox' });

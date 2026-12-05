@@ -1,6 +1,4 @@
 using Microsoft.Extensions.Caching.Memory;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -77,10 +75,10 @@ public sealed class FormsController : ControllerBase
     private readonly DomainPolicy _domains;
     /// <summary>A form's answers are small; anything larger than this is refused before it is read.</summary>
     private const int MaxAnswersBytes = 1_000_000;
-    private readonly Microsoft.Extensions.Caching.Memory.IMemoryCache _cache;
+    private readonly IMemoryCache _cache;
 
     public FormsController(AppDbContext db, RunService runs, IFreshserviceClient freshservice, AttachmentService attachments, SchoolCalendar calendar,
-        DomainPolicy domains, Microsoft.Extensions.Caching.Memory.IMemoryCache cache)
+        DomainPolicy domains, IMemoryCache cache)
     {
         _domains = domains;
         _cache = cache;

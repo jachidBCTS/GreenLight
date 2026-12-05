@@ -328,7 +328,7 @@
    */
   function formulaInput(value, onChange, opts) {
     opts = opts || {};
-    const area = h('textarea', { rows: opts.rows || (opts.template ? 2 : 2), class: opts.template ? 'b-template' : 'b-formula', spellcheck: opts.template ? 'true' : 'false',
+    const area = h('textarea', { rows: opts.rows || 2, class: opts.template ? 'b-template' : 'b-formula', spellcheck: opts.template ? 'true' : 'false',
       placeholder: opts.placeholder || null });
     area.value = value || '';
     autosize(area);
@@ -482,7 +482,7 @@
     return out;
   }
 
-  const rules = SF.builderRules({ h, formulaInput, markDirty: () => markDirty(), subjects: ruleSubjects });
+  const rules = SF.builderRules({ h, formulaInput, subjects: ruleSubjects });
 
   function openPicker(area, opts, done) {
     const search = h('input', { type: 'search', placeholder: 'Search fields and functions…' });
@@ -784,8 +784,8 @@
       h('h4', { class: 'b-section' }, 'When a request is finished'),
       row('Also email', (() => {
         const box = textInput(form.notifyWhenDone, (v) => { form.notifyWhenDone = clean(v); }, { placeholder: 'e.g. businessoffice@school.org, [Business Office]' });
-        const input = box.matches && box.matches('input') ? box : box.querySelector('input');
-        if (input) { input.setAttribute('data-people', 'multi'); input.setAttribute('autocomplete', 'off'); }
+        box.setAttribute('data-people', 'multi');
+        box.setAttribute('autocomplete', 'off');
         return box;
       })(), 'When a request of this form is completed, these people get an email with a link to it, where they can print it or save it as a PDF. They can open that request (read-only). Emails or [Team name]s, separated by commas. The requester always gets their own “Completed” email. Each person\'s email setting (right away or daily summary) is followed.'),
       state.isAdmin
@@ -818,7 +818,7 @@
   function renderDistrictSetting(panel, field, refresh) {
     const mode = field.districtField ? 'field' : field.district ? 'fixed' : '';
     const sources = state.def.form.fields.filter((f) => f.key && f !== field
-      && ['select', 'radio', 'text', 'location', 'staff'].includes(f.type)).map((f) => [f.key, (f.label || f.key) + ' (' + f.key + ')']);
+      && ['select', 'radio', 'text', 'location', 'department', 'staff'].includes(f.type)).map((f) => [f.key, (f.label || f.key) + ' (' + f.key + ')']);
     const noun = field.type === 'staff' ? 'people' : field.type === 'department' ? 'departments and schools' : field.type === 'student' ? 'students' : 'locations';
     panel.append(h('h4', { class: 'b-section' }, 'Which ' + noun),
       row('Offer', select(mode, [['', 'All ' + noun], ['fixed', 'Only one district'], ['field', 'The district chosen in another field']], (v) => {
@@ -835,7 +835,7 @@
           : 'As set for each location on Admin → Freshservice Locations, e.g. BCTS or BCSS.'));
     if (mode === 'field')
       panel.append(row('District comes from', select(field.districtField || '', [['', 'Choose a field…']].concat(sources), (v) => { field.districtField = clean(v); refresh(); }),
-        'Usually a district question, such as choice buttons with "Bergen County Technical Schools" and "Bergen County Special Services" — the full names and the short codes (BCTS, BCSS) both work. It can also be a location or staff field: then its district is used.'));
+        'Usually a district question, such as choice buttons with "Bergen County Technical Schools" and "Bergen County Special Services" — the full names and the short codes (BCTS, BCSS) both work. It can also be a location, department or school, or staff field: then its district is used.'));
   }
 
   // Instructions block (queue #60) and a spot for a later task's answer (queue #61): no answer of their own.
@@ -1252,9 +1252,6 @@
       }
     } }, canvasInner);
     const inspector = h('aside', { class: 'bld-inspector' });
-    const scroll = { left: 0, top: 0 };
-    const old = body.querySelector('.fl-canvas');
-    if (old) { scroll.left = old.scrollLeft; scroll.top = old.scrollTop; }
     body.append(palette, canvas, inspector);
     renderNodes();
     if (!lastScroll.set) {
@@ -1549,7 +1546,7 @@
     const people = (key, placeholder) => {
       const input = tpl(key, 1, placeholder);
       // Suggest staff addresses as the builder types (the last address in the list is completed).
-      const box = input.matches && input.matches('input') ? input : input.querySelector && input.querySelector('input');
+      const box = input.matches && input.matches('input, textarea') ? input : input.querySelector && input.querySelector('textarea, input');
       if (box) { box.setAttribute('data-people', 'multi'); box.setAttribute('autocomplete', 'off'); }
       if (!state.teams.length) return input;
       const pick = select('', [['', 'Add a team…']].concat(state.teams.map((t) => [t, t])), (v) => {
@@ -1748,7 +1745,7 @@
         const STAFF_LINE_HELP = 'Their name and title are taken from the staff list when the memo is made (e.g. “Pat Lee, Assistant Superintendent”). Several people are separated by “;”. Blank = type the line instead.';
         const mpeople = (key, placeholder) => {
           const input = mtpl(key, 1, placeholder);
-          const box = input.matches && input.matches('input') ? input : input.querySelector && input.querySelector('input');
+          const box = input.matches && input.matches('input, textarea') ? input : input.querySelector && input.querySelector('textarea, input');
           if (box) { box.setAttribute('data-people', 'multi'); box.setAttribute('autocomplete', 'off'); }
           return input;
         };
