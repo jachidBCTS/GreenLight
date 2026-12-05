@@ -7,7 +7,21 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- **#88 Replace a person everywhere** (feature review Dec 5): admin tool to hand everything waiting on someone who left
+  or changed role to someone else, and update teams, departments and chains; System check warns about people named
+  there who are no longer on the staff list.
+- **#89 Admin sets a stand-in for someone** (feature review Dec 5): for an unplanned absence (out sick), an admin can
+  add a stand-in on another person's behalf on the Away page; recorded in the audit log.
+- **#90 Cancel after approval** (feature review Dec 5): requester (or admin) can cancel an approved request ("trip is
+  off") with a reason; approvers and the business office/task people are told; the record is kept.
+- **#91 Search the request list** (feature review Dec 5): search by request number, title or person, only within the
+  requests that person can already see.
+- **#92 Reports by school/fiscal year** (feature review Dec 5): Reports and the CSV export get "This school year" and
+  "Last school year"; the district's fiscal year is **July–June** (owner). Per diem keeps the federal Oct–Sep year.
+- **#93 New school year checklist** (feature review Dec 5): System check reminders for next year's closed days, per diem
+  rates out of date (federal rates change each October), teams after staffing changes, board names on letterheads.
+- **#94 Linked group requests** (feature review Dec 5): mark several requests as belonging together (a team going to one
+  conference) so approvers can see and approve them side by side.
 
 ## Done
 

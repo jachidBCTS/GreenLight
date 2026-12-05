@@ -482,6 +482,9 @@ Parked ideas (owner said "sidebar it"; not in the queue):
   server), roads showing what flows where. Owner wants a picture only, **no live status lights**. Suggested as a
   standalone shared page first. Original art, no addresses/keys shown.
 
+- **File boxes only some steps can see** (feature review Dec 5, 2026): e.g. a medical note for the nurse only.
+  Owner: "side table this for now", may be requested later.
+
 Waiting on the owner:
 
 - **SQL Server data.** The owner has existing data on their SQL Server and said they would provide
@@ -522,7 +525,13 @@ users' side (school situations, roles, things going wrong, the school year, admi
 questions, keeping security and data privacy in mind (🔒 items). The full security review stays with Anti-Gravity (`docs/REVIEW.md`). Review only; the owner picks items for the queue.
 Log each review here (date, area, one line per item: queued as #N / declined / later) so later reviews don't repeat it.
 
-(no reviews yet)
+- **Dec 5, 2026, whole app** (light pass, code and notes only): 1 replace a person everywhere → #88; 2 admin sets a
+  stand-in → #89; 3 cancel after approval → #90; 4 search requests → #91; 5 confirm network-folder permissions at
+  go-live (PDFs hold student names) → not picked; 6 reports by school year → #92 (fiscal year July–June); 7 summer
+  "count every weekday" for escalation → not picked; 8 new school year checklist → #93; 9 linked group requests → #94;
+  10 fiscal year = July–June; 11 new hires/long-term subs reach the staff list sometimes, up to a week before they
+  start (late arrivals get no school/department or student access until then); 12 attachments visible only to some
+  steps → parked (Open items).
 
 ## Working agreements with the owner
 
