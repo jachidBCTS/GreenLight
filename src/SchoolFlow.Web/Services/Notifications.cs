@@ -324,7 +324,7 @@ public sealed class EmailOutboxWorker : BackgroundService
                 n.EmailError = null;
                 sent++;
             }
-            catch (Exception ex) when (ex is EmailException or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+            catch (Exception ex) when (ex is EmailException or HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
             {
                 n.EmailAttempts++;
                 var message = ex is EmailException ? ex.Message : "Could not reach Microsoft 365: " + ex.Message;
@@ -377,7 +377,7 @@ public sealed class EmailOutboxWorker : BackgroundService
                 if (held.Count < MaxItems) user.DigestSentOn = today;   // a very full day goes out in more than one email
                 sent++;
             }
-            catch (Exception ex) when (ex is EmailException or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+            catch (Exception ex) when (ex is EmailException or HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
             {
                 var message = ex is EmailException ? ex.Message : "Could not reach Microsoft 365: " + ex.Message;
                 foreach (var n in held)

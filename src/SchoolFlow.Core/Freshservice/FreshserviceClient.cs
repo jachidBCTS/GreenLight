@@ -322,7 +322,7 @@ public sealed class FreshserviceClient : IFreshserviceClient
             _items[itemDisplayId] = (DateTime.UtcNow, fields);
             return fields;
         }
-        catch (Exception ex) when (ex is FreshserviceException or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        catch (Exception ex) when (ex is FreshserviceException or HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
         {
             return null;
         }
@@ -358,7 +358,7 @@ public sealed class FreshserviceClient : IFreshserviceClient
             _formAt = DateTime.UtcNow;
             return fields;
         }
-        catch (Exception ex) when (ex is FreshserviceException or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        catch (Exception ex) when (ex is FreshserviceException or HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
         {
             return null;
         }
@@ -375,7 +375,7 @@ public sealed class FreshserviceClient : IFreshserviceClient
             _placesAt = DateTime.UtcNow;
             return _places;
         }
-        catch (Exception ex) when (ex is FreshserviceException or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        catch (Exception ex) when (ex is FreshserviceException or HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
         {
             return Array.Empty<LookupItem>();
         }

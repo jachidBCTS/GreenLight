@@ -1000,6 +1000,7 @@ public sealed class RunService
                             "Review and decide", "You got this because this step names you to take over when nobody decides in time.",
                             new[] { new EmailRow("Step", StepText(task.Title, task.Position)), new EmailRow("Waiting on", string.Join(", ", task.AssigneeList)) }));
                     run.UpdatedAt = nowUtc;
+                    run.Version++;   // queue #83: escalation changes who may decide, so a decision read before it must refresh
                     escalated++;
                 }
             }
@@ -1059,6 +1060,7 @@ public sealed class RunService
                         Message = $"{task.Title}: overdue (was due {dueOn:MMM d, yyyy}). Reminded {string.Join(", ", owing)}" + (others.Count > 0 ? $" and told {string.Join(", ", others)}." : "."),
                     });
                     run.UpdatedAt = nowUtc;
+                    run.Version++;
                     reminded++;
                 }
                 else if (today < dueOn && today >= dueOn.AddDays(-DueSoonDays) && task.DueSoonSentAt is null)
@@ -1119,7 +1121,8 @@ public sealed class RunService
             var resumed = await (await EngineAsync(run, ct)).ResumeWithTicketEventAsync(def.Flow, state, ticket, ct);
             if (!resumed)
             {
-                // Still waiting: remember that we looked, without disturbing anything else about the run.
+                // Still waiting: remember that we looked, without disturbing anything else about the run. No
+                // Version++ on purpose (queue #83): a webhook arriving for the same run at that moment must still win.
                 run.LastPolledAt = nowUtc;
                 await _db.SaveChangesAsync(ct);
                 continue;
@@ -1182,7 +1185,7 @@ public sealed class RunService
                 var fresh = await _freshservice.GetTicketAsync(ticketId.Value, ct);
                 if (fresh is not null) foreach (var kv in fresh) merged[kv.Key] = kv.Value;
             }
-            catch (Exception ex) when (ex is FreshserviceException or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+            catch (Exception ex) when (ex is FreshserviceException or HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
             {
                 _log.LogWarning(ex, "Could not refresh ticket {TicketId} from Freshservice; using webhook payload only", ticketId);
             }

@@ -949,7 +949,7 @@ Known gaps (not requested yet, worth raising):
   sprite path). A test name that looked like a real staff member's was replaced (still in older git history).
 - Tag `working-2026-12-04` (main before #78/#79) could not be pushed from the cloud session (refused); the owner can
   make it on GitHub: Releases → Draft a new release → tag `working-2026-12-04`, target `main`.
-- **Left for the owner to decide (possible bugs, not fixed — behaviour changes):**
+- **Possible bugs found (owner: fix them all, Dec 5 — done as #80–#87, see the next section):**
   1. `RunService.FollowUpPageAsync` (escalation/overdue) and `CheckWaitingTicketsAsync` ("still waiting") save without
      `run.Version++`.
   2. Catch filters `ex is A or B or TaskCanceledException && !ct.IsCancellationRequested` (RunService ~1189,
@@ -965,6 +965,24 @@ Known gaps (not requested yet, worth raising):
   Flash/Fail helper for ~9 admin page models; one email regex and one case-insensitive lookup helper in Core;
   shared `{{…}}` scanning; shared close/blur code for the three lookups in form-runtime.js; unused `StartingLocations`
   overloads; unused egg frames `fwave.png`/`s2-g.png`.
+
+## Dec 5, 2026 (queue #80–#87, fixes from the #79 review)
+
+- **#80** Builder people boxes are `<textarea>`s from `formulaInput`: `people()`/`mpeople()` now find the textarea, and
+  `common.js` suggestions listen on `input[data-people], textarea[data-people]`. Browser test types "avery" in a new
+  Send notification step's Send to box (cleared first: the step starts with `{{submitter.email}}`).
+- **#81** `AuditModel.Describe` has plain names for every code the code writes (checked by grepping `Record(` and
+  `new AuditEntry`). Add a line there whenever a new audit code is introduced.
+- **#82** Audit/Settings text says Greenlight; Approvals "Last N days only" uses `RecentDays`.
+- **#83** `FollowUpPageAsync` does `run.Version++` with escalation and overdue changes. `CheckWaitingTicketsAsync`'s
+  "still waiting" save deliberately does **not** (a webhook for the same run must still win) — comment in the code.
+- **#84** Catch filters now read `ex is A or HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested)`
+  (RunService, Notifications, FreshserviceClient).
+- **#85** Journey: "Not approved by" falls back to the task's `DecidedBy` like "Approved by".
+- **#86** `POST api/builder/validate` with an unreadable definition → 400 "could not be read" (browser test checks it).
+- **#87** smoke.js: the notification check opens an id that is not the person's own; the Lab Booking owner check
+  confirms the request is Completed (Start → End) with no Cancel button; audit check reads "View As started".
+- Verified: 458 unit tests, full browser test, audit log screenshot.
 
 ## Change history (full queue entries, moved from QUEUE.md in #78)
 

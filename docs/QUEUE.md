@@ -13,6 +13,9 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 One line per item; details are in `docs/NOTES.md` (search for the number).
 
+- #80–#87 Fixes from the #79 review (Dec 5): builder people boxes suggest staff, audit log in plain words, "Greenlight"
+  wording, version bump on escalation, shutdown error handling, "Not approved by" name, broken-definition check message,
+  real browser-test checks.
 - #79 Deeper tidy-up (Dec 4): every file read; unused code/CSS/icons/usings removed, misplaced comments fixed,
   small duplicates merged, docs corrected. Leftover ideas and possible bugs listed in NOTES.
 - #78 Code tidy-up (Dec 4): unused code and styles removed, one copy of the import templates, request tests split by

@@ -1546,7 +1546,7 @@
     const people = (key, placeholder) => {
       const input = tpl(key, 1, placeholder);
       // Suggest staff addresses as the builder types (the last address in the list is completed).
-      const box = input.matches && input.matches('input') ? input : input.querySelector && input.querySelector('input');
+      const box = input.matches && input.matches('input, textarea') ? input : input.querySelector && input.querySelector('textarea, input');
       if (box) { box.setAttribute('data-people', 'multi'); box.setAttribute('autocomplete', 'off'); }
       if (!state.teams.length) return input;
       const pick = select('', [['', 'Add a team…']].concat(state.teams.map((t) => [t, t])), (v) => {
@@ -1745,7 +1745,7 @@
         const STAFF_LINE_HELP = 'Their name and title are taken from the staff list when the memo is made (e.g. “Pat Lee, Assistant Superintendent”). Several people are separated by “;”. Blank = type the line instead.';
         const mpeople = (key, placeholder) => {
           const input = mtpl(key, 1, placeholder);
-          const box = input.matches && input.matches('input') ? input : input.querySelector && input.querySelector('input');
+          const box = input.matches && input.matches('input, textarea') ? input : input.querySelector && input.querySelector('textarea, input');
           if (box) { box.setAttribute('data-people', 'multi'); box.setAttribute('autocomplete', 'off'); }
           return input;
         };

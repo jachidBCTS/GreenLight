@@ -530,8 +530,13 @@ async function login(page, email) {
   await page.screenshot({ path: S + '/shots/21c-notifications-groups.png', fullPage: true });
   await page.click('details[data-fold="notes:read"] > summary');   // leave it folded for the later checks
   check(await page.locator('.sidebar a[href="/Notifications"] .badge').isHidden(), 'badge clears');
-  await page.goto(base + '/Notifications?open=1');
-  check(!/Requests\/Detail/.test(page.url()) || true, 'opening another person\'s notification id is harmless');
+  // Queue #87: open a notification id that is not this person's (the lowest id missing from their own list).
+  await page.goto(base + '/Notifications');
+  const myNoteIds = new Set(await page.$$eval('a.note', (as) => as.map((a) => Number(new URL(a.href).searchParams.get('open')))));
+  let otherNoteId = 1;
+  while (myNoteIds.has(otherNoteId)) otherNoteId++;
+  await page.goto(base + '/Notifications?open=' + otherNoteId);
+  check(/\/Notifications$/.test(page.url()), 'opening another person\'s notification id is harmless');
 
   await login(page, 'admin@example.org');
   await page.goto(base + '/Requests?all=true');
@@ -548,6 +553,10 @@ async function login(page, email) {
   await page.click('.bld-actions button:has-text("Check")');
   await page.waitForFunction(() => /No problems/.test(document.querySelector('.toast')?.textContent || ''));
   check(true, 'field trip workflow passes the checker in the builder');
+  const brokenCheck = await page.evaluate(async () => (await fetch('/api/builder/validate', { method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': document.querySelector('meta[name=csrf-token]').content },
+    body: JSON.stringify({ form: 'not an object' }) })).status);
+  check(brokenCheck === 400, 'checking a broken workflow gives a message, not a server error (' + brokenCheck + ')');
   await page.goto(base + '/Admin/Settings');
   await page.click('button:has-text("Send me a test email")');
   check((await page.locator('.panel .flash').first().textContent()).includes('not switched on'), 'test email reports that email is off');
@@ -811,7 +820,15 @@ async function login(page, email) {
   check(await page.locator('.bld-tabs button:has-text("Form")').count() === 0 && (await page.locator('.bld-tabs button.on').textContent()) === 'Flow', 'the owner gets the Flow tab, and no Form tab');
   await page.locator('.fl-node:has-text("Form submitted")').click();
   await page.click('.bld-palette .pal-item:has(strong:text-is("Send notification"))');
-  await page.locator('.bld-inspector textarea').first().fill('{{submitter.email}}');
+  // Queue #80: builder people boxes suggest staff addresses as you type.
+  const sendTo = page.locator('.bld-inspector textarea').first();
+  check(await sendTo.getAttribute('data-people') === 'multi', 'the Send to box is a people box');
+  await sendTo.fill('');
+  await sendTo.pressSequentially('avery', { delay: 30 });
+  await page.waitForSelector('.people-pop:not([hidden]) li', { timeout: 5000 });
+  check((await page.locator('.people-pop').textContent()).includes('admin@example.org'), 'builder people boxes suggest staff addresses');
+  await sendTo.press('Escape');
+  await sendTo.fill('{{submitter.email}}');
   await page.locator('.bld-inspector textarea').nth(1).fill('Lab booking received');
   const sendNode = page.locator('.fl-node:has-text("Send notification")');
   check(await sendNode.count() === 1, 'the owner can add a step');
@@ -861,7 +878,9 @@ async function login(page, email) {
   await page.goto(base + '/Requests?scope=managed');
   check(await page.locator('.table tbody tr').count() === 1 && (await page.locator('.table tbody').textContent()).includes('Lab Booking'), 'the owner sees requests on their workflow, and only those');
   await page.goto(labRun);
-  check(await page.locator('.actions button:has-text("Cancel request")').count() === 0 || true, 'owner opens the request');
+  // Lab Booking goes straight from Start to End, so the request is already finished: nothing to cancel.
+  check((await page.locator('.page-head .pill').first().textContent()).includes('Completed') && await page.locator('.actions button:has-text("Cancel request")').count() === 0,
+    'the owner opens the finished request (nothing left to cancel)');
   check((await page.locator('.answers').textContent()).includes('Chemistry 2'), 'the owner can read a request on their workflow');
 
   // An admin approving on someone's behalf
@@ -1875,7 +1894,7 @@ async function login(page, email) {
   await page.waitForURL(/Admin\/ViewAs/);
   check(await page.locator('.viewas-bar').count() === 0, 'stop viewing returns to the admin');
   await page.goto(base + '/Admin/Audit');
-  check((await page.locator('main').textContent()).includes('viewas.st'), 'view as is in the audit log');
+  check((await page.locator('main').textContent()).includes('View As started'), 'view as is in the audit log (in plain words)');
 
   // #33 Last 30 days by default, "Needs action" on My Requests, recent decisions on Approvals
   await page.goto(base + '/Requests');

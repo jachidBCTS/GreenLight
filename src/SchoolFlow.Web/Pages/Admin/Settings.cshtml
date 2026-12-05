@@ -105,7 +105,7 @@
             <thead><tr><th>When</th><th>To</th><th>Subject</th><th>Problem</th></tr></thead>
             <tbody>@foreach (var n in Model.FailedEmails) { <tr><td class="muted">@Ui.When(n.CreatedAt)</td><td>@n.UserEmail</td><td>@n.Title</td><td>@n.EmailError</td></tr> }</tbody>
         </table></div>
-        <p class="muted small" data-tip>The person still has the notification inside SchoolFlow.</p>
+        <p class="muted small" data-tip>The person still has the notification inside Greenlight.</p>
     }
 </section>
 
