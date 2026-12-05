@@ -221,6 +221,11 @@ public sealed partial class RunServiceTests
         Assert.Empty(await Sees("builder@example.org"));                                     // whole BCSS district: Ruiz, who does not match "o"
         Assert.Equal(new[] { "Ruiz" }, (await roster.SearchAsync(new[] { "r" }, 15, (await scope.FilterForAsync("builder@example.org"))!, default)).Select(x => x.LastName).ToArray());
         Assert.Equal(new[] { "Okafor", "Okon" }, await Sees("admin@example.org"));            // all districts
+        // A field limited to one district narrows in the search itself (before the limit), never past the person's access.
+        var all = (await scope.FilterForAsync("admin@example.org"))!;
+        Assert.Equal(new[] { "Ruiz" }, (await roster.SearchAsync(new[] { "r" }, 1, all, default, new[] { "Bergen County Special Services", "BCSS" })).Select(x => x.LastName).ToArray());
+        Assert.Empty(await roster.SearchAsync(new[] { "o" }, 15, all, default, new[] { "BCSS" }));
+        Assert.Empty(await roster.SearchAsync(new[] { "r" }, 15, (await scope.FilterForAsync("teacher@example.org"))!, default, new[] { "Bergen County Special Services" }));
         Assert.Null(await scope.FilterForAsync("principal@example.org"));                    // no access at all
         Assert.True((await scope.FilterForAsync("nobody@example.org"))!.IsEmpty);            // access, but not on the staff list: nobody
 

@@ -818,7 +818,7 @@
   function renderDistrictSetting(panel, field, refresh) {
     const mode = field.districtField ? 'field' : field.district ? 'fixed' : '';
     const sources = state.def.form.fields.filter((f) => f.key && f !== field
-      && ['select', 'radio', 'text', 'location', 'staff'].includes(f.type)).map((f) => [f.key, (f.label || f.key) + ' (' + f.key + ')']);
+      && ['select', 'radio', 'text', 'location', 'department', 'staff'].includes(f.type)).map((f) => [f.key, (f.label || f.key) + ' (' + f.key + ')']);
     const noun = field.type === 'staff' ? 'people' : field.type === 'department' ? 'departments and schools' : field.type === 'student' ? 'students' : 'locations';
     panel.append(h('h4', { class: 'b-section' }, 'Which ' + noun),
       row('Offer', select(mode, [['', 'All ' + noun], ['fixed', 'Only one district'], ['field', 'The district chosen in another field']], (v) => {
@@ -835,7 +835,7 @@
           : 'As set for each location on Admin → Freshservice Locations, e.g. BCTS or BCSS.'));
     if (mode === 'field')
       panel.append(row('District comes from', select(field.districtField || '', [['', 'Choose a field…']].concat(sources), (v) => { field.districtField = clean(v); refresh(); }),
-        'Usually a district question, such as choice buttons with "Bergen County Technical Schools" and "Bergen County Special Services" — the full names and the short codes (BCTS, BCSS) both work. It can also be a location or staff field: then its district is used.'));
+        'Usually a district question, such as choice buttons with "Bergen County Technical Schools" and "Bergen County Special Services" — the full names and the short codes (BCTS, BCSS) both work. It can also be a location, department or school, or staff field: then its district is used.'));
   }
 
   // Instructions block (queue #60) and a spot for a later task's answer (queue #61): no answer of their own.

@@ -173,7 +173,7 @@ public static class DefinitionValidator
                 var source = form.Fields.FirstOrDefault(x => string.Equals(x.Key, f.DistrictField.Trim(), StringComparison.OrdinalIgnoreCase));
                 if (source is null) Error($"its district comes from '{f.DistrictField}', which is not a field on this form.");
                 else if (FieldTypes.IsLayout(source.Type) || source.Type is FieldTypes.Table or FieldTypes.Attachments or FieldTypes.MultiSelect or FieldTypes.Checkbox)
-                    Error($"its district cannot come from “{(string.IsNullOrWhiteSpace(source.Label) ? source.Key : source.Label)}”: choose a choice, text, location or staff field.");
+                    Error($"its district cannot come from “{(string.IsNullOrWhiteSpace(source.Label) ? source.Key : source.Label)}”: choose a choice, text, location, department or school, or staff field.");
             }
         }
 

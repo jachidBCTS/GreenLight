@@ -57,7 +57,7 @@ public sealed partial class RunServiceTests
     {
         public int Finds;
         public bool IsConfigured => true;
-        public Task<IReadOnlyList<SchoolFlow.Core.StudentInfo>> SearchAsync(IReadOnlyList<string> words, int max, StudentFilter filter, CancellationToken ct) => Task.FromResult<IReadOnlyList<SchoolFlow.Core.StudentInfo>>(Array.Empty<SchoolFlow.Core.StudentInfo>());
+        public Task<IReadOnlyList<SchoolFlow.Core.StudentInfo>> SearchAsync(IReadOnlyList<string> words, int max, StudentFilter filter, CancellationToken ct, IReadOnlyCollection<string>? inDistrict = null) => Task.FromResult<IReadOnlyList<SchoolFlow.Core.StudentInfo>>(Array.Empty<SchoolFlow.Core.StudentInfo>());
         public Task<string> TestAsync(CancellationToken ct) => Task.FromResult("");
         public async Task<IReadOnlyDictionary<string, SchoolFlow.Core.StudentInfo>> FindAsync(IReadOnlyCollection<string> ids, CancellationToken ct)
         {

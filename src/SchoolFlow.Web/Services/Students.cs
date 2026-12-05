@@ -18,9 +18,10 @@ public interface IStudentRoster
     bool IsConfigured { get; }
     /// <summary>
     /// Students whose last name, first name or ID starts with every one of the words (at most
-    /// <paramref name="max"/>), among those <paramref name="filter"/> allows.
+    /// <paramref name="max"/>), among those <paramref name="filter"/> allows. <paramref name="inDistrict"/>, when given,
+    /// narrows further to students whose district is one of these names (a district's code and full name); it never widens access.
     /// </summary>
-    Task<IReadOnlyList<StudentInfo>> SearchAsync(IReadOnlyList<string> words, int max, StudentFilter filter, CancellationToken ct);
+    Task<IReadOnlyList<StudentInfo>> SearchAsync(IReadOnlyList<string> words, int max, StudentFilter filter, CancellationToken ct, IReadOnlyCollection<string>? inDistrict = null);
     /// <summary>The students with these IDs (unknown IDs are simply missing).</summary>
     Task<IReadOnlyDictionary<string, StudentInfo>> FindAsync(IReadOnlyCollection<string> ids, CancellationToken ct);
     /// <summary>A short check for Admin → Student access: how many students the roster offers, or why it cannot be read.</summary>
@@ -82,7 +83,7 @@ public sealed class SqlServerStudentRoster : IStudentRoster
     /// <summary>Makes typed text safe inside LIKE: %, _ and [ match only themselves.</summary>
     private static string Like(string word) => word.Replace("[", "[[]").Replace("%", "[%]").Replace("_", "[_]") + "%";
 
-    public async Task<IReadOnlyList<StudentInfo>> SearchAsync(IReadOnlyList<string> words, int max, StudentFilter filter, CancellationToken ct)
+    public async Task<IReadOnlyList<StudentInfo>> SearchAsync(IReadOnlyList<string> words, int max, StudentFilter filter, CancellationToken ct, IReadOnlyCollection<string>? inDistrict = null)
     {
         if (words.Count == 0 || filter.IsEmpty) return Array.Empty<StudentInfo>();
         await using var connection = new SqlConnection(_connectionString);
@@ -100,6 +101,14 @@ public sealed class SqlServerStudentRoster : IStudentRoster
             where += " AND (" + string.Join(" OR ", places) + ")";
             for (var i = 0; i < locations.Count; i++) command.Parameters.Add(new SqlParameter("@l" + i, System.Data.SqlDbType.NVarChar, 200) { Value = locations[i] });
             for (var i = 0; i < districts.Count; i++) command.Parameters.Add(new SqlParameter("@d" + i, System.Data.SqlDbType.NVarChar, 200) { Value = districts[i] });
+        }
+        if (inDistrict is not null)
+        {
+            // A Student field limited to one district (queue #76): in the query itself, so TOP counts only that district.
+            var within = inDistrict.Where(d => d.Length > 0).Take(20).ToList();
+            if (within.Count == 0) return Array.Empty<StudentInfo>();
+            where += $" AND LTRIM(RTRIM({_col["District"]})) IN ({string.Join(", ", within.Select((_, i) => "@in" + i))})";
+            for (var i = 0; i < within.Count; i++) command.Parameters.Add(new SqlParameter("@in" + i, System.Data.SqlDbType.NVarChar, 200) { Value = within[i] });
         }
         command.CommandText = $"SELECT TOP (@max) {_columns} FROM {_view} WHERE {where} ORDER BY {_col["LastName"]}, {_col["FirstName"]}";
         command.CommandTimeout = 10;
@@ -171,9 +180,10 @@ public sealed class SampleStudentRoster : IStudentRoster
 
     public bool IsConfigured => true;
 
-    public Task<IReadOnlyList<StudentInfo>> SearchAsync(IReadOnlyList<string> words, int max, StudentFilter filter, CancellationToken ct) =>
+    public Task<IReadOnlyList<StudentInfo>> SearchAsync(IReadOnlyList<string> words, int max, StudentFilter filter, CancellationToken ct, IReadOnlyCollection<string>? inDistrict = null) =>
         Task.FromResult<IReadOnlyList<StudentInfo>>(Students
             .Where(filter.Allows)
+            .Where(s => inDistrict is null || inDistrict.Contains(s.District, StringComparer.OrdinalIgnoreCase))
             .Where(s => words.All(w => s.LastName.StartsWith(w, StringComparison.OrdinalIgnoreCase) || s.FirstName.StartsWith(w, StringComparison.OrdinalIgnoreCase) || s.Id.StartsWith(w, StringComparison.OrdinalIgnoreCase)))
             .OrderBy(s => s.LastName).ThenBy(s => s.FirstName).Take(max).ToList());
 
@@ -188,7 +198,7 @@ public sealed class SampleStudentRoster : IStudentRoster
 public sealed class NoStudentRoster : IStudentRoster
 {
     public bool IsConfigured => false;
-    public Task<IReadOnlyList<StudentInfo>> SearchAsync(IReadOnlyList<string> words, int max, StudentFilter filter, CancellationToken ct) => Task.FromResult<IReadOnlyList<StudentInfo>>(Array.Empty<StudentInfo>());
+    public Task<IReadOnlyList<StudentInfo>> SearchAsync(IReadOnlyList<string> words, int max, StudentFilter filter, CancellationToken ct, IReadOnlyCollection<string>? inDistrict = null) => Task.FromResult<IReadOnlyList<StudentInfo>>(Array.Empty<StudentInfo>());
     public Task<IReadOnlyDictionary<string, StudentInfo>> FindAsync(IReadOnlyCollection<string> ids, CancellationToken ct) =>
         Task.FromResult<IReadOnlyDictionary<string, StudentInfo>>(new Dictionary<string, StudentInfo>());
     public Task<string> TestAsync(CancellationToken ct) => Task.FromResult("Not connected: Students:ConnectionString is not set in the settings file.");
@@ -279,8 +289,8 @@ public sealed class NamedSchoolRoster : IStudentRoster
     public bool IsConfigured => _inner.IsConfigured;
     public Task<string> TestAsync(CancellationToken ct) => _inner.TestAsync(ct);
 
-    public async Task<IReadOnlyList<StudentInfo>> SearchAsync(IReadOnlyList<string> words, int max, StudentFilter filter, CancellationToken ct) =>
-        (await _inner.SearchAsync(words, max, filter, ct)).Select(Name).ToList();
+    public async Task<IReadOnlyList<StudentInfo>> SearchAsync(IReadOnlyList<string> words, int max, StudentFilter filter, CancellationToken ct, IReadOnlyCollection<string>? inDistrict = null) =>
+        (await _inner.SearchAsync(words, max, filter, ct, inDistrict)).Select(Name).ToList();
 
     public async Task<IReadOnlyDictionary<string, StudentInfo>> FindAsync(IReadOnlyCollection<string> ids, CancellationToken ct) =>
         (await _inner.FindAsync(ids, ct)).ToDictionary(kv => kv.Key, kv => Name(kv.Value), StringComparer.OrdinalIgnoreCase);
@@ -302,7 +312,7 @@ public sealed class CachedStudentRoster : IStudentRoster
     public CachedStudentRoster(IStudentRoster inner) => _inner = inner;
 
     public bool IsConfigured => _inner.IsConfigured;
-    public Task<IReadOnlyList<StudentInfo>> SearchAsync(IReadOnlyList<string> words, int max, StudentFilter filter, CancellationToken ct) => _inner.SearchAsync(words, max, filter, ct);
+    public Task<IReadOnlyList<StudentInfo>> SearchAsync(IReadOnlyList<string> words, int max, StudentFilter filter, CancellationToken ct, IReadOnlyCollection<string>? inDistrict = null) => _inner.SearchAsync(words, max, filter, ct, inDistrict);
     public Task<string> TestAsync(CancellationToken ct) => _inner.TestAsync(ct);
 
     public async Task<IReadOnlyDictionary<string, StudentInfo>> FindAsync(IReadOnlyCollection<string> ids, CancellationToken ct)

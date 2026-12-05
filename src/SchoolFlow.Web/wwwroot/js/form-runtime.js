@@ -1007,9 +1007,8 @@
         const query = box.value.trim();
         const mine = ++latest;
         if (query.length < 2) { list.hidden = true; return; }
-        // The server knows the district names; a district question's answer is passed as it is.
-        const chosenDistrict = field.districtField ? values[field.districtField] : field.district;
-        const district = chosenDistrict && typeof chosenDistrict === 'object' ? chosenDistrict.district || '' : chosenDistrict || '';
+        // The server knows the district names; a location/department answer's district comes from its list.
+        const district = (field.district || field.districtField) ? districtWanted(field, (t) => String(t || '').trim()) : '';
         try {
           const data = await api('GET', '/api/staff?q=' + encodeURIComponent(query) + (district ? '&district=' + encodeURIComponent(district) : ''));
           if (mine !== latest) return;
