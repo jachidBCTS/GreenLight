@@ -7,26 +7,14 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- **#88 Replace a person everywhere** (feature review Dec 5): admin tool to hand everything waiting on someone who left
-  or changed role to someone else, and update teams, departments and chains; System check warns about people named
-  there who are no longer on the staff list.
-- **#89 Admin sets a stand-in for someone** (feature review Dec 5): for an unplanned absence (out sick), an admin can
-  add a stand-in on another person's behalf on the Away page; recorded in the audit log.
-- **#90 Cancel after approval** (feature review Dec 5): requester (or admin) can cancel an approved request ("trip is
-  off") with a reason; approvers and the business office/task people are told; the record is kept.
-- **#91 Search the request list** (feature review Dec 5): search by request number, title or person, only within the
-  requests that person can already see.
-- **#92 Reports by school/fiscal year** (feature review Dec 5): Reports and the CSV export get "This school year" and
-  "Last school year"; the district's fiscal year is **July–June** (owner). Per diem keeps the federal Oct–Sep year.
-- **#93 New school year checklist** (feature review Dec 5): System check reminders for next year's closed days, per diem
-  rates out of date (federal rates change each October), teams after staffing changes, board names on letterheads.
-- **#94 Linked group requests** (feature review Dec 5): mark several requests as belonging together (a team going to one
-  conference) so approvers can see and approve them side by side.
+(none)
 
 ## Done
 
 One line per item; details are in `docs/NOTES.md` (search for the number).
 
+- #88–#94 From the whole-app feature review (Dec 5): replace a person, admin sets a stand-in, cancel after approval,
+  search the request list, reports by school year, new school year checklist, linked group requests.
 - #80–#87 Fixes from the #79 review (Dec 5): builder people boxes suggest staff, audit log in plain words, "Greenlight"
   wording, version bump on escalation, shutdown error handling, "Not approved by" name, broken-definition check message,
   real browser-test checks.

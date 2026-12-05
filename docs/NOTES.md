@@ -1002,6 +1002,40 @@ Log each review here (date, area, one line per item: queued as #N / declined / l
   confirms the request is Completed (Start → End) with no Cancel button; audit check reads "View As started".
 - Verified: 458 unit tests, full browser test, audit log screenshot.
 
+## Dec 5, 2026 batch 2 (queue #88–#94, from the whole-app feature review)
+
+- **#88 Replace a person** (`Services/PersonReplace.cs`, Admin → Replace a Person): "Look" lists where an address is named
+  (waiting steps asking them, steps they can act on only as stand-in/escalation, teams, departments, shared chains, workflows
+  draft/published, active stand-ins). "Hand over" uses `RunService.ForwardAsync(..., placeOf: from)` per waiting step (normal
+  hand-over: timeline, audit, email to the new person), drops them as stand-in, moves escalations, replaces them in teams,
+  departments and chains, removes their stand-ins; audit `person.replaced`. **Workflows are only listed** (changing one is a
+  new version; the admin edits them in the builder). Their own requests and finished history are untouched.
+- **#89 Admin stand-in**: Away page fold-out (admins) "Set a stand-in for someone else" (`forEmail`); same rules as one's
+  own; both people told; audit `delegation.added` / `delegation.removed` (admins can remove anyone's). Self-set stand-ins
+  are still not audited.
+- **#90 Cancel after approval**: `RunService.CancelAfterApprovalAsync` for WaitingTask/WaitingTicket/Completed, requester
+  or manager, reason required (≤ 500). Tells everyone who approved/did a task, anyone still asked, the `SharedWith` list
+  and the requester (unless they did it); the usual "Your request was cancelled" email is skipped then
+  (`_submitterAlreadyTold`). A help desk ticket is **not** changed (message says close it in Freshservice). A PDF already
+  saved to the network folder stays as it was. Audit `request.cancelled-after-approval`. The manager's plain "Cancel
+  request" button stays for the other unfinished states.
+- **#91 Search**: `q` on the request list (`IndexModel.ApplySearch`): a number (or `#n`) finds that request; otherwise each
+  word (up to 5) must match title, form name, requester name or email (LIKE, wildcards escaped). Only within the scope's
+  list; ignores the period.
+- **#92 School year**: `SchoolYear` (in `SchoolCalendar.cs`), **July 1 – June 30** (owner). Request list periods `sy`/`lsy`
+  (by submitted date); Reports periods `sy`/`lsy` with a CSV link (the list's export, same scope). Per diem keeps the
+  federal Oct–Sep year. `.seg` now wraps on phones.
+- **#93 New school year** (System check section, database only): closed days this year (and next year's from April),
+  rates not saved since Oct 1 (saving an unchanged rate on Admin → Rates now marks it checked), teams and letterheads not
+  changed since July 1 (amber only July–September). After "Run the checks": people named in teams, departments, chains
+  and workflows who are not on the staff list (one lookup each, max 200); shared mailboxes show too and are fine to leave.
+- **#94 Linked requests**: `WorkflowRun.GroupId` (migration `RequestGroups`, both engines) = number of the first request.
+  Requester or manager links by number on the request page (`LinkGroupAsync` merges groups, max 40, no test requests;
+  timeline on both); "Take this one out" (`UnlinkGroupAsync`; a group of one ends). The group lists only requests the
+  viewer may open ("and N more you cannot open"); Approvals shows "Group #n" and keeps a group's items together.
+- Not checked in the app against real data: the staff-list check (dev has no staff list), Freshservice side of a
+  cancelled request.
+
 ## Change history (full queue entries, moved from QUEUE.md in #78)
 
 Newest first. Short list in `docs/QUEUE.md`.
