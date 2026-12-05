@@ -515,6 +515,15 @@ Known gaps (not requested yet, worth raising):
 - Repository default branch should be switched to `main` in GitHub settings (it is still the
   original work branch).
 
+## Feature reviews
+
+Skill `.claude/skills/greenlight-feature-review/` (owner, Dec 5, 2026): reviews a feature or the whole app from the
+users' side (school situations, roles, things going wrong, the school year, admin work) and reports gaps, ideas and
+questions. Security/privacy stay with Anti-Gravity (`docs/REVIEW.md`). Review only; the owner picks items for the queue.
+Log each review here (date, area, one line per item: queued as #N / declined / later) so later reviews don't repeat it.
+
+(no reviews yet)
+
 ## Working agreements with the owner
 
 - The school has a .NET developer on staff who can maintain this; the app is used alongside
