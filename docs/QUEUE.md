@@ -7,7 +7,9 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- #95 Split the browser test (`tests/e2e/smoke.js`, ~2,100 lines) into one file per area (forms, builder,
+  emails, memos, …) with a shared helper file and one runner, so a batch only reads the parts it touches.
+  Same checks and screenshot names; seeded workflow IDs 1–5 stay stable; update the CLAUDE.md command if it changes.
 
 ## Done
 

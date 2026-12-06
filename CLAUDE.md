@@ -55,6 +55,9 @@ deploy/                Install/Update scripts, SQL, templates      docs/DEPLOY-I
 - **Keep usage low** (owner, Nov 22, 2026): batch work; run the full unit + browser tests and
   screenshots **once per batch** before pushing (not after every small edit); read only the parts of
   files and notes you need; suggest a fresh session when the topic changes.
+  **Clear after each batch** (owner, Dec 6, 2026): when a batch is pushed, end the report with a reminder to
+  `/clear` (queue, NOTES and CLAUDE.md carry the state). Send quick how-to questions to the "Questions" session.
+  Only look at screenshots of screens the batch changed.
 - **Ponytail plugin** (owner, Nov 24, 2026): enabled in `.claude/settings.json`, pinned to v5.3.3 after a
   review of its hooks (no network unless a webhook is set — never set one). Decline its status-line offer.
   Project rules here still win (tests, security, owner's UI taste). Off: set it to false there.
