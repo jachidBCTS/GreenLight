@@ -391,4 +391,51 @@ public class WorkflowEngineTests
         public Task<IReadOnlyList<LookupItem>> LookupAsync(string source, string? query, string? userEmail, CancellationToken ct = default) => throw new FreshserviceException("boom");
         public Task<string> TestConnectionAsync(CancellationToken ct = default) => throw new FreshserviceException("boom");
     }
+
+    // ---- audit fixes (Dec 7, 2026) ----------------------------------------------------------
+
+    [Fact]
+    public async Task Approval_LeavesTheRequesterOut_WhenSomeoneElseCanApprove()
+    {
+        var state = State(1200);
+        state.Context["principal_email"] = "t@school.org";                      // the requester named themselves
+        await new WorkflowEngine(new SimulatedFreshserviceClient()).StartAsync(PurchaseFlow(), state);
+        Assert.Equal(RunStatus.WaitingApproval, state.Status);
+        Assert.Equal(new[] { "backup@school.org" }, state.PendingApproval!.Assignees);
+    }
+
+    [Fact]
+    public async Task Approval_StopsWhenTheOnlyApproverFromTheForm_IsTheRequester()
+    {
+        var flow = PurchaseFlow();
+        flow.Nodes.Single(n => n.Id == "approve").Config["approvers"] = "{{principal_email}}";
+        var state = State(1200);
+        state.Context["principal_email"] = "T@School.org";
+        await new WorkflowEngine(new SimulatedFreshserviceClient()).StartAsync(flow, state);
+        Assert.Equal(RunStatus.Failed, state.Status);
+        Assert.Contains("nobody can approve their own request", state.Error);
+
+        // Named outright in the workflow (an admin put them there): kept, as for approval chains.
+        flow.Nodes.Single(n => n.Id == "approve").Config["approvers"] = "t@school.org";
+        var named = State(1200);
+        await new WorkflowEngine(new SimulatedFreshserviceClient()).StartAsync(flow, named);
+        Assert.Equal(RunStatus.WaitingApproval, named.Status);
+    }
+
+    [Fact]
+    public void ResubmitGuard_CountsMoneyColumnsInTables()
+    {
+        var table = new FieldDef
+        {
+            Key = "items", Label = "Items", Type = FieldTypes.Table,
+            Columns = new() { new ColumnDef { Key = "qty", Type = FieldTypes.Number }, new ColumnDef { Key = "price", Type = FieldTypes.Currency } },
+        };
+        Dictionary<string, object?> Rows(params (decimal Qty, decimal Price)[] rows) => new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["items"] = rows.Select(r => (object?)new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["qty"] = r.Qty, ["price"] = r.Price }).ToList(),
+        };
+        Assert.Single(ResubmitGuard.Increased(new[] { table }, Rows((1, 10m)), Rows((1, 10m), (1, 5m))));
+        Assert.Empty(ResubmitGuard.Increased(new[] { table }, Rows((1, 10m)), Rows((9, 10m))));    // more of a plain number is not a cost
+        Assert.Empty(ResubmitGuard.Increased(new[] { table }, Rows((1, 10m)), Rows((1, 8m))));
+    }
 }

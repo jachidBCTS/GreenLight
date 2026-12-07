@@ -63,11 +63,10 @@ public sealed class ChainsController : ControllerBase
         var result = ids.ToDictionary(id => id, _ => new List<string>());
         if (ids.Count == 0) return result;
         var workflows = await _db.Workflows.AsNoTracking().Select(w => new { w.Name, w.DraftJson, w.PublishedJson }).ToListAsync(ct);
+        // Read from each definition's approval-chain steps, not by text search, so "012" or spacing cannot hide a use.
+        var refs = workflows.Select(w => (w.Name, Ids: ChainCheck.IdsIn(w.DraftJson).Union(ChainCheck.IdsIn(w.PublishedJson)).ToHashSet())).ToList();
         foreach (var id in ids)
-        {
-            var needle = $"\"chainId\":\"{id}\"";
-            result[id] = workflows.Where(w => w.DraftJson.Contains(needle) || (w.PublishedJson?.Contains(needle) ?? false)).Select(w => w.Name).ToList();
-        }
+            result[id] = refs.Where(r => r.Ids.Contains(id)).Select(r => r.Name).ToList();
         return result;
     }
 
@@ -195,10 +194,7 @@ public sealed class ChainsController : ControllerBase
         if (chain.OwnerEmail.Length == 0)
         {
             // A shared template may be wired into a workflow's flow; refuse rather than break it.
-            var needle = $"\"chainId\":\"{chain.Id}\"";
-            var users = await _db.Workflows.AsNoTracking()
-                .Where(w => w.DraftJson.Contains(needle) || (w.PublishedJson != null && w.PublishedJson.Contains(needle)))
-                .Select(w => w.Name).ToListAsync(ct);
+            var users = (await UsedByAsync(new[] { chain.Id }, ct))[chain.Id];
             if (users.Count > 0)
                 return BadRequest(new { error = "This chain is used by: " + string.Join(", ", users) + ". Change those workflows first." });
             HttpContext.RequestServices.GetRequiredService<AuditService>().Record(User, "chain.deleted", chain.Name, Truncate("Steps were: " + chain.StepsJson));

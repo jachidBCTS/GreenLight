@@ -397,10 +397,15 @@ public sealed class StudentScopeService
 /// <summary>The rule for seeing the student on a request (shared by the request page and exports).</summary>
 public static class StudentVisibility
 {
-    /// <summary>Whether this person was asked to act on the request (approver, task owner, stand-in, escalation) or did.</summary>
-    public static bool Involves(ApprovalTask task, string email) =>
-        email.Length > 0 && (task.IsAssignedTo(email) || task.StandsInFor(email) is not null || task.IsEscalatedTo(email)
-            || string.Equals(task.DecidedBy, email, StringComparison.OrdinalIgnoreCase));
+    /// <summary>
+    /// Whether this person was asked to act on the request (approver, task owner, stand-in, escalation) or did.
+    /// On a step still waiting, standing in counts only for the people in <paramref name="standingInFor"/>
+    /// (whose stand-in lasts today; audit fix, Dec 7, 2026).
+    /// </summary>
+    public static bool Involves(ApprovalTask task, string email, IReadOnlySet<string> standingInFor) =>
+        email.Length > 0 && (task.IsAssignedTo(email) || task.IsEscalatedTo(email)
+            || string.Equals(task.DecidedBy, email, StringComparison.OrdinalIgnoreCase)
+            || (task.StandsInFor(email) is { } original && (task.Status != ApprovalStatus.Pending || standingInFor.Contains(original.ToLowerInvariant()))));
 
     /// <summary>
     /// People asked to act on the request see its students (owner's choice), as does the requester if they

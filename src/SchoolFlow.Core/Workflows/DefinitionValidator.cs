@@ -12,6 +12,16 @@ public sealed record Issue(string Severity, string Area, string? Target, string 
 /// <summary>Design-time checks run when a builder validates or publishes a workflow.</summary>
 public static class DefinitionValidator
 {
+    /// <summary>
+    /// Audit fix (Dec 7, 2026): a record number written the one way the builder writes it ("12": digits, no sign,
+    /// spaces or leading zeros), so "012" cannot point at chain #12 while slipping past the in-use checks.
+    /// </summary>
+    public static bool TryParseId(string? text, out long id)
+    {
+        id = 0;
+        return text is { Length: > 0 and <= 18 } && text[0] is >= '1' and <= '9' && text.All(char.IsAsciiDigit) && long.TryParse(text, out id);
+    }
+
     private static readonly Regex KeyPattern = new("^[A-Za-z_][A-Za-z0-9_]{0,59}$", RegexOptions.Compiled);
 
     /// <summary>Names formulas can always read, so fields and variables may not reuse them.</summary>
@@ -407,7 +417,7 @@ public static class DefinitionValidator
                     var chainSource = n.Get("chainSource");
                     var departmentSource = n.Get("departmentSource");
                     FieldDef? FieldOf(string key) => def.Form.Fields.FirstOrDefault(f => string.Equals(f.Key, key.Trim(), StringComparison.OrdinalIgnoreCase));
-                    if (chainSource == "template" && !long.TryParse(n.Get("chainId"), out _))
+                    if (chainSource == "template" && !TryParseId(n.Get("chainId"), out _))
                         Error(n.Id, $"“{name}”: choose which approval chain template to use.");
                     if (chainSource == "field")
                     {
@@ -415,7 +425,7 @@ public static class DefinitionValidator
                         else if (FieldOf(n.Get("chainField"))?.Type != FieldTypes.ApprovalChain)
                             Error(n.Id, $"“{name}”: choose an Approval chain field from the form (add one on the Form tab if there is none).");
                     }
-                    if (departmentSource == "fixed" && !long.TryParse(n.Get("departmentId"), out _))
+                    if (departmentSource == "fixed" && !TryParseId(n.Get("departmentId"), out _))
                         Error(n.Id, $"“{name}”: choose the department whose final approver should sign off.");
                     if (departmentSource == "field")
                     {

@@ -100,6 +100,8 @@ public class DetailModel : PageModel
     public List<MemoView> MemoViews { get; private set; } = new();
     /// <summary>The person looking is the one who sent the request (no private messages for them).</summary>
     public bool IsRequester { get; private set; }
+    /// <summary>The requester or someone working on the request: may write in the discussion (audit fix, Dec 7, 2026).</summary>
+    public bool CanComment { get; private set; }
     /// <summary>The draft memo this person's task asks them to check (queue #59), as editable paragraphs.</summary>
     public RunMemo? MemoToReview { get; private set; }
     public string MemoReviewJson { get; private set; } = "[]";
@@ -130,17 +132,23 @@ public class DetailModel : PageModel
         LetterheadUrl = await Letterhead.UrlAsync(_db, run.WorkflowId);
         var pending = tasks.Where(t => t.Status == ApprovalStatus.Pending).ToList();
         // Someone who has already approved an "all must approve" step has nothing left to do.
-        var mine = pending.Where(t => (t.CanBeDecidedBy(email) && !t.IsDoneFor(email)) || (User.IsAdmin() && !t.CanBeDecidedBy(email))).ToList();
+        // Audit fix (Dec 7, 2026): no admin override and no passing on approvals on a request you sent yourself.
+        var ownRequest = !run.IsTest && email.Length > 0 && string.Equals(run.SubmitterEmail, email, StringComparison.OrdinalIgnoreCase);
+        var mine = pending.Where(t => (t.CanBeDecidedBy(email) && !t.IsDoneFor(email)) || (User.IsAdmin() && !t.CanBeDecidedBy(email) && !ownRequest)).ToList();
         MyTasks = mine.Where(t => t.Kind != TaskKinds.Task).ToList();
         MyWork = mine.Where(t => t.Kind == TaskKinds.Task).ToList();
-        // Anyone asked can pass their place on; owners and admins can pass any waiting step on.
-        foreach (var t in pending.Where(t => CanManage || (t.CanBeDecidedBy(email) && !t.IsDoneFor(email)))) CanForward.Add(t.Id);
+        // Anyone asked can pass their place on; owners and admins can pass any waiting step on (the requester only a task asking them).
+        foreach (var t in pending.Where(t => ownRequest ? t.Kind == TaskKinds.Task && t.CanBeDecidedBy(email) && !t.IsDoneFor(email)
+                     : CanManage || (t.CanBeDecidedBy(email) && !t.IsDoneFor(email)))) CanForward.Add(t.Id);
         OthersWaiting = pending.Where(t => CanForward.Contains(t.Id) && !mine.Contains(t)).ToList();
         if (await _db.Attachments.AsNoTracking().CountAsync(a => a.RunId == id) >= 2) ZipUrl = $"/files/run/{id}/zip";
         PendingAssignees = pending.SelectMany(t => t.AssigneeList.Where(a => !t.HasApproved(a)).Concat(t.StandInPairs.Select(p => p.StandIn)).Concat(t.EscalatedList)).Distinct().ToList();
-        // Queue #71: the requester never sees private messages.
+        // Queue #71: the requester never sees private messages. Audit fix (Dec 7, 2026): nor does anyone who can only
+        // read the request (shared with them, or told a step is overdue); they cannot write in it either.
         IsRequester = string.Equals(Run.SubmitterEmail, User.Email(), StringComparison.OrdinalIgnoreCase);
-        Comments = await _db.RunComments.AsNoTracking().Where(c => c.RunId == id && (!IsRequester || !c.Private)).OrderBy(c => c.Id).ToListAsync();
+        var reviewer = !IsRequester && await _access.IsReviewerAsync(User, run);
+        CanComment = (IsRequester && email.Length > 0) || reviewer;
+        Comments = await _db.RunComments.AsNoTracking().Where(c => c.RunId == id && (reviewer || !c.Private)).OrderBy(c => c.Id).ToListAsync();
         Decisions = tasks.Where(t => t.Status is ApprovalStatus.Approved or ApprovalStatus.Rejected or ApprovalStatus.Returned).OrderBy(t => t.Id).ToList();
         var isSubmitter = email.Length > 0 && run.SubmitterEmail == email;
         CanWithdraw = isSubmitter && run.Status is RunStatus.WaitingApproval or RunStatus.ChangesRequested;
@@ -217,7 +225,8 @@ public class DetailModel : PageModel
         if (!seesStudents)
         {
             // The PDF saved for the document repository shows the students (owner, Dec 2, 2026, queue #53).
-            var actsOnIt = PdfExportPasses.RunOf(User) == run.Id || tasks.Any(t => StudentVisibility.Involves(t, email));
+            var standingInFor = await StandIns.ActiveForAsync(_db, email, HttpContext.RequestAborted);
+            var actsOnIt = PdfExportPasses.RunOf(User) == run.Id || tasks.Any(t => StudentVisibility.Involves(t, email, standingInFor));
             var filter = await HttpContext.RequestServices.GetRequiredService<StudentScopeService>().FilterForAsync(email, HttpContext.RequestAborted);
             var answers = new StudentAnswers(_roster, _calendar);
             var ids = StudentAnswers.IdsOf(def, context).ToList();
@@ -350,6 +359,9 @@ public class DetailModel : PageModel
     {
         var run = await _db.Runs.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
         if (run is null || !await _access.CanViewRunAsync(User, run, ct)) return NotFound();
+        // Audit fix (Dec 7, 2026): only the requester and people working on it write in the discussion.
+        var email = User.Email();
+        if (!((email.Length > 0 && string.Equals(run.SubmitterEmail, email, StringComparison.OrdinalIgnoreCase)) || await _access.IsReviewerAsync(User, run, ct))) return NotFound();
         // Queue #71: private unless "public" is chosen; the requester's own messages are always public (RunService).
         Flash(await _runs.CommentAsync(run, User.Email(), User.DisplayName(), body, ct, isPrivate: visibility != "public"), "Message added.");
         return Redirect($"/Requests/Detail/{id}#discussion");

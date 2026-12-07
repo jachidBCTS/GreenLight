@@ -283,6 +283,7 @@ public sealed class RunService
     {
         var task = await _db.ApprovalTasks.FirstOrDefaultAsync(t => t.Id == taskId && t.Kind == TaskKinds.Task, ct);
         if (task is null || task.Status != ApprovalStatus.Pending) return null;
+        await StandIns.PruneAsync(_db, task, ct);   // an ended stand-in no longer works on it
         if (!task.CanBeDecidedBy(email) && !isAdmin) return null;
         var run = await _db.Runs.FirstOrDefaultAsync(r => r.Id == task.RunId, ct);
         await _defs.FillAsync(_db, run, ct);
@@ -294,12 +295,34 @@ public sealed class RunService
 
     private static FormDefinition TaskForm(NodeDef node) => new() { Fields = node.Fields ?? new List<FieldDef>(), SubmitLabel = "Complete task" };
 
+    /// <summary>
+    /// Audit fix (Dec 7, 2026): whether a task's fields may be worked out with the request's student details. Never
+    /// while viewing as someone; otherwise as on the request page: people asked to act on it, the requester with
+    /// student access, or someone whose student access covers every student on it (an admin doing it for someone).
+    /// Returns the students looked up, or null when they may not be used.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, StudentInfo>?> StudentsForTaskAsync(WorkflowRun run, WorkflowDefinition def, Dictionary<string, object?> context, string email, CancellationToken ct)
+    {
+        if (ViewAsService.Active) return null;
+        var ids = StudentAnswers.IdsOf(def, context).ToList();
+        if (ids.Count == 0) return new Dictionary<string, StudentInfo>();
+        // A roster outage fails the check as before, rather than working the fields out without the students.
+        var known = await Students.LookupAsync(ids, ct);
+        var standingInFor = await StandIns.ActiveForAsync(_db, email, ct);
+        var actsOnIt = email.Length > 0 && (await _db.ApprovalTasks.AsNoTracking().Where(t => t.RunId == run.Id).ToListAsync(ct)).Any(t => StudentVisibility.Involves(t, email, standingInFor));
+        var filter = actsOnIt || _scope is null ? null : await _scope.FilterForAsync(email, ct);
+        var isRequester = email.Length > 0 && string.Equals(run.SubmitterEmail, email, StringComparison.OrdinalIgnoreCase);
+        return StudentVisibility.MaySee(actsOnIt, isRequester, filter, ids, known) ? known : null;
+    }
+
     private async Task<FormResult> EvaluateTaskAsync(WorkflowRun run, NodeDef node, IDictionary<string, object?> input, string email, bool applyDefaults, CancellationToken ct)
     {
         // Formulas in the task's fields can use everything already on the request (the form's answers,
         // earlier steps), so "required when total >= 150" works here too.
         var ambient = Json.ToValues(run.ContextJson);
-        await Students.RestoreAsync(Json.ParseDefinition(run.DefinitionJson), ambient, ct);
+        var def = Json.ParseDefinition(run.DefinitionJson);
+        var students = await StudentsForTaskAsync(run, def, ambient, email, ct);
+        if (students is not null) await Students.RestoreAsync(def, ambient, students, ct);
         ambient["rates"] = await _calendar.RatesAsync(ct);
         // Files already on the request stay usable whoever uploaded them: a task done again by a stand-in
         // or an admin must be able to keep the receipts the first person attached.
@@ -311,7 +334,11 @@ public sealed class RunService
             attachments: usable, closedDays: await _calendar.ClosedDaysAsync(ct),
             staff: await StaffForAsync(TaskForm(node).Fields, input, ct, email, run.SubmitterEmail), places: await _calendar.PlacesAsync(ct),
             locked: ambient);   // a task done again keeps its read-only answers
-        DistrictAddresses.Check(Json.ParseDefinition(run.DefinitionJson), result, _domains);
+        DistrictAddresses.Check(def, result, _domains);
+        // Without student access, nothing worked out from a student goes back to the browser.
+        if (students is null)
+            foreach (var key in StudentData.KeysOf(def).Where(k => TaskForm(node).Fields.Any(f => f.Type == FieldTypes.Calculated && string.Equals(f.Key, k, StringComparison.OrdinalIgnoreCase))))
+                if (result.Values.ContainsKey(key)) result.Values[key] = null;
         return result;
     }
 
@@ -418,6 +445,7 @@ public sealed class RunService
         var task = await _db.ApprovalTasks.FirstOrDefaultAsync(t => t.Id == taskId, ct);
         if (task is null) return ActionResult.Fail("That approval no longer exists.");
         if (task.Kind == TaskKinds.Task) return ActionResult.Fail("This is a task to complete, not an approval.");
+        if (task.Status == ApprovalStatus.Pending) await StandIns.PruneAsync(_db, task, ct);   // an ended stand-in no longer decides
         if (!task.CanBeDecidedBy(email) && !isAdmin) return ActionResult.Fail("This approval is not assigned to you.");
         if (task.Status != ApprovalStatus.Pending) return ActionResult.Fail($"This was already {task.Status.ToLowerInvariant()} by {task.DecidedBy}.");
 
@@ -426,6 +454,9 @@ public sealed class RunService
         if (run is null || run.Status != RunStatus.WaitingApproval || run.CurrentNodeId != task.NodeId)
             return ActionResult.Fail("The request is no longer waiting on this approval.");
         if (run.IsTest && run.SubmitterEmail != email) return ActionResult.Fail("This approval is not assigned to you.");
+        // Audit fix (Dec 7, 2026): an admin cannot use the admin override on a request they sent themselves.
+        if (!run.IsTest && !task.CanBeDecidedBy(email) && string.Equals(email, run.SubmitterEmail, StringComparison.OrdinalIgnoreCase))
+            return ActionResult.Fail("You cannot decide your own request. Ask another administrator.");
 
         comment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();
         if (comment?.Length > 2000) comment = comment[..2000];
@@ -621,6 +652,7 @@ public sealed class RunService
     {
         var task = await _db.ApprovalTasks.FirstOrDefaultAsync(t => t.Id == taskId, ct);
         if (task is null || task.Status != ApprovalStatus.Pending) return ActionResult.Fail("This is no longer waiting on anyone. Refresh to see the latest.");
+        await StandIns.PruneAsync(_db, task, ct);   // an ended stand-in no longer passes it on
         if (!task.CanBeDecidedBy(email) && !isAdmin && !canManage) return ActionResult.Fail("This is not yours to pass on.");
         if (placeOf is not null && (!isAdmin || !task.IsAssignedTo(placeOf))) return ActionResult.Fail($"{placeOf} is not asked on this step.");
         var run = await _db.Runs.FirstOrDefaultAsync(r => r.Id == task.RunId, ct);
@@ -628,6 +660,11 @@ public sealed class RunService
         if (run is null || !RunStatus.IsWaitingOnPeople(run.Status) || run.CurrentNodeId != task.NodeId)
             return ActionResult.Fail("The request is no longer waiting on this step.");
         if (run.IsTest) return ActionResult.Fail("A test request cannot be passed to someone else: it only ever goes to the person testing.");
+        // Audit fix (Dec 7, 2026): the requester never chooses who approves their own request, even as its owner or
+        // an admin. They may only pass on a task that asks them (for example "upload the receipts").
+        var requester = email.Length > 0 && string.Equals(email, run.SubmitterEmail, StringComparison.OrdinalIgnoreCase);
+        if (requester && (task.Kind != TaskKinds.Task || !task.CanBeDecidedBy(email) || placeOf is not null))
+            return ActionResult.Fail("You cannot pass on a step of your own request. Ask another administrator or the form's owner.");
 
         to = (to ?? "").Trim().ToLowerInvariant();
         note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
@@ -762,6 +799,8 @@ public sealed class RunService
         // Approvals start again: the lines approvers signed are cleared, to be signed again (queue #49).
         if (restart) foreach (var line in ApproverSignatures.Lines(def).Keys) form.Values[line] = null;
         foreach (var kv in form.Values) state.Context[kv.Key] = kv.Value;
+        // Audit fix (Dec 7, 2026): also forget when each line was signed, as ApproverSignatures.Clear does elsewhere.
+        if (restart) foreach (var node in def.Flow.Nodes) ApproverSignatures.Clear(state.Context, node);
         if (input.ContainsKey(WorkflowRun.TitleKey))
         {
             run.Title = WorkflowRun.CleanTitle(input[WorkflowRun.TitleKey]);
@@ -1288,6 +1327,35 @@ public sealed class RunService
                         new[] { new EmailRow("Step", StepText(task.Title, task.Position)), new EmailRow("Waiting on", string.Join(", ", task.AssigneeList)) }));
         }
         return problems;
+    }
+
+    /// <summary>
+    /// Audit fix (Dec 7, 2026), run by FollowUpWorker: stand-ins whose time is over come off every waiting step, with a
+    /// timeline line, so they lose the step (deciding, passing on, seeing its students) after their last day.
+    /// </summary>
+    public async Task<int> DropEndedStandInsAsync(CancellationToken ct)
+    {
+        var tasks = await _db.ApprovalTasks.Where(t => t.Status == ApprovalStatus.Pending && t.StandIns != "").ToListAsync(ct);
+        var dropped = 0;
+        var now = DateTime.UtcNow;
+        foreach (var task in tasks)
+        {
+            var before = task.StandInPairs.Select(p => p.StandIn).ToList();
+            if (!await StandIns.PruneAsync(_db, task, ct)) continue;
+            var gone = before.Except(task.StandInPairs.Select(p => p.StandIn)).Distinct().ToList();
+            _db.RunEvents.Add(new RunEventRow { RunId = task.RunId, At = now, NodeId = task.NodeId, Kind = "info",
+                Message = $"“{task.Title}”: the stand-in time of {string.Join(", ", gone)} is over, so they can no longer decide this step." });
+            if (await _db.Runs.FirstOrDefaultAsync(r => r.Id == task.RunId, ct) is { } run)
+            {
+                run.Version++;
+                run.UpdatedAt = now;
+            }
+            dropped++;
+        }
+        if (dropped == 0) return 0;
+        try { await _db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { _db.ChangeTracker.Clear(); return 0; }   // a request changed at the same moment: next pass
+        return dropped;
     }
 
     /// <summary>Queue #94: at most this many requests in one group.</summary>

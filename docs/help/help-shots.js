@@ -1,4 +1,4 @@
-// Annotated screenshots for the help guide. Run the app in Development, run tests/e2e/smoke.js once
+// Annotated screenshots for the help guide. Run the app in Development, run tests/e2e/run.js once
 // to seed it, then: node docs/help/help-shots.js <out-dir>. Request #16 = a teacher field trip
 // waiting on admin@example.org (true for a fresh smoke-test database).
 const { chromium } = require('playwright');

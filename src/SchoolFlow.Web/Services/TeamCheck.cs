@@ -31,3 +31,36 @@ public static class TeamCheck
         return issues;
     }
 }
+
+/// <summary>
+/// Audit fix (Dec 7, 2026): the approval chain templates a workflow's flow names. Saving or publishing a workflow
+/// that names a chain that is not a shared template (someone's own chain, or one that was deleted) is an error.
+/// </summary>
+public static class ChainCheck
+{
+    /// <summary>The chain numbers the flow's approval-chain steps use (read loosely, so "012" counts as #12 for the in-use lock).</summary>
+    /// <param name="anySource">For the in-use lock: count a chain number on any approval-chain step, whatever it is set to use now.</param>
+    public static IEnumerable<(NodeDef Node, string Raw, long? Id)> Referenced(WorkflowDefinition def, bool anySource = false) =>
+        def.Flow.Nodes.Where(n => n.Type == NodeTypes.ApprovalChain && (anySource || n.Get("chainSource") == "template"))
+            .Select(n => (n, n.Get("chainId"), long.TryParse(n.Get("chainId").Trim(), out var id) ? id : (long?)null));
+
+    /// <summary>The chain numbers a stored definition (draft or published JSON) uses; empty when it cannot be read.</summary>
+    public static HashSet<long> IdsIn(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return new();
+        try { return Referenced(Json.ParseDefinition(json), anySource: true).Select(r => r.Id).OfType<long>().ToHashSet(); }
+        catch (Exception) { return new(); }   // unreadable: it cannot run either
+    }
+
+    public static async Task<List<Issue>> IssuesAsync(AppDbContext db, WorkflowDefinition def, CancellationToken ct = default)
+    {
+        var used = Referenced(def).Where(r => DefinitionValidator.TryParseId(r.Raw, out _)).ToList();
+        if (used.Count == 0) return new List<Issue>();
+        var ids = used.Select(r => r.Id!.Value).Where(id => id <= int.MaxValue).Select(id => (int)id).Distinct().ToList();
+        var shared = (await db.ApprovalChains.AsNoTracking().Where(c => ids.Contains(c.Id) && c.OwnerEmail == "").Select(c => c.Id).ToListAsync(ct)).ToHashSet();
+        return used.Where(r => r.Id!.Value > int.MaxValue || !shared.Contains((int)r.Id.Value))
+            .Select(r => new Issue("error", "flow", r.Node.Id,
+                $"“{(string.IsNullOrWhiteSpace(r.Node.Label) ? r.Node.Type : r.Node.Label)}”: the approval chain template it uses is not a shared template (it was deleted, or it is someone's own chain). Choose a shared template."))
+            .ToList();
+    }
+}

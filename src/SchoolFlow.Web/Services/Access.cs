@@ -148,6 +148,37 @@ public sealed class AccessService
         return email.Length > 0 && run.SubmitterEmail == email;
     }
 
+    /// <summary>
+    /// Asked on one of the request's steps. Standing in on a step still waiting counts only while the stand-in
+    /// lasts (audit fix, Dec 7, 2026): an ended stand-in gives no access, even before the clean-up has run.
+    /// </summary>
+    private async Task<bool> AskedOnAsync(WorkflowRun run, string email, CancellationToken ct)
+    {
+        var needle = ";" + email + ";";
+        var tasks = await _db.ApprovalTasks.AsNoTracking().Where(t => t.RunId == run.Id && (t.Assignees.Contains(needle) || t.Extra.Contains(needle))).ToListAsync(ct);
+        if (tasks.Any(t => !StandIns.OnlyStandingIn(t, email) || t.Status != ApprovalStatus.Pending)) return true;
+        if (tasks.Count == 0) return false;
+        var activeFor = await StandIns.ActiveForAsync(_db, email, ct);
+        return tasks.Any(t => t.StandsInFor(email) is { } original && activeFor.Contains(original.ToLowerInvariant()));
+    }
+
+    /// <summary>
+    /// Audit fix (Dec 7, 2026): someone working on the request — its owners and admins, anyone asked on a step (directly,
+    /// as a stand-in or after escalation) and the final approvers of its department. Not people it was only shared
+    /// with, nor people only told a step is overdue: those can read the request but not private messages, and cannot write.
+    /// </summary>
+    public async Task<bool> IsReviewerAsync(ClaimsPrincipal user, WorkflowRun run, CancellationToken ct = default)
+    {
+        if (PdfExportPasses.RunOf(user) is not null) return false;
+        if (await CanManageRunAsync(user, run, ct)) return true;
+        var email = user.Email();
+        if (email.Length == 0 || run.IsTest) return false;
+        var needle = ";" + email + ";";
+        if (await AskedOnAsync(run, email, ct)) return true;
+        return run.DepartmentId is long departmentId
+               && await _db.Departments.AsNoTracking().AnyAsync(d => d.Id == departmentId && d.FinalApprovers.Contains(needle), ct);
+    }
+
     public async Task<bool> CanViewRunAsync(ClaimsPrincipal user, WorkflowRun run, CancellationToken ct = default)
     {
         // The server's browser making this request's PDF (queue #51): this request only, read-only.
@@ -160,8 +191,8 @@ public sealed class AccessService
         var needle = ";" + email + ";";
         // Emailed a link to it (queue #50): read-only, like anyone else who can only view it.
         if (run.SharedWith.Contains(needle, StringComparison.OrdinalIgnoreCase)) return true;
-        // Asked to approve it — directly, as a stand-in, or after escalation.
-        if (await _db.ApprovalTasks.AsNoTracking().AnyAsync(t => t.RunId == run.Id && (t.Assignees.Contains(needle) || t.Extra.Contains(needle)), ct)) return true;
+        // Asked to approve it — directly, as a stand-in (while the stand-in lasts), or after escalation.
+        if (await AskedOnAsync(run, email, ct)) return true;
         // Told that a step is overdue: the notice links to the request, so they can see what is late.
         if (await _db.ApprovalTasks.AsNoTracking().AnyAsync(t => t.RunId == run.Id && t.OverdueSentAt != null && t.DueNotify.Contains(needle), ct)) return true;
         return run.DepartmentId is long departmentId
@@ -225,4 +256,44 @@ public enum ApprovalAction
     Reject,
     /// <summary>Send the request back to the requester for changes.</summary>
     Return,
+}
+
+/// <summary>
+/// Audit fix (Dec 7, 2026): a stand-in (Away page) lets someone act for another person only between its first and
+/// last day. Stand-ins copied onto waiting steps are dropped when they end (FollowUpWorker) and checked again
+/// whenever someone acts, so an ended stand-in never decides, passes on or sees students.
+/// </summary>
+public static class StandIns
+{
+    /// <summary>Can act on the step only as someone's stand-in (not asked, not escalated to, did not decide it).</summary>
+    public static bool OnlyStandingIn(ApprovalTask task, string email) =>
+        task.StandsInFor(email) is not null && !task.IsAssignedTo(email) && !task.IsEscalatedTo(email)
+        && !string.Equals(task.DecidedBy, email, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The people <paramref name="email"/> stands in for today.</summary>
+    public static async Task<HashSet<string>> ActiveForAsync(AppDbContext db, string email, CancellationToken ct = default)
+    {
+        var today = DateTime.Now.Date;
+        email = email.Trim().ToLowerInvariant();
+        if (email.Length == 0) return new HashSet<string>();
+        return (await db.Delegations.AsNoTracking().Where(d => d.ToEmail == email && d.StartsOn <= today && d.EndsOn >= today)
+            .Select(d => d.FromEmail).ToListAsync(ct)).Select(e => e.ToLowerInvariant()).ToHashSet();
+    }
+
+    /// <summary>Removes the step's stand-ins whose time is over (or whose stand-in was removed). True when any were.</summary>
+    public static async Task<bool> PruneAsync(AppDbContext db, ApprovalTask task, CancellationToken ct = default)
+    {
+        var pairs = task.StandInPairs.ToList();
+        if (pairs.Count == 0) return false;
+        var today = DateTime.Now.Date;
+        var people = pairs.Select(p => p.StandIn.ToLowerInvariant()).Distinct().ToList();
+        var active = (await db.Delegations.AsNoTracking().Where(d => people.Contains(d.ToEmail) && d.StartsOn <= today && d.EndsOn >= today)
+            .Select(d => new { d.FromEmail, d.ToEmail }).ToListAsync(ct))
+            .Select(d => (d.ToEmail.ToLowerInvariant(), d.FromEmail.ToLowerInvariant())).ToHashSet();
+        var kept = pairs.Where(p => active.Contains((p.StandIn.ToLowerInvariant(), p.For.ToLowerInvariant()))).ToList();
+        if (kept.Count == pairs.Count) return false;
+        task.StandIns = kept.Count == 0 ? "" : ";" + string.Join(";", kept.Select(p => $"{p.StandIn}={p.For}")) + ";";
+        task.RebuildExtra();
+        return true;
+    }
 }

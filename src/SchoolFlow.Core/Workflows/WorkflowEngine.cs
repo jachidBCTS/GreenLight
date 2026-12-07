@@ -331,7 +331,7 @@ public sealed class WorkflowEngine
         {
             case "template":
             {
-                if (!long.TryParse(node.Get("chainId"), out var chainId))
+                if (!DefinitionValidator.TryParseId(node.Get("chainId"), out var chainId))
                     throw new ExpressionException($"{Name(node)}: choose which approval chain template to use.");
                 var template = _directory is null ? null : await _directory.GetChainAsync(chainId, ct);
                 steps.AddRange(template ?? throw new ExpressionException($"{Name(node)}: the approval chain template it uses no longer exists."));
@@ -350,7 +350,7 @@ public sealed class WorkflowEngine
         switch (node.Get("departmentSource"))
         {
             case "fixed":
-                departmentId = long.TryParse(node.Get("departmentId"), out var fixedId) ? fixedId
+                departmentId = DefinitionValidator.TryParseId(node.Get("departmentId"), out var fixedId) ? fixedId
                     : throw new ExpressionException($"{Name(node)}: choose the department.");
                 break;
             case "field":
@@ -532,6 +532,14 @@ public sealed class WorkflowEngine
                 var assignees = ResolveActingPeople(Template.RenderAddresses(node.Get("approvers"), scope), Name(node));
                 if (assignees.Count == 0)
                     throw new ExpressionException($"{Name(node)}: no approver email could be worked out. Check the Approvers setting.");
+                // Audit fix (Dec 7, 2026), as for approval chains: nobody approves their own request where someone
+                // else can. A step left with only the requester is kept only when the workflow names them outright
+                // (an admin put them there); when it came from the form, the requester chose themselves.
+                var submitter = state.Context.GetValueOrDefault("submitter") is Dictionary<string, object?> person
+                    ? Values.ToText(person.GetValueOrDefault("email")).Trim().ToLowerInvariant() : "";
+                if (submitter.Length > 0 && assignees.Count > 1) assignees.RemoveAll(a => a.Equals(submitter, StringComparison.OrdinalIgnoreCase));
+                if (submitter.Length > 0 && assignees.Count == 1 && assignees[0].Equals(submitter, StringComparison.OrdinalIgnoreCase) && node.Get("approvers").Contains("{{"))
+                    throw new ExpressionException($"{Name(node)}: the approver worked out from the form is the person who sent the request, and nobody can approve their own request. Pass it to the right approver.");
                 var rule = ApprovalRules.Normalize(node.Get("rule"));
                 state.PendingApproval = new PendingApproval
                 {

@@ -11,9 +11,10 @@ public sealed class ApprovalDirectory : IApprovalDirectory
     private readonly AppDbContext _db;
     public ApprovalDirectory(AppDbContext db) => _db = db;
 
+    /// <summary>Shared templates only: a person's own chain is never readable through a workflow (audit fix, Dec 7, 2026).</summary>
     public async Task<List<ChainStep>?> GetChainAsync(long chainId, CancellationToken ct = default)
     {
-        var json = await _db.ApprovalChains.AsNoTracking().Where(c => c.Id == chainId).Select(c => c.StepsJson).FirstOrDefaultAsync(ct);
+        var json = await _db.ApprovalChains.AsNoTracking().Where(c => c.Id == chainId && c.OwnerEmail == "").Select(c => c.StepsJson).FirstOrDefaultAsync(ct);
         return json is null ? null : ChainValue.ToSteps(Json.ToValues("{\"steps\":" + json + "}"));
     }
 
