@@ -10,6 +10,10 @@ Ask clarifying questions for unclear items in ONE message before starting.
 - #98 Form page header (e.g. "Tuition Reimbursement Request" under the letterhead): remove the purple gradient
   background — plain background instead.
 - #99 Form title centered: on the form while filling it in, and on every printout/PDF of the request.
+- #100 Request page: approval/task area + Discussion in a right-hand column that stays in view while scrolling
+  (sticky; own scroll bar if taller than the screen). Owner chose Option B (Dec 7, mock-ups): two columns ONLY when
+  the viewer has an approval or task waiting; otherwise the page stays as today (full width, Discussion at the
+  bottom). Phones/narrow windows: single column as today. Mock-up used a ~440px right column, page widened to ~1400px.
 
 ## Done
 
