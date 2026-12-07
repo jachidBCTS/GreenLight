@@ -1061,6 +1061,34 @@ Four findings, all checked against the code and fixed (unit tests in `RunService
 - To find a check: `grep -rn "<message>" tests/e2e/areas`. New checks go into the matching area (or a new numbered
   file added to the list in run.js); a value a later area needs goes into `c` with `Object.assign(c, { ... })`.
 
+## Dec 7, 2026 audit fixes (whole-codebase security & bug audit, 9 findings)
+
+All checked against the code and fixed; unit tests in `RunServiceTests.Dec7.cs` and `WorkflowEngineTests.cs`.
+- **Chains**: a workflow reads shared templates only (`ApprovalDirectory`); save/publish reports a chain that is not
+  shared (`ChainCheck` in `TeamCheck.cs`); chain/department numbers must be written plainly ("12", not "012",
+  `DefinitionValidator.TryParseId`); the admin-only in-use lock reads the steps instead of searching the text.
+- **Task live check**: student details are used only for people who may see them (`RunService.StudentsForTaskAsync`:
+  never in View as; asked to act on it, requester with access, or student access covering them). Otherwise fields
+  worked out from a student come back blank.
+- **Own request** (requester who is an owner/admin): cannot pass on an approval step (only a task asking them),
+  cannot use the admin override. Approval steps drop the requester when someone else is asked (like chains); when the
+  only approver comes from the form and is the requester, the step stops with a message (an approver named outright
+  in the workflow is still kept — owner's earlier rule for chains).
+- **Private messages**: shown only to people working on the request (`AccessService.IsReviewerAsync`: owners/admins,
+  anyone asked on a step, the department's final approvers) — not to people it was only shared with or told about an
+  overdue step. Those people can read the request but not write in the discussion. This narrows #71's "everyone who
+  can open it except the requester".
+- **Stand-ins end on their last day**: `FollowUpWorker` takes ended ones off waiting steps every 15 minutes (timeline
+  line, `Version++`); deciding, passing on and doing a task check the dates first; viewing and student access count a
+  stand-in on a waiting step only while it lasts (`StandIns` in `Access.cs`).
+- **Student numbers**: drafts (`GetDraft`) and Revise leave student answers out for someone without student access
+  (and always in View as).
+- **Export**: requests with their own definition copy no longer share a key; a roster outage leaves student columns
+  out instead of failing.
+- **Resubmit**: a higher total in a table's money column counts as a cost increase; restarted approvals also forget
+  when each line was signed (`_signedat`).
+- Not unit tested: the request page's comment form/visibility (page code; browser test passed), Revise page.
+
 ## Change history (full queue entries, moved from QUEUE.md in #78)
 
 Newest first. Short list in `docs/QUEUE.md`.
