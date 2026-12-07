@@ -7,7 +7,7 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+104. **Resubmit: cleared department stays on the request.** When the requester clears an optional Department field on resubmit, `RunService.ResubmitAsync` (around line 828) keeps the old `run.DepartmentId` / `DepartmentName`, so that department's final approvers keep access. Clear them as "Correct answers" now does (PR #27), with a unit test.
 
 ## Done
 
