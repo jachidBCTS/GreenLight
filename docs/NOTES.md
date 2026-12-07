@@ -1133,6 +1133,18 @@ All checked against the code and fixed; unit tests in `RunServiceTests.Dec7.cs` 
   passing on someone else's step) now sit above the task/approval boxes, in the left column. Unverified: a long
   memo-wording task in the narrow column is usable but cramped; owner to try it.
 
+## Dec 7, 2026 batch 2 (queue #101 memo letterhead on the request page, #102 Progress last)
+
+- **#101 Memo letterhead on the request page** (owner Dec 7): each memo shown on the request page now has its
+  letterhead above it, the same one as the memo page and PDF (the memo step's own `FrozenMemo.LetterheadId`, else the
+  form's). `MemoView.LetterheadUrl`, set in `DetailModel.LoadAsync`. Replaces the "no letterhead on the request page"
+  choice from #70.
+- **#102 Progress is the last section** (owner Dec 7): moved below memos, help desk ticket, group/share boxes and
+  "Waiting:" boxes. Owner chose: on one column, Discussion stays last. On one column (phones, narrow screens, no task
+  waiting) the approval/task boxes come before Progress: `.detail-main`/`.detail-side` are `display: contents` there and
+  `.detail-cols` is a flex column with `#progress` order 1, `#discussion` order 2; the wide two-column layout (#100) is
+  unchanged, with Progress last in the left column.
+
 ## Change history (full queue entries, moved from QUEUE.md in #78)
 
 Newest first. Short list in `docs/QUEUE.md`.

@@ -21,6 +21,8 @@ public sealed class MemoView
     public List<string> Paragraphs { get; init; } = new();
     /// <summary>Student details are hidden from this person (or the roster could not be reached).</summary>
     public bool Restricted { get; init; }
+    /// <summary>The letterhead shown above the memo on the request page (queue #101): the memo step's own, else the form's.</summary>
+    public string? LetterheadUrl { get; set; }
 
     public static MemoView Build(RunMemo row, IDictionary<string, object?> context, bool seesStudents, bool rosterProblem)
     {

@@ -7,15 +7,14 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- #101 Memo shown on the request page (what approvers read): show its letterhead, like the memo page and PDF do
-  (the memo step's own letterhead, else the form's — same as Memo.cshtml.cs). Was left out on purpose in #70.
-- #102 Request page: "Progress" fold-out always the last section (below memos, help desk ticket, group/share boxes).
-  Open question for the owner: on one-column pages, also below Discussion (today Discussion is always last)?
+- #103 Printouts (and their PDFs) lay the answers out like the form (side-by-side fields, sections, tables) instead of
+  one long list; most important for Work Related Travel. Owner asked Dec 7. Bigger change: check the plan with the owner.
 
 ## Done
 
 One line per item; details are in `docs/NOTES.md` (search for the number).
 
+- #101–#102 (Dec 7): memo letterhead on the request page; Progress the last section (Discussion stays last).
 - #98–#100 (Dec 7): form header without the gradient; form title centred on the form and printouts; request page
   puts your approval/task + Discussion in a right-hand column that stays in view (only when something waits for you).
 - #96–#97 (Dec 7): printouts of a finished request (just the request / memo + request / one PDF with attachments; no

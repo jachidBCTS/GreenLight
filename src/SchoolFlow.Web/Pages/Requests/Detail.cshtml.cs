@@ -269,6 +269,8 @@ public class DetailModel : PageModel
         SeesStudents = seesStudents && !RosterProblem;
         // Queue #70: memos are shown on the request page, above the approval, so the approver reads them first.
         MemoViews = Memos.Select(m => MemoView.Build(m, LoadedContext, SeesStudents, RosterProblem)).ToList();
+        // Queue #101: each memo with its letterhead, as on the memo page and its PDF (the memo step's own, else the form's).
+        foreach (var view in MemoViews) view.LetterheadUrl = await Letterhead.UrlOfAsync(_db, view.Made.LetterheadId) ?? LetterheadUrl;
         // How answers read before the latest change ("Edited · was: …").
         var previous = context.GetValueOrDefault("_previous") as Dictionary<string, object?>;
         // The journey: what has happened, where it is now (and whose desk), and what is still to come.

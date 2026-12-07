@@ -614,10 +614,18 @@ body.wide .sim-banner { display: none; }
   .sf-table td.col-x::before { display: none; }
   .sf-table .col-text, .sf-table .col-select { width: 100%; }
 }
+/* Request page (#102): Progress is the last section; on one column the approval/task boxes come before it and only
+   Discussion after it. The two column wrappers step aside so the sections can be put in that order. */
+.detail-cols { display: flex; flex-direction: column; }
+.detail-main, .detail-side { display: contents; }
+.detail-main > *, .detail-side > * { min-width: 0; }
+.detail-cols #progress { order: 1; }
+.detail-cols #discussion { order: 2; }
 /* Request page (#100): approval/task + Discussion in a right-hand column that stays in view, only when this person
    has something waiting (.split) and the screen is wide; otherwise one column as before. */
 @media screen and (min-width: 1200px) {
   .main:has(> .detail-cols.split) { max-width: 1400px; }
+  .detail-cols.split .detail-main, .detail-cols.split .detail-side { display: block; }
   .detail-cols.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 22px; align-items: start; }
   .detail-cols.split .detail-side { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; overscroll-behavior: contain;
     padding: 0 6px 56px; margin: 0 -6px; /* side room for the panel shadows; bottom room to scroll the last button clear of the round help button */ }
