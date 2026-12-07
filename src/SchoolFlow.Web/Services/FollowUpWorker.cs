@@ -40,6 +40,16 @@ public sealed class FollowUpWorker : BackgroundService
                     _beats.Failed(JobHeartbeats.Tickets, ex);
                     throw;
                 }
+                try
+                {
+                    var dropped = await runs.DropEndedStandInsAsync(stoppingToken);
+                    if (dropped > 0) _log.LogInformation("Ended stand-ins were taken off {Count} waiting step(s)", dropped);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // A request changed at the same moment, or the database hiccuped: the next pass tries again.
+                    _log.LogWarning(ex, "Could not take ended stand-ins off waiting steps");
+                }
                 if (pass % 4 == 0)
                 {
                     try

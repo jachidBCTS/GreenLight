@@ -233,6 +233,7 @@ public sealed class BuilderController : ControllerBase
         await _db.SaveChangesAsync(ct);
         var saved = DefinitionValidator.Validate(def!);
         saved.AddRange(await TeamCheck.IssuesAsync(_db, def!, ct));
+        saved.AddRange(await ChainCheck.IssuesAsync(_db, def!, ct));
         return Ok(new { ok = true, hasUnpublishedChanges = w.HasUnpublishedChanges, issues = IssueShape(saved) });
     }
 
@@ -247,6 +248,7 @@ public sealed class BuilderController : ControllerBase
 
         var issues = DefinitionValidator.Validate(def!);
         issues.AddRange(await TeamCheck.IssuesAsync(_db, def!, ct));
+        issues.AddRange(await ChainCheck.IssuesAsync(_db, def!, ct));
         if (issues.Any(i => i.IsError))
         {
             // Keep the draft (so no work is lost) but do not publish something broken.

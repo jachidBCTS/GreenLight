@@ -97,17 +97,26 @@ public class IndexModel : PageModel
         // Student field have their answers looked at.
         var defs = new Dictionary<int, SchoolFlow.Core.WorkflowDefinition>();
         SchoolFlow.Core.WorkflowDefinition DefOf(WorkflowRun r) =>
-            defs.TryGetValue(r.DefinitionId ?? 0, out var d) ? d : defs[r.DefinitionId ?? 0] = SchoolFlow.Core.Json.ParseDefinition(r.DefinitionJson);
+            // Audit fix (Dec 7, 2026): a request from before definitions were shared keeps its own copy, so it has its own key.
+            defs.TryGetValue(r.DefinitionId ?? -r.Id, out var d) ? d : defs[r.DefinitionId ?? -r.Id] = SchoolFlow.Core.Json.ParseDefinition(r.DefinitionJson);
         var withStudents = runs.Where(r => DefOf(r).Form.Fields.Any(f => f.Type == SchoolFlow.Core.FieldTypes.Student))
             .Select(r => (Run: r, Def: DefOf(r), Context: SchoolFlow.Core.Json.ToValues(r.ContextJson)))
             .Where(x => StudentAnswers.IdsOf(x.Def, x.Context).Any()).ToList();
         if (withStudents.Count > 0)
         {
             var runIds = withStudents.Select(x => x.Run.Id).ToList();
+            var standingInFor = await StandIns.ActiveForAsync(_db, email);
             var involved = (await _db.ApprovalTasks.AsNoTracking().Where(t => runIds.Contains(t.RunId)).ToListAsync())
-                .Where(t => StudentVisibility.Involves(t, email)).Select(t => t.RunId).ToHashSet();
-            var known = await answers.LookupAsync(withStudents.SelectMany(x => StudentAnswers.IdsOf(x.Def, x.Context)), HttpContext.RequestAborted);
-            foreach (var (run, def, context) in withStudents)
+                .Where(t => StudentVisibility.Involves(t, email, standingInFor)).Select(t => t.RunId).ToHashSet();
+            IReadOnlyDictionary<string, SchoolFlow.Core.StudentInfo> known;
+            try { known = await answers.LookupAsync(withStudents.SelectMany(x => StudentAnswers.IdsOf(x.Def, x.Context)), HttpContext.RequestAborted); }
+            catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException)
+            {
+                // Audit fix (Dec 7, 2026): the roster cannot be reached, so student columns are left out rather than failing.
+                known = new Dictionary<string, SchoolFlow.Core.StudentInfo>();
+                foreach (var x in withStudents) hidden.Add(x.Run.Id);
+            }
+            foreach (var (run, def, context) in withStudents.Where(x => !hidden.Contains(x.Run.Id)))
             {
                 var ids = StudentAnswers.IdsOf(def, context).ToList();
                 if (!StudentVisibility.MaySee(involved.Contains(run.Id), run.SubmitterEmail == email && email.Length > 0, filter, ids, known)) { hidden.Add(run.Id); continue; }

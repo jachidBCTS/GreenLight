@@ -45,7 +45,9 @@ public class ReviseModel : PageModel
         // Only the form's own answers go to the browser, not the request's internal record.
         var context = Json.ToValues(run.ContextJson);
         var values = new Dictionary<string, object?>();
-        foreach (var field in form.Fields.Where(f => !FieldTypes.IsLayout(f.Type) && f.Type != FieldTypes.Calculated))
+        // Audit fix (Dec 7, 2026): student answers (even just the number) only for someone with student access.
+        var seesStudents = await new SchoolFlow.Web.Services.AccessService(_db).CanViewStudentsAsync(User);
+        foreach (var field in form.Fields.Where(f => !FieldTypes.IsLayout(f.Type) && f.Type != FieldTypes.Calculated && (seesStudents || !studentKeys.Contains(f.Key))))
             if (context.TryGetValue(field.Key, out var value)) values[field.Key] = value;
         ValuesJson = Json.Serialize(values).Replace("<", "\\u003c");
         var shown = new Dictionary<string, string>();

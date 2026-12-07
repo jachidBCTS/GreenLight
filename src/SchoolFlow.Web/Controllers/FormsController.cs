@@ -354,11 +354,19 @@ public sealed class FormsController : ControllerBase
         var email = User.Email();
         var draft = await _db.FormDrafts.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id && d.OwnerEmail == email && email != "", ct);
         if (draft is null) return NotFound(new { error = "That draft no longer exists." });
+        var values = Json.ToValues(draft.ValuesJson);
+        // Audit fix (Dec 7, 2026): no student numbers without student access (never while viewing as someone).
+        if (!await new AccessService(_db).CanViewStudentsAsync(User, ct))
+        {
+            var json = await _db.Workflows.AsNoTracking().Where(w => w.Id == draft.WorkflowId).Select(w => w.PublishedJson ?? w.DraftJson).FirstOrDefaultAsync(ct);
+            var keys = json is null ? new HashSet<string>() : SchoolFlow.Core.Forms.StudentData.KeysOf(Json.ParseDefinition(json));
+            foreach (var key in keys) values.Remove(key);
+        }
         return new JsonResult(new
         {
             draftId = draft.Id,
             workflowId = draft.WorkflowId,
-            values = Json.ToValues(draft.ValuesJson),
+            values,
             savedAt = Ui.When(draft.UpdatedAt),
         }, Json.Options);
     }

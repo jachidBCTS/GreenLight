@@ -41,6 +41,14 @@ public static class ResubmitGuard
         foreach (var field in fields)
         {
             if (FieldTypes.IsLayout(field.Type) || string.IsNullOrWhiteSpace(field.Key)) continue;
+            // Audit fix (Dec 7, 2026): a table's money columns count too (their totals), even when no total field adds them up.
+            if (field.Type == FieldTypes.Table)
+            {
+                var money = (field.Columns ?? new List<ColumnDef>())
+                    .Where(c => !string.IsNullOrWhiteSpace(c.Key) && (c.Type == FieldTypes.Currency || (c.Type == FieldTypes.Calculated && c.Format == "currency"))).ToList();
+                if (money.Any(c => ColumnTotal(after, field.Key, c.Key) > ColumnTotal(before, field.Key, c.Key))) result.Add(field);
+                continue;
+            }
             if (field.Type != FieldTypes.Currency && !(field.Type == FieldTypes.Calculated && field.Format == "currency")) continue;
             var now = after.TryGetValue(field.Key, out var n) ? n : null;
             if (now is not decimal newer) continue;
@@ -50,6 +58,11 @@ public static class ResubmitGuard
         }
         return result;
     }
+
+    private static decimal ColumnTotal(IDictionary<string, object?> values, string tableKey, string columnKey) =>
+        values.TryGetValue(tableKey, out var table) && table is List<object?> rows
+            ? rows.OfType<Dictionary<string, object?>>().Sum(r => r.TryGetValue(columnKey, out var v) && v is decimal d ? d : 0m)
+            : 0m;
 
     /// <summary>
     /// The names read by the steps that brought the request to <paramref name="currentNodeId"/>: the

@@ -452,6 +452,8 @@
             </li>
         }
     </ul>
+    @if (!Model.CanComment) { <p class="muted small">You can read this request, but only the requester and the people working on it write here.</p> }
+    else {
     <form method="post" asp-page-handler="Comment">
         <label class="lbl" for="comment-body">Add a message</label>
         <textarea id="comment-body" name="body" rows="2" maxlength="4000" required></textarea>
@@ -464,13 +466,14 @@
             @* Queue #71: private (everyone who can open the request except the requester) unless Public is chosen. *@
             <fieldset class="note-who">
                 <legend class="lbl">Who can see it</legend>
-                <p class="muted small" data-tip>Private: everyone working on this request (approvers, task people, the form's owners, admins), but not @Model.Run.SubmitterName. Public: @Model.Run.SubmitterName sees it too. Both kinds are emailed to the people who can see them.</p>
+                <p class="muted small" data-tip>Private: the people working on this request (approvers, task people, the department's final approvers, the form's owners, admins), but not people it was only shared with, and not @Model.Run.SubmitterName. Public: @Model.Run.SubmitterName sees it too. Both kinds are emailed to the people who can see them.</p>
                 <label><input type="radio" name="visibility" value="private" checked /> Private <span class="muted small">(not the requester)</span></label>
                 <label><input type="radio" name="visibility" value="public" /> Public <span class="muted small">(also @Model.Run.SubmitterName)</span></label>
             </fieldset>
         }
         <div class="actions"><button class="btn">Post message</button></div>
     </form>
+    }
 </section>
 @section Scripts {
     @if (Model.MyWork.Count > 0)
