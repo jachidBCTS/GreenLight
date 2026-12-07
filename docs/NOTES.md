@@ -1036,6 +1036,20 @@ Log each review here (date, area, one line per item: queued as #N / declined / l
 - Not checked in the app against real data: the staff-list check (dev has no staff list), Freshservice side of a
   cancelled request.
 
+## Dec 7, 2026 review fixes (PR #22 security & bug review)
+
+Four findings, all checked against the code and fixed (unit tests in `RunServiceTests.Dec5.cs`):
+- **Linking (#94)**: the other request must also be one the person sent or manages (`OnPostLinkGroupAsync` uses
+  `RunICanChangeAsync` on both); otherwise "There is no request #n that you can link", so numbers and group sizes
+  reveal nothing and nobody can pull someone else's group into theirs. Stricter than "can view" on purpose.
+- **Replace a person (#88)**: stand-in/escalation handover moved to `RunService.HandOverSideRolesAsync`: skips test
+  requests; never makes the new person an approver on a request they sent (listed under problems instead); timeline
+  line, `Version++`, and an "Escalated to you" email to the new person. Shared chains only (personal chains are their
+  owner's); `ReplaceInChain` keeps each step's approvers distinct.
+- **Cancel after approval (#90)** and **Cancel**: Pending/Failed PDF jobs are removed in the same save; the PDF worker
+  also drops any job whose request is Cancelled. Already-saved PDFs stay. Audit entry saved with the cancellation;
+  `_submitterAlreadyTold` reset in `finally`.
+
 ## Change history (full queue entries, moved from QUEUE.md in #78)
 
 Newest first. Short list in `docs/QUEUE.md`.

@@ -448,6 +448,13 @@ public class DetailModel : PageModel
             Flash(Services.ActionResult.Fail("Enter the other request's number, for example 412."), "");
             return RedirectToPage(new { id });
         }
+        // Review fix (PR #22): the other request must be one this person could link from its own page too
+        // (theirs, or one they manage). Otherwise it reads as missing, so numbers and groups reveal nothing.
+        if (otherId == id || await RunICanChangeAsync(otherId, ct) is null)
+        {
+            Flash(Services.ActionResult.Fail(otherId == id ? "Enter the number of a different request." : $"There is no request #{otherId} that you can link."), "");
+            return RedirectToPage(new { id });
+        }
         Flash(await _runs.LinkGroupAsync(id, otherId, User.DisplayName(), ct), $"Linked with #{otherId}.");
         return RedirectToPage(new { id });
     }

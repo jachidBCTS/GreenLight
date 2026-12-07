@@ -1162,6 +1162,7 @@ public sealed class RunService
         state.PendingApproval = null;
         state.WaitingTicketId = null;
         state.NewEvents.Add(new RunEvent(DateTime.Now, null, "cancelled", $"Cancelled by {by}."));
+        await DropUnsavedPdfsAsync(run.Id, ct);
         return await TrySaveAsync(run, state, ct) ? new ActionResult(true, RunId: run.Id) : ActionResult.Fail("The request changed while cancelling. Refresh and try again.");
     }
 
@@ -1209,15 +1210,84 @@ public sealed class RunService
                 $"**{by}** cancelled this request after it was approved. Anything already arranged for it (a purchase order, a registration, a booking) may need undoing.{ticketNote}",
                 "View request", "You got this because you approved, worked on or were sent this request.",
                 notes: new[] { new EmailNote("Reason", reason) }));
-        // The requester was just told (with the reason) above, or cancelled it themselves: no second "was cancelled" email.
-        _submitterAlreadyTold = true;
-        var saved = await TrySaveAsync(run, state, ct);
-        _submitterAlreadyTold = false;
-        if (!saved) return ActionResult.Fail("The request changed at the same moment. Refresh to see the latest.");
+        await DropUnsavedPdfsAsync(run.Id, ct);
+        // Saved with the cancellation (and dropped with it if the save loses a race).
         _db.AuditEntries.Add(new AuditEntry { At = DateTime.UtcNow, ActorEmail = email, ActorName = name, Action = "request.cancelled-after-approval",
             Target = $"{run.WorkflowName} #{run.Id}", Detail = $"Submitted by {run.SubmitterName}. Reason: {reason}" });
-        await _db.SaveChangesAsync(ct);
+        // The requester was just told (with the reason) above, or cancelled it themselves: no second "was cancelled" email.
+        _submitterAlreadyTold = true;
+        bool saved;
+        try { saved = await TrySaveAsync(run, state, ct); }
+        finally { _submitterAlreadyTold = false; }
+        if (!saved) return ActionResult.Fail("The request changed at the same moment. Refresh to see the latest.");
         return new ActionResult(true, RunId: run.Id);
+    }
+
+    /// <summary>
+    /// Review fix (PR #22): a cancelled request's PDFs (printout and memos) that are not on the share yet are never
+    /// written there, and no "save it again" prompt stays behind. PDFs already saved are left (the timeline says it
+    /// was cancelled). Removed in the same save as the cancellation.
+    /// </summary>
+    private async Task DropUnsavedPdfsAsync(int runId, CancellationToken ct)
+    {
+        _db.PdfExports.RemoveRange(await _db.PdfExports
+            .Where(x => x.RunId == runId && (x.Status == PdfExportStatus.Pending || x.Status == PdfExportStatus.Failed)).ToListAsync(ct));
+    }
+
+    /// <summary>
+    /// Queue #88, review fix (PR #22): <paramref name="from"/> left or changed role. Waiting steps they could act on only
+    /// as a stand-in or by escalation drop them; an escalation goes to <paramref name="to"/>, who is told — unless
+    /// <paramref name="to"/> sent that request (never an approver of their own) or can already decide it. Test requests
+    /// are left alone. Each changed request gets a timeline line and a new version. The caller saves.
+    /// Returns what could not be handed over, for the admin.
+    /// </summary>
+    public async Task<List<string>> HandOverSideRolesAsync(string from, string to, CancellationToken ct)
+    {
+        var problems = new List<string>();
+        var needle = ";" + from + ";";
+        var tasks = await _db.ApprovalTasks.Where(t => t.Status == ApprovalStatus.Pending && t.Extra.Contains(needle)).ToListAsync(ct);
+        var runIds = tasks.Select(t => t.RunId).Distinct().ToList();
+        var runs = await _db.Runs.Where(r => runIds.Contains(r.Id) && !r.IsTest).ToDictionaryAsync(r => r.Id, ct);
+        await _defs.FillAsync(_db, runs.Values, ct);
+        var now = DateTime.UtcNow;
+        foreach (var task in tasks)
+        {
+            if (!runs.TryGetValue(task.RunId, out var run)) continue;
+            var changes = new List<string>();
+            var pairs = task.StandInPairs.Where(p => !p.StandIn.Equals(from, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (pairs.Count != task.StandInPairs.Count())
+            {
+                task.StandIns = pairs.Count == 0 ? "" : ";" + string.Join(";", pairs.Select(p => $"{p.StandIn}={p.For}")) + ";";
+                changes.Add($"{from} no longer stands in on this step");
+            }
+            var notify = false;
+            if (task.IsEscalatedTo(from))
+            {
+                var keep = task.EscalatedList.Where(e => !e.Equals(from, StringComparison.OrdinalIgnoreCase)).ToList();
+                var ownRequest = to.Equals(run.SubmitterEmail, StringComparison.OrdinalIgnoreCase);
+                notify = !ownRequest && !task.CanBeDecidedBy(to);
+                if (notify) keep.Add(to);
+                task.Escalated = keep.Count == 0 ? "" : ApprovalTask.Pack(keep.Distinct(StringComparer.OrdinalIgnoreCase));
+                changes.Add(notify ? $"the escalation to {from} now goes to {to}" : $"{from} no longer has the escalated step");
+                if (ownRequest)
+                    problems.Add($"{run.WorkflowName} #{run.Id} — {task.Title}: it was escalated to {from}, but {to} sent this request, so it was not handed to them.");
+            }
+            if (changes.Count == 0) continue;
+            task.RebuildExtra();
+            _db.RunEvents.Add(new RunEventRow { RunId = run.Id, At = now, NodeId = task.NodeId, Kind = "info",
+                Message = $"“{task.Title}”: {string.Join("; ", changes)} ({from} left or changed role)." });
+            run.UpdatedAt = now;
+            run.Version++;   // who may decide changed, so a decision read before it must refresh
+            if (notify)
+                await NotifyAsync(run, new[] { to }, $"Escalated to you: {run.Label}",
+                    $"“{task.Title}” had been escalated to {from}, who left or changed role, so it now comes to you. You can approve, reject or send it back.",
+                    $"/Requests/Detail/{run.Id}", ct, urgent: true,
+                    card: Card(run, "Escalated", EmailTones.Red, $"{run.Label} has been escalated to you",
+                        $"“{task.Title}” had been escalated to **{from}**, who left or changed role, so it now comes to you. You can approve, reject or send it back.",
+                        "Review and decide", "You got this because you took over from someone who left or changed role.",
+                        new[] { new EmailRow("Step", StepText(task.Title, task.Position)), new EmailRow("Waiting on", string.Join(", ", task.AssigneeList)) }));
+        }
+        return problems;
     }
 
     /// <summary>Queue #94: at most this many requests in one group.</summary>
@@ -1227,6 +1297,7 @@ public sealed class RunService
     /// Queue #94 (feature review, Dec 5, 2026): links this request to request #<paramref name="otherId"/> (same trip,
     /// same purchase…), merging their groups. The caller checks the person may change <paramref name="runId"/>.
     /// Linking shows nothing new to anyone: a group lists only the requests each viewer may already open.
+    /// The caller also checks the person may change <paramref name="otherId"/> (review fix, PR #22).
     /// </summary>
     public async Task<ActionResult> LinkGroupAsync(int runId, int otherId, string name, CancellationToken ct)
     {

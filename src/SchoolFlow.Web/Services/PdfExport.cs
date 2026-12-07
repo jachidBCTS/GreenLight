@@ -326,10 +326,10 @@ public sealed class PdfExportService
 
     private async Task<bool> SaveOneAsync(PdfExport job, CancellationToken ct)
     {
-        var run = await _db.Runs.AsNoTracking().Where(r => r.Id == job.RunId).Select(r => new { r.Id, r.WorkflowName, r.Title }).FirstOrDefaultAsync(ct);
-        if (run is null)
+        var run = await _db.Runs.AsNoTracking().Where(r => r.Id == job.RunId).Select(r => new { r.Id, r.WorkflowName, r.Title, r.Status }).FirstOrDefaultAsync(ct);
+        if (run is null || run.Status == RunStatus.Cancelled)
         {
-            _db.PdfExports.Remove(job); // the request was deleted
+            _db.PdfExports.Remove(job); // the request was deleted, or cancelled (review fix, PR #22): nothing goes to the share
             return true;
         }
         job.Attempts++;

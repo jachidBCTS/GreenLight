@@ -110,6 +110,75 @@ public sealed partial class RunServiceTests
     }
 
     [Fact]
+    public async Task CancelAfterApproval_DropsPdfsNotYetSaved()
+    {
+        var runId = await SubmitTripAsync("Science");
+        await DecideAsync(runId, "principal@example.org");
+        await using (var db = Db())
+        {
+            foreach (var status in new[] { PdfExportStatus.Pending, PdfExportStatus.Failed, PdfExportStatus.Done })
+                db.PdfExports.Add(new PdfExport { RunId = runId, Folder = @"\\server\share", FileName = status + ".pdf", Status = status, CreatedAt = DateTime.UtcNow, NextTryAt = DateTime.UtcNow });
+            await db.SaveChangesAsync();
+            Assert.True((await Service(db).CancelAfterApprovalAsync(runId, "t@school.org", "T Teacher", "Called off", default)).Ok);
+        }
+        await using var check = Db();
+        Assert.Equal(new[] { PdfExportStatus.Done }, await check.PdfExports.Where(x => x.RunId == runId).Select(x => x.Status).ToArrayAsync());
+    }
+
+    [Fact]
+    public async Task ReplacePerson_EscalationNeverGoesToTheRequester_AndIsLoggedAndTold()
+    {
+        var own = await SubmitTripAsync("Science");                                   // sent by t@school.org
+        var other = await SubmitTripAsync("Science", email: "optout@school.org");
+        int versionBefore;
+        await using (var db = Db())
+        {
+            foreach (var task in await db.ApprovalTasks.Where(t => t.Status == ApprovalStatus.Pending).ToListAsync())
+            {
+                task.Escalated = ApprovalTask.Pack(new[] { "deputy@school.org" });
+                task.RebuildExtra();
+            }
+            await db.SaveChangesAsync();
+            versionBefore = (await db.Runs.SingleAsync(r => r.Id == other)).Version;
+        }
+        await using (var db = Db())
+        {
+            var done = await new PersonReplace(db, Service(db)).ReplaceAsync("deputy@school.org", "t@school.org", "admin@school.org", "Admin", Array.Empty<string>(), default);
+            Assert.Contains(done.Problems, p => p.Contains($"#{own}") && p.Contains("sent this request"));
+        }
+        await using var check = Db();
+        var ownTask = await check.ApprovalTasks.SingleAsync(t => t.RunId == own && t.Status == ApprovalStatus.Pending);
+        Assert.False(ownTask.CanBeDecidedBy("t@school.org"));
+        Assert.False(ownTask.IsEscalatedTo("deputy@school.org"));
+        var otherTask = await check.ApprovalTasks.SingleAsync(t => t.RunId == other && t.Status == ApprovalStatus.Pending);
+        Assert.True(otherTask.IsEscalatedTo("t@school.org"));
+        Assert.True((await check.Runs.SingleAsync(r => r.Id == other)).Version > versionBefore);
+        Assert.Contains(await check.RunEvents.Where(e => e.RunId == other).ToListAsync(), e => e.Message.Contains("now goes to t@school.org"));
+        Assert.Contains(await check.Notifications.Where(n => n.UserEmail == "t@school.org").ToListAsync(), n => n.Title.StartsWith("Escalated to you") && n.Link.EndsWith("/" + other));
+    }
+
+    [Fact]
+    public async Task ReplacePerson_SharedChainsOnly_AndNoApproverTwiceInAStep()
+    {
+        await using (var db = Db())
+        {
+            db.ApprovalChains.Add(new ApprovalChainTemplate { Name = "Shared", StepsJson = "[{\"name\":\"One\",\"approvers\":[\"old@school.org\",\"new@school.org\"],\"rule\":\"all\"}]", UpdatedAt = DateTime.UtcNow });
+            db.ApprovalChains.Add(new ApprovalChainTemplate { Name = "Mine", OwnerEmail = "t@school.org", StepsJson = "[{\"name\":\"One\",\"approvers\":[\"old@school.org\"],\"rule\":\"all\"}]", UpdatedAt = DateTime.UtcNow });
+            await db.SaveChangesAsync();
+        }
+        await using (var db = Db())
+        {
+            var replace = new PersonReplace(db, Service(db));
+            Assert.Equal(new[] { "Shared" }, (await replace.FindAsync("old@school.org", default)).Chains.Select(c => c.Name).ToArray());
+            await replace.ReplaceAsync("old@school.org", "new@school.org", "admin@school.org", "Admin", Array.Empty<string>(), default);
+        }
+        await using var check = Db();
+        var shared = (await check.ApprovalChains.SingleAsync(c => c.Name == "Shared")).StepsJson;
+        Assert.Contains("[\"new@school.org\"]", shared);
+        Assert.Contains("old@school.org", (await check.ApprovalChains.SingleAsync(c => c.Name == "Mine")).StepsJson);
+    }
+
+    [Fact]
     public async Task Search_FindsByNumberOrWords_WithinTheGivenList()
     {
         var a = await SubmitTripAsync("Science");

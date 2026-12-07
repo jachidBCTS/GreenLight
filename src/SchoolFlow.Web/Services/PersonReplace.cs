@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using SchoolFlow.Core.Workflows;
@@ -84,7 +86,8 @@ public sealed class PersonReplace
             if (t.MemberList.Any(m => m.Equals(email, StringComparison.OrdinalIgnoreCase))) usage.Teams.Add(new(t.Id, t.Name, "/Admin/Teams"));
         foreach (var d in await _db.Departments.AsNoTracking().OrderBy(d => d.Name).ToListAsync(ct))
             if (d.FinalApproverList.Any(m => m.Equals(email, StringComparison.OrdinalIgnoreCase))) usage.Departments.Add(new(d.Id, d.Name, "/Admin/Departments"));
-        foreach (var c in await _db.ApprovalChains.AsNoTracking().OrderBy(c => c.Name).ToListAsync(ct))
+        // Shared chains only: a personal chain is its owner's to change.
+        foreach (var c in await _db.ApprovalChains.AsNoTracking().Where(c => c.OwnerEmail == "").OrderBy(c => c.Name).ToListAsync(ct))
             if (exact.IsMatch(c.StepsJson)) usage.Chains.Add(new(c.Id, c.Name, "/Chains"));
         foreach (var w in await _db.Workflows.AsNoTracking().OrderBy(w => w.Name).Select(w => new { w.Id, w.Name, w.DraftJson, w.PublishedJson }).ToListAsync(ct))
             if (exact.IsMatch(w.DraftJson) || exact.IsMatch(w.PublishedJson ?? "")) usage.Workflows.Add(new(w.Id, w.Name, $"/Builder/Edit/{w.Id}"));
@@ -92,6 +95,32 @@ public sealed class PersonReplace
         foreach (var d in await _db.Delegations.AsNoTracking().Where(d => (d.FromEmail == email || d.ToEmail == email) && d.EndsOn >= today).ToListAsync(ct))
             usage.StandIns.Add(new(d.Id, d.FromEmail == email ? $"{d.ToEmail} stands in for them until {d.EndsOn:MMM d}" : $"They stand in for {d.FromEmail} until {d.EndsOn:MMM d}"));
         return usage;
+    }
+
+    /// <summary>
+    /// Swaps <paramref name="from"/> for <paramref name="to"/> in a chain's steps, keeping each step's approvers
+    /// distinct (if both were in one step, <paramref name="to"/> is listed once). Falls back to plain text replacement.
+    /// </summary>
+    public static string ReplaceInChain(string stepsJson, Regex exact, string from, string to)
+    {
+        try
+        {
+            if (JsonNode.Parse(stepsJson) is JsonArray steps)
+            {
+                foreach (var step in steps.OfType<JsonObject>())
+                    if (step["approvers"] is JsonArray approvers)
+                    {
+                        var list = approvers.Select(a => a?.GetValueKind() == JsonValueKind.String ? a.GetValue<string>() : null).ToList();
+                        if (list.Any(a => a is null)) continue;
+                        var swapped = list.Select(a => a!.Trim().Equals(from, StringComparison.OrdinalIgnoreCase) ? to : a!)
+                            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                        step["approvers"] = new JsonArray(swapped.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray());
+                    }
+                stepsJson = steps.ToJsonString();
+            }
+        }
+        catch (JsonException) { }
+        return exact.Replace(stepsJson, to);
     }
 
     public sealed record Outcome(int Handed, int Skipped, int Teams, int Departments, int Chains, int StandIns, List<string> Problems);
@@ -112,16 +141,9 @@ public sealed class PersonReplace
             else { skipped++; problems.Add($"{item.Name}: {result.Error}"); }
         }
 
-        var needle = ";" + from + ";";
-        // Steps they could act on only as a stand-in or by escalation: they drop off; escalation goes to the new person.
-        foreach (var task in await _db.ApprovalTasks.Where(t => t.Status == ApprovalStatus.Pending && t.Extra.Contains(needle)).ToListAsync(ct))
-        {
-            var pairs = task.StandInPairs.Where(p => !p.StandIn.Equals(from, StringComparison.OrdinalIgnoreCase)).ToList();
-            task.StandIns = pairs.Count == 0 ? "" : ";" + string.Join(";", pairs.Select(p => $"{p.StandIn}={p.For}")) + ";";
-            if (task.IsEscalatedTo(from))
-                task.Escalated = ApprovalTask.Pack(task.EscalatedList.Select(e => e.Equals(from, StringComparison.OrdinalIgnoreCase) ? to : e).Distinct());
-            task.RebuildExtra();
-        }
+        // Steps they could act on only as a stand-in or by escalation: they drop off; escalation goes to the new person
+        // (never to someone on their own request; test requests are left alone).
+        problems.AddRange(await _runs.HandOverSideRolesAsync(from, to, ct));
 
         var stamp = DateTime.UtcNow;
         var teamIds = usage.Teams.Select(i => i.Id).ToList();
@@ -138,7 +160,7 @@ public sealed class PersonReplace
         var exact = Exact(from);
         foreach (var chain in await _db.ApprovalChains.Where(c => chainIds.Contains(c.Id)).ToListAsync(ct))
         {
-            chain.StepsJson = exact.Replace(chain.StepsJson, to);
+            chain.StepsJson = ReplaceInChain(chain.StepsJson, exact, from, to);
             chain.UpdatedAt = stamp;
         }
         var today = DateTime.Now.Date;
