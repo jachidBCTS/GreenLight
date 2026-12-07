@@ -1,0 +1,12 @@
+@model SchoolFlow.Web.Pages.Requests.DetailModel
+@* Queue #97: the person at this step corrects some of the requester's answers instead of sending it back. *@
+<details class="forward correct-answers">
+    <summary>Correct answers</summary>
+    <p class="muted small" data-tip>Fix a mistake in the requester's answers (a typo, a wrong date) without sending the request back. You can change: @string.Join(", ", Model.CorrectLabels). The request stays with you; the requester is emailed what changed, and it shows on the request as “Edited · was: …”. A change that decides who approves, or a higher amount after someone approved, has to go back to the requester instead.</p>
+    <label class="lbl" for="correct-note">Why <span class="muted">(optional, sent to the requester)</span></label>
+    <input id="correct-note" type="text" maxlength="1000" autocomplete="off" />
+    <div id="correct-root" data-task-id="@Model.CorrectTaskId" data-workflow-id="@Model.Run.WorkflowId"></div>
+    <script type="application/json" id="correct-definition">@Html.Raw(Model.CorrectFormJson)</script>
+    <script type="application/json" id="correct-values">@Html.Raw(Model.CorrectValuesJson)</script>
+    <script type="application/json" id="correct-previous">@Html.Raw(Model.CorrectPreviousJson)</script>
+</details>

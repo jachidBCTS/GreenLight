@@ -16,7 +16,7 @@ public class MemoModel : DetailModel
 {
     private readonly AppDbContext _db;
     /// <summary>"Download PDF" starts the server's Edge: each person gets 3 at once, then one more every 20 seconds.</summary>
-    private static readonly System.Threading.RateLimiting.PartitionedRateLimiter<string> PdfLimit =
+    internal static readonly System.Threading.RateLimiting.PartitionedRateLimiter<string> PdfLimit =
         System.Threading.RateLimiting.PartitionedRateLimiter.Create<string, string>(who =>
             System.Threading.RateLimiting.RateLimitPartition.GetTokenBucketLimiter(who, _ => new System.Threading.RateLimiting.TokenBucketRateLimiterOptions
             {

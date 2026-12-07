@@ -18,6 +18,14 @@
         <button type="button" class="btn primary" data-print>Print or save as PDF</button>
         <a class="btn" href="/Requests/Detail/@Model.Run.Id">Back to the request</a>
     </div>
+    @if (Model.PdfError is string pdfError) { <p class="flash bad no-print">@pdfError</p> }
+    @foreach (var (memo, memoLetterhead) in Model.PrintedMemos)
+    {
+        <section class="memo-page print-break">
+            @if (memoLetterhead is string ml) { <img class="letterhead print-letterhead" src="@ml" alt="@Model.Run.WorkflowName letterhead" /> }
+            <partial name="_MemoBody" model="memo" />
+        </section>
+    }
     @if (Model.LetterheadUrl is string letterhead) { <img class="letterhead print-letterhead" src="@letterhead" alt="@Model.Run.WorkflowName letterhead" /> }
     <div class="print-head">
         <div><h1>@Model.Run.WorkflowName</h1><div class="muted">Request #@Model.Run.Id@(Model.Run.Title.Length > 0 ? " · " + Model.Run.Title : "")</div></div>
@@ -61,35 +69,16 @@
         }
     </dl>
 
-    @if (Model.Decisions.Count > 0)
+    @if (Model.WithFiles && Model.Files.Count > 0)
     {
-        <h2>Approvals</h2>
-        <table class="table compact">
-            <thead><tr><th>Step</th><th>Decision</th><th>By</th><th>When</th><th>Comment</th></tr></thead>
-            <tbody>
-            @foreach (var t in Model.Decisions)
+        <h2>Attachments</h2>
+        <ul class="print-files">
+            @foreach (var (name, added) in Model.Files)
             {
-                <tr>
-                    <td>@t.Title @(t.Position.Length > 0 ? $"({t.Position.ToLowerInvariant()})" : "")</td>
-                    <td>@(t.Status == ApprovalStatus.Returned ? "Sent back for changes" : t.Status)</td>
-                    <td>@(t.Rule == "all" && t.ApprovedByList.Any() ? string.Join(", ", t.ApprovedByList) : t.DecidedBy)</td>
-                    <td>@(t.DecidedAt is DateTime d ? Ui.Local(d).ToString("MMM d, yyyy h:mm tt") : "")</td>
-                    <td>@t.Comment</td>
-                </tr>
+                <li>@name <span class="muted">— @(added ? "added after this page" : "not included in this PDF; open it from the request")</span></li>
             }
-            </tbody>
-        </table>
+        </ul>
     }
-
-    <h2>History</h2>
-    <table class="table compact">
-        <tbody>
-        @foreach (var e in Model.Events)
-        {
-            <tr><td class="muted" style="white-space:nowrap">@Ui.Local(e.At).ToString("MMM d, yyyy h:mm tt")</td><td>@e.Message</td></tr>
-        }
-        </tbody>
-    </table>
 
     @if (!Model.Fields.Any(f => f.SignedAt is not null))
     {

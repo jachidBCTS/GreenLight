@@ -111,6 +111,12 @@ public class DetailModel : PageModel
     public bool SeesStudents { get; private set; }
     /// <summary>Link to start a new request prefilled from this one, when the form allows it for this person.</summary>
     public string? CopyUrl { get; private set; }
+    /// <summary>Queue #97: the waiting step (of this person) that may correct the requester's answers, and those fields.</summary>
+    public int? CorrectTaskId { get; private set; }
+    public string CorrectFormJson { get; private set; } = "{}";
+    public string CorrectValuesJson { get; private set; } = "{}";
+    public string CorrectPreviousJson { get; private set; } = "{}";
+    public List<string> CorrectLabels { get; private set; } = new();
 
     /// <summary>Loads the run if the current user may see it: the submitter, anyone asked to approve it, builders and admins.</summary>
     protected async Task<bool> LoadAsync(int id)
@@ -214,6 +220,29 @@ public class DetailModel : PageModel
             TaskReturnsTo = tasks.Where(t => t.Kind == TaskKinds.Task && t.Status == ApprovalStatus.Done && t.NodeId != work.NodeId
                     && def.Flow.Nodes.Any(n => n.Id == t.NodeId && n.Type == NodeTypes.Task))
                 .OrderByDescending(t => t.DecidedAt).ThenByDescending(t => t.Id).Select(t => t.Title).FirstOrDefault();
+        }
+
+        // Queue #97: "Correct answers" on the step waiting for this person, when the step allows it.
+        foreach (var waiting in MyTasks.Concat(MyWork))
+        {
+            if (run.Status is not (RunStatus.WaitingApproval or RunStatus.WaitingTask) || waiting.NodeId != run.CurrentNodeId) break;
+            if (def.Flow.Nodes.FirstOrDefault(n => n.Id == waiting.NodeId) is not { } stepNode) continue;
+            var correctable = SchoolFlow.Core.Workflows.AnswerCorrections.Fields(def, stepNode);
+            if (correctable.Count == 0) continue;
+            CorrectTaskId = waiting.Id;
+            CorrectLabels = correctable.Select(f => string.IsNullOrWhiteSpace(f.Label) ? f.Key : f.Label.Trim()).ToList();
+            CorrectFormJson = Json.Serialize(new FormDefinition { Fields = correctable, SubmitLabel = "Save corrections" }).Replace("<", "\\u003c");
+            var now = Values.NewDict();
+            var shownNow = new Dictionary<string, string>();
+            foreach (var f in correctable)
+            {
+                var v = context.GetValueOrDefault(f.Key);
+                now[f.Key] = v;
+                shownNow[f.Key] = f.Type == FieldTypes.Table ? "the earlier rows" : Values.IsBlank(v) ? "(blank)" : Ui.Display(v, f.Type, f.Format, f.Decimals);
+            }
+            CorrectValuesJson = Json.Serialize(now).Replace("<", "\\u003c");
+            CorrectPreviousJson = Json.Serialize(shownNow).Replace("<", "\\u003c");
+            break;
         }
 
         // Student fields, and anything worked out from them, are hidden from people without student access.

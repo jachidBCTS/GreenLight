@@ -14,7 +14,7 @@ public sealed record ActionResult(bool Ok, string? Error = null, int? RunId = nu
 }
 
 /// <summary>Starts, resumes and persists workflow runs. All state changes to runs go through here.</summary>
-public sealed class RunService
+public sealed partial class RunService
 {
     private readonly AppDbContext _db;
     private readonly IFreshserviceClient _freshservice;

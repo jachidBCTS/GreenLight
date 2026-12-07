@@ -1569,6 +1569,31 @@
         'Optional. Worked out when the step is reached. The person gets a heads-up 3 days before, and an overdue notice on the day if it is still not done.'),
       row('If overdue, also tell', people('dueNotify', 'e.g. a team or office@school.org'), 'They are told once, on the due date. Leave blank to remind only the person who owes it.'),
     ];
+    // Queue #97: the form answers the person at this step may correct themselves (same rule as AnswerCorrections on the server).
+    const CANNOT_CORRECT = ['calculated', 'attachments', 'signature', 'student', 'perdiem', 'section', 'page', 'worksheet', 'break', 'instructions', 'task_answer'];
+    const correctAnswers = () => {
+      if (!isFormTrigger()) return [];
+      const fields = state.def.form.fields.filter((f) => f.key && !CANNOT_CORRECT.includes(f.type) && f.readOnly !== true);
+      const box = h('div', { class: 'b-correct' });
+      const summary = h('span', { class: 'muted small' });
+      const draw = () => {
+        box.textContent = '';
+        const chosen = (c.editFields || '').split(',').map((k) => k.trim()).filter(Boolean);
+        const all = chosen.includes('*');
+        summary.textContent = all ? 'every answer' : chosen.length ? chosen.length + ' chosen' : 'off';
+        const save = (list) => { set('editFields')(list.join(',')); draw(); };
+        box.append(toggle('Every answer that can be corrected', all, (v) => save(v ? ['*'] : [])));
+        if (all) return;
+        if (!fields.length) box.append(h('p', { class: 'muted small' }, 'The form has no answers that can be corrected.'));
+        fields.forEach((f) => box.append(toggle(f.label || f.key, chosen.includes(f.key),
+          (v) => save(v ? chosen.concat(f.key) : chosen.filter((k) => k !== f.key)))));
+      };
+      draw();
+      return [h('details', { class: 'b-task-field b-correct-fold', open: c.editFields ? true : null },
+        h('summary', null, h('span', { class: 'b-label' }, 'Can correct answers'), ' ', summary),
+        h('p', { class: 'b-help' }, 'Lets the person at this step fix a mistake in the requester\'s answers (a typo, a wrong date) without sending the request back. Pick the answers, or tick “Every answer” for all of them. The requester is emailed what changed, and the request shows “Edited · was: …”. Worked-out answers, files, signatures, students, per diem rates and read-only fields cannot be corrected. A change that decides who approves, or a higher amount after someone approved, still has to go back to the requester.'),
+        box)];
+    };
     /** A "who" setting: emails, {{formulas}}, or a team picked from the list (written as [Team name]). */
     const WHO_HELP = 'Emails separated by commas, or a team from Admin → Teams (written as [Team name]). Any one of them can act.';
     const ticketRow = () => row('Which ticket', tpl('ticketId', 1, '{{ticket.id}}'), 'Leave blank to use the ticket this request created or was started by.');
@@ -1602,6 +1627,7 @@
               : h('p', { class: 'muted small' }, 'Add a Signature field on the Form tab to have this approver sign it.');
           })(), 'The approver signs this line on the form by approving (name, plus their signature picture if they uploaded one). The requester cannot fill it in; it shows “To be signed by the approver” until then.'),
           h('p', { class: 'b-help' }, 'For several approvers in sequence, or a department\'s final approver, use an “Approval chain” step instead.'),
+          ...correctAnswers(),
           ...followUp());
         break;
       case 'approval_chain': {
@@ -1654,6 +1680,7 @@
         }
         panel.append(row('Instructions for the approvers', tpl('instructions', 4, 'Shown at every step. e.g. Trip to {{destination}} on {{TEXT(trip_date, "MMM d")}}')),
           h('p', { class: 'b-help' }, 'Each step waits for its approver(s) before the next begins. A rejection at any step follows the Rejected line. Approvers can also send a request back to the requester for changes; it returns to the same step when resubmitted.'),
+          ...correctAnswers(),
           ...followUp());
         break;
       }
@@ -1725,6 +1752,7 @@
           h('h4', { class: 'b-section' }, 'What they fill in'),
           h('p', { class: 'b-help' }, 'The request waits here until one of these people completes the task. What they enter is added to the request and can be used by later steps. With no fields, the task is simply marked as done.'),
           list,
+          ...correctAnswers(),
           ...followUp());
         break;
       }

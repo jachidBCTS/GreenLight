@@ -98,12 +98,7 @@ public static class ResubmitGuard
                     // The step being returned to works out its approvers again on its own (a chain keeps
                     // approvals only for steps that are unchanged), so only the steps before it count here.
                     if (node.Id == currentNodeId) break;
-                    foreach (var (key, value) in node.Config)
-                    {
-                        if (key is "instructions" or "dueDate" or "dueNotify" or "remindDays" or "escalateDays" or "escalateTo") continue;
-                        if (key is "chainField" or "departmentField") { if (!string.IsNullOrWhiteSpace(value)) names.Add(value.Trim()); continue; }
-                        foreach (var expression in Template.GetExpressions(value)) AddFormula(names, expression);
-                    }
+                    names.UnionWith(StepNames(node));
                     break;
             }
         }
@@ -116,6 +111,22 @@ public static class ResubmitGuard
                     foreach (var read in References(expression))
                         added |= names.Add(read);
             if (!added) break;
+        }
+        return names;
+    }
+
+    /// <summary>
+    /// The names a step's own settings read to work out who is asked (approvers, chain, department, assignees).
+    /// Not its instructions, due date, reminders, escalation or which answers it may correct.
+    /// </summary>
+    public static HashSet<string> StepNames(NodeDef node)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, value) in node.Config)
+        {
+            if (key is "instructions" or "dueDate" or "dueNotify" or "remindDays" or "escalateDays" or "escalateTo" or AnswerCorrections.ConfigKey) continue;
+            if (key is "chainField" or "departmentField") { if (!string.IsNullOrWhiteSpace(value)) names.Add(value.Trim()); continue; }
+            foreach (var expression in Template.GetExpressions(value)) AddFormula(names, expression);
         }
         return names;
     }

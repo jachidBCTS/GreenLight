@@ -7,19 +7,14 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- #96 Print page of a request: don't show approvals or history. After the request is complete, offer three print
-  choices in this order: (a) just the request, (b) the memo (if the request has one) + the request, (c) the memo,
-  the request and all attachments.
-- #97 Edit answers (Dec 7): let the person on a chosen approval (or task) step correct the requester's answers
-  themselves (e.g. a typo) instead of only "Send back". Builder setting per step to allow it; changes go through
-  `RunService` + `FormEvaluator`, use the existing change tracking (`_previous`, "(adjusted: …)", "Was: …") and record
-  who changed what in the timeline; same `ResubmitGuard` rules for whether earlier approvals still count. Ask the
-  owner before starting: which fields (all / chosen ones), and whether the requester is told.
+(none)
 
 ## Done
 
 One line per item; details are in `docs/NOTES.md` (search for the number).
 
+- #96–#97 (Dec 7): printouts of a finished request (just the request / memo + request / one PDF with attachments; no
+  approvals or history); approvers and task people can correct chosen answers ("Can correct answers" on the step).
 - #95 Browser test split into areas (Dec 7): `tests/e2e/run.js` runs `tests/e2e/areas/*.js` in order; helpers in `helpers.js`.
 - #88–#94 From the whole-app feature review (Dec 5): replace a person, admin sets a stand-in, cancel after approval,
   search the request list, reports by school year, new school year checklist, linked group requests.
