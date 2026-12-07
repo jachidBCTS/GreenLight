@@ -1282,3 +1282,17 @@ Newest first. Short list in `docs/QUEUE.md`.
   `EmailOutboxWorker.ProcessDigestsAsync`; school days only; urgent = sent back, escalated, overdue.
 - #14 Signature picture (Nov 24): menu → My Signature uploads a PNG (600 × 200 recommended, 500 KB);
   "Sign" then signs with it (server attaches only the signer's own picture); request page + printout show it.
+
+## Dec 7, 2026 batch (queue #103 printout laid out like the form)
+
+- **#103 Printout like the form** (owner Dec 7: printouts + PDFs only; blanks as empty boxes; fields hidden by a
+  "show only when" rule left out): `PrintModel` sets `DetailModel.LayoutLikeForm`, so `AddAnswers` also lists the
+  form's layout pieces (`Answer.Kind` = section/break/instructions/worksheet), marks "half" fields (`Half`; never
+  tables, long text, approval chains, attachments) and adds empty answers (`Blank`) for visible questions left blank.
+  Visibility = the field's own `VisibleWhen` evaluated on the stored answers (broken rule → shown, as FormEvaluator).
+  Worksheet rows show the answers in their places (`WorksheetLine`); fields a worksheet holds are not repeated; its
+  title is dropped when a page break above has the same title (as the form does). `Print.cshtml` draws `.pf` (two-column
+  grid, label above a box; one column under 640px); worksheet reuses the form's `.ws` styles. All PDFs made from the
+  printout (download, combined PDF, network folder #51) follow. The request page keeps the compact `.answers` list.
+  Browser test: travel printout checks in `13-travel.js` (shots 103, 103b).
+- Unverified: real printer page breaks on a long form (sections/rows avoid breaking inside, untested on paper).

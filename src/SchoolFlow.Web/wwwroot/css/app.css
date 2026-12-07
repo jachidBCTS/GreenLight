@@ -656,6 +656,23 @@ body.wide .sim-banner { display: none; }
 .print-files { margin: 0; padding-left: 20px; font-size: 14px; }
 .print-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 44px; }
 .print-sign div { border-top: 1px solid var(--ink); padding-top: 4px; font-size: 12.5px; color: var(--muted); }
+/* queue #103: the printout lays the answers out like the form (sections, side-by-side fields, worksheets, empty boxes) */
+.pf { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 16px; align-content: start; }
+.pf > * { grid-column: 1 / -1; min-width: 0; }
+.pf > .pf-field.half { grid-column: auto; }
+.pf-section { margin-top: 8px; border-bottom: 1px solid var(--line-2); padding-bottom: 3px; }
+.pf-section h3, .pf-sheet-title { font-size: 14.5px; margin: 0; }
+.pf-section p { margin: 2px 0 0; }
+.pf-break { height: 0; }
+.pf-instructions { font-size: 13px; color: var(--ink-2); }
+.pf-instructions p { margin: 2px 0 0; }
+.pf-label { font-size: 12.5px; color: var(--muted); margin-bottom: 2px; }
+.pf-box { border: 1px solid var(--line-2); border-radius: 4px; padding: 5px 8px; min-height: 31px; font-size: 14px; overflow-wrap: anywhere; }
+.pf-table { margin: 0; }
+.pf-ws { font-size: 13.5px; }
+.pf-cell { display: inline-block; min-width: 60px; min-height: 1.3em; border-bottom: 1px solid var(--ink-2); padding: 0 4px; font-weight: 600; }
+.pf-ws .ws-cost .pf-cell { display: block; text-align: right; }
+@media (max-width: 640px) { .pf { grid-template-columns: minmax(0, 1fr); } }
 /* board memo (queue #58): the interoffice memo layout */
 .memo-page { font-family: Arial, Helvetica, sans-serif; color: #111; font-size: 15.5px; line-height: 1.45; }
 .memo-title { text-align: center; margin: 6px 0 22px; }
@@ -677,7 +694,8 @@ body.wide .sim-banner { display: none; }
   body { background: #fff; }
   .print-page { padding: 0; max-width: none; }
   .print-break { border-bottom: 0; padding-bottom: 0; margin-bottom: 0; }
-  .print-page h2, .print-page tr, .print-page dt, .print-page dd { break-inside: avoid; }
+  .print-page h2, .print-page tr, .print-page dt, .print-page dd, .pf-field, .pf-ws .ws-row { break-inside: avoid; }
+  .pf-section { break-after: avoid; }
   a { color: inherit; text-decoration: none; }
 }
 @media (prefers-reduced-motion: reduce) {

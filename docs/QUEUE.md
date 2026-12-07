@@ -7,13 +7,14 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- #103 Printouts (and their PDFs) lay the answers out like the form (side-by-side fields, sections, tables) instead of
-  one long list; most important for Work Related Travel. Owner asked Dec 7. Bigger change: check the plan with the owner.
+(none)
 
 ## Done
 
 One line per item; details are in `docs/NOTES.md` (search for the number).
 
+- #103 (Dec 7): printouts and their PDFs lay the answers out like the form (sections, side-by-side fields, tables,
+  the travel worksheet, empty boxes for blanks); the request page keeps its list.
 - #101–#102 (Dec 7): memo letterhead on the request page; Progress the last section (Discussion stays last).
 - #98–#100 (Dec 7): form header without the gradient; form title centred on the form and printouts; request page
   puts your approval/task + Discussion in a right-hand column that stays in view (only when something waits for you).

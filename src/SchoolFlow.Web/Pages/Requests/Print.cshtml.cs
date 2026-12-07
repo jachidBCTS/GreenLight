@@ -19,7 +19,11 @@ public class PrintModel : DetailModel
 
     public PrintModel(AppDbContext db, RunService runs, IFreshserviceClient freshservice, IConfiguration config, AccessService access, AuditService audit,
         SchoolCalendar calendar, IStudentRoster roster)
-        : base(db, runs, freshservice, config, access, audit, calendar, roster) => _db = db;
+        : base(db, runs, freshservice, config, access, audit, calendar, roster)
+    {
+        _db = db;
+        LayoutLikeForm = true; // queue #103: answers laid out like the form
+    }
 
     /// <summary>The finished memos printed before the request, each with its own letterhead.</summary>
     public List<(MemoView View, string? Letterhead)> PrintedMemos { get; } = new();
