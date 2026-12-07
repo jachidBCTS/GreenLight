@@ -107,7 +107,7 @@ workflows, and a **simulated** Freshservice — tickets get pretend numbers and 
 
 ```
 dotnet test                      # unit and database tests
-node tests/e2e/smoke.js          # browser smoke test (needs Playwright and a fresh database; see the file header)
+node tests/e2e/run.js            # browser test (needs Playwright and a fresh database; see the file header)
 ```
 
 ## Configuration

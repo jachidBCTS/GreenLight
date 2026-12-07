@@ -14,14 +14,14 @@ instead of reading it whole. Add new decisions there, not here. `README.md` is f
 ```
 src/SchoolFlow.Core    formulas, form logic (FormEvaluator), workflow engine, checker, Freshservice client
 src/SchoolFlow.Web     Razor Pages, API controllers, EF Core + migrations (Sqlite and SqlServer), wwwroot js/css
-tests/SchoolFlow.Tests xUnit      tests/e2e/smoke.js  Playwright browser test (fresh SQLite db)
+tests/SchoolFlow.Tests xUnit      tests/e2e/run.js  Playwright browser test (fresh SQLite db; areas/ one file per area)
 deploy/                Install/Update scripts, SQL, templates      docs/DEPLOY-IIS.md  server guide
 ```
 
 - `dotnet test` must stay green. Browser test: run the app in Development with
   `Freshservice__WebhookSecret=test-secret-1234567890`, `PdfExport__BrowserPath=/opt/pw-browsers/chromium`,
   `PdfExport__SiteUrl=<app url>` and a new SQLite file (`Database__ConnectionString`), then
-  `node tests/e2e/smoke.js <out-dir> <app url>` (seeded workflow IDs 1–5 must stay stable).
+  `node tests/e2e/run.js <out-dir> <app url>` (seeded workflow IDs 1–5 must stay stable; areas share state, so it always runs all of them).
 - Entity change → migration for **both** engines (`--context SqliteAppDbContext` /
   `SqlServerAppDbContext`, output `Migrations/Sqlite|SqlServer`); `MigrationTests` checks they agree.
 - CI (`.github/workflows/build.yml`) tests on Windows, starts the package under real IIS, then
