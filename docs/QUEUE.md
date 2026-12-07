@@ -9,6 +9,7 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 - #98 Form page header (e.g. "Tuition Reimbursement Request" under the letterhead): remove the purple gradient
   background — plain background instead.
+- #99 Form title centered: on the form while filling it in, and on every printout/PDF of the request.
 
 ## Done
 
