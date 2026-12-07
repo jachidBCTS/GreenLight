@@ -7,12 +7,15 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- #98 Form page header (e.g. "Tuition Reimbursement Request" under the letterhead): remove the purple gradient
+  background — plain background instead.
 
 ## Done
 
 One line per item; details are in `docs/NOTES.md` (search for the number).
 
+- #96–#97 (Dec 7): printouts of a finished request (just the request / memo + request / one PDF with attachments; no
+  approvals or history); approvers and task people can correct chosen answers ("Can correct answers" on the step).
 - #95 Browser test split into areas (Dec 7): `tests/e2e/run.js` runs `tests/e2e/areas/*.js` in order; helpers in `helpers.js`.
 - #88–#94 From the whole-app feature review (Dec 5): replace a person, admin sets a stand-in, cancel after approval,
   search the request list, reports by school year, new school year checklist, linked group requests.

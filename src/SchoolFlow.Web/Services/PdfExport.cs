@@ -311,6 +311,49 @@ public sealed class PdfExportService
     }
 
     /// <summary>Works through PDFs that are due. Returns (saved, failed tries).</summary>
+    /// <summary>Most bytes of attachments added to one combined PDF, so one download cannot tie up the server.</summary>
+    public const long MaxBundleBytes = 100L * 1024 * 1024;
+
+    /// <summary>
+    /// Queue #96: the finished request as one PDF — its memos, the printout, then its PDF and picture attachments (in
+    /// the order the request lists them). Files that cannot be added are named on the printout instead. Throws with a
+    /// plain message on failure.
+    /// </summary>
+    public async Task<byte[]> BundlePdfAsync(int runId, bool isTest, IReadOnlyList<(string Id, string Name)> files, AttachmentService attachments, CancellationToken ct)
+    {
+        var site = SiteUrl ?? throw new InvalidOperationException("The site's address is not set (PdfExport:SiteUrl or Email:BaseUrl), so the server cannot make the PDF.");
+        var added = new List<(string Name, byte[] Bytes)>();
+        var skipped = new List<string>();
+        long total = 0;
+        foreach (var (id, name) in files)
+        {
+            if (!PdfBundle.CanAdd(name)) continue;
+            var opened = await attachments.OpenAsync(id, ct);
+            if (opened is null || opened.Value.Attachment.RunId != runId) { skipped.Add(id); continue; }
+            byte[] bytes;
+            await using (var stream = opened.Value.Stream)
+            {
+                if (total + stream.Length > MaxBundleBytes) { skipped.Add(id); continue; }
+                using var memory = new MemoryStream();
+                await stream.CopyToAsync(memory, ct);
+                bytes = memory.ToArray();
+            }
+            if (!PdfBundle.Opens(name, bytes)) { skipped.Add(id); continue; }
+            total += bytes.Length;
+            added.Add((name, bytes));
+        }
+        var pass = _passes.Issue(runId, allowTest: isTest);
+        try
+        {
+            var skip = skipped.Count == 0 ? "" : "&skip=" + Uri.EscapeDataString(string.Join(",", skipped));
+            var printout = await _maker.MakeAsync($"{site}/Requests/Print/{runId}?with=all{skip}&{PdfExportPasses.Query}={pass}", ct);
+            if (!_passes.PrintedCleanly(pass))
+                throw new InvalidOperationException("The server's browser could not open the request (or the student roster could not be reached), so no PDF was made.");
+            return PdfBundle.Combine(printout, added);
+        }
+        finally { _passes.Revoke(pass); }
+    }
+
     public async Task<(int Saved, int Failed)> ProcessDueAsync(CancellationToken ct)
     {
         var due = await _db.PdfExports.Where(x => x.Status == PdfExportStatus.Pending && x.NextTryAt <= DateTime.UtcNow)

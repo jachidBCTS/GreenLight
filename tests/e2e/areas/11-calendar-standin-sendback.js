@@ -82,7 +82,8 @@ module.exports = async (c) => {
   const printPage = await ctx.newPage();
   await printPage.goto(sentBackUrl.replace('/Detail/', '/Print/'));
   const printed = await printPage.locator('.print-page').textContent();
-  check(printed.includes('Wetlands centre') && printed.includes('Sent back for changes') && printed.includes('Signature'), 'the print view has the answers, decisions and a signature line');
+  check(printed.includes('Wetlands centre') && !printed.includes('Sent back for changes') && !printed.includes('History') && printed.includes('Signature'),
+    'the print view has the answers and a signature line, without approvals or history (#96)');
   await printPage.emulateMedia({ media: 'print' });
   check(await printPage.locator('.no-print').isHidden(), 'buttons are left off the printed page');
   await printPage.screenshot({ path: S + '/shots/35-print.png', fullPage: true });

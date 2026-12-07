@@ -37,6 +37,8 @@ public sealed class TaskRequest
 {
     public JsonElement Values { get; set; }
     public bool Init { get; set; }
+    /// <summary>Correcting answers (queue #97): why, shown to the requester.</summary>
+    public string? Note { get; set; }
 }
 
 public sealed class SubmitRequest
@@ -250,6 +252,26 @@ public sealed class FormsController : ControllerBase
     public async Task<IActionResult> CompleteTask(int id, [FromBody] TaskRequest request, CancellationToken ct)
     {
         var (form, result) = await _runs.CompleteTaskAsync(id, Json.ToValues(request.Values), User.Email(), User.DisplayName(), User.IsAdmin(), ct);
+        if (form is null) return NotFound(new { error = result.Error });
+        if (!result.Ok && form.IsValid) return Conflict(new { error = result.Error });
+        return new JsonResult(new { ok = result.Ok, runId = result.RunId, state = Shape(form) }, Json.Options);
+    }
+
+    // ---- correcting the requester's answers at a step (queue #97) ----------------------------
+
+    [HttpPost("tasks/{id:int}/correct/evaluate")]
+    [RequestSizeLimit(MaxAnswersBytes)]
+    public async Task<IActionResult> EvaluateCorrection(int id, [FromBody] TaskRequest request, CancellationToken ct)
+    {
+        var result = await _runs.EvaluateCorrectionAsync(id, Json.ToValues(request.Values), User.Email(), User.IsAdmin(), ct);
+        return result is null ? NotFound(new { error = "This request is no longer waiting for you." }) : new JsonResult(Shape(result), Json.Options);
+    }
+
+    [HttpPost("tasks/{id:int}/correct")]
+    [RequestSizeLimit(MaxAnswersBytes)]
+    public async Task<IActionResult> Correct(int id, [FromBody] TaskRequest request, CancellationToken ct)
+    {
+        var (form, result) = await _runs.CorrectAnswersAsync(id, Json.ToValues(request.Values), request.Note, User.Email(), User.DisplayName(), User.IsAdmin(), ct);
         if (form is null) return NotFound(new { error = result.Error });
         if (!result.Ok && form.IsValid) return Conflict(new { error = result.Error });
         return new JsonResult(new { ok = result.Ok, runId = result.RunId, state = Shape(form) }, Json.Options);

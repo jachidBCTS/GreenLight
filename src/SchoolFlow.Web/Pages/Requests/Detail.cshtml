@@ -40,7 +40,26 @@
     <div class="actions">
         @if (Model.CanRevise) { <a class="btn primary" href="/Requests/Revise/@Model.Run.Id">Edit and resubmit</a> }
         @if (Model.CopyUrl is not null) { <a class="btn" href="@Model.CopyUrl">Start a new request from this one</a> }
-        <a class="btn" href="/Requests/Print/@Model.Run.Id" target="_blank" rel="noopener">Print</a>
+        @if (SchoolFlow.Web.Pages.Requests.PrintModel.OffersChoices(Model.Run))
+        {
+            @* Queue #96: three printouts once the request is complete. *@
+            var hasMemo = Model.Memos.Any(m => m.Status == RunMemoStatus.Final);
+            <details class="print-choices">
+                <summary class="btn">Print</summary>
+                <div class="print-menu">
+                    <a href="/Requests/Print/@Model.Run.Id" target="_blank" rel="noopener">Just the request</a>
+                    @if (hasMemo) { <a href="/Requests/Print/@Model.Run.Id?with=memo" target="_blank" rel="noopener">The memo + the request</a> }
+                    @if (Model.SeesStudents)
+                    {
+                        <a href="/Requests/Print/@Model.Run.Id?handler=Pdf">@(hasMemo ? "The memo, the request and all attachments" : "The request and all attachments") <span class="muted small">(PDF download)</span></a>
+                    }
+                </div>
+            </details>
+        }
+        else
+        {
+            <a class="btn" href="/Requests/Print/@Model.Run.Id" target="_blank" rel="noopener">Print</a>
+        }
         @if (Model.CanWithdraw)
         {
             <form method="post" asp-page-handler="Withdraw" data-confirm="Withdraw this request? It will be cancelled and the approvers will be told."><button class="btn ghost-danger">Withdraw</button></form>
@@ -338,6 +357,7 @@
         <script type="application/json" id="task-definition">@Html.Raw(Model.TaskFormJson)</script>
         <script type="application/json" id="task-values">@Html.Raw(Model.TaskValuesJson)</script>
         <script type="application/json" id="task-previous">@Html.Raw(Model.TaskPreviousJson)</script>
+        @if (Model.CorrectTaskId == task.Id) { <partial name="_CorrectAnswers" model="Model" /> }
         <details class="forward">
             <summary>Send back for changes</summary>
             <form method="post" asp-page-handler="ReturnTask">
@@ -397,6 +417,7 @@
                 <label class="b-toggle restart-toggle"><input type="checkbox" name="restart" value="true" /> <span>If I send it back, ask every approver again from the start once it is resubmitted</span></label>
             }
         </form>
+        @if (Model.CorrectTaskId == task.Id) { <partial name="_CorrectAnswers" model="Model" /> }
         @if (Model.CanForward.Contains(task.Id))
         {
             <details class="forward">
@@ -476,10 +497,14 @@
     }
 </section>
 @section Scripts {
-    @if (Model.MyWork.Count > 0)
+    @if (Model.MyWork.Count > 0 || Model.CorrectTaskId is not null)
     {
         <script src="~/js/form-runtime.js" asp-append-version="true"></script>
+    }
+    @if (Model.MyWork.Count > 0)
+    {
         <script src="~/js/task.js" asp-append-version="true"></script>
         @if (Model.MemoToReview is not null) { <script src="~/js/memo-review.js" asp-append-version="true"></script> }
     }
+    @if (Model.CorrectTaskId is not null) { <script src="~/js/correct.js" asp-append-version="true"></script> }
 }

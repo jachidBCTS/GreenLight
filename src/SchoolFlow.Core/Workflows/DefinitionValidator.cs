@@ -361,6 +361,24 @@ public static class DefinitionValidator
                     Error(n.Id, $"“{name}” needs a ticket, but no earlier step creates one. Add a “Create ticket” step or set the Ticket ID.");
             }
 
+            // Queue #97: the answers the person at this step may correct.
+            if (AnswerCorrections.Named(n) is { Count: > 0 } corrects)
+            {
+                if (!AnswerCorrections.StepCanHave(n.Type)) Error(n.Id, $"“{name}”: only approval and task steps can let someone correct answers.");
+                else if (!isForm) Error(n.Id, $"“{name}”: a ticket-triggered workflow has no form answers to correct.");
+                else
+                {
+                    var correctable = AnswerCorrections.Fields(def, n).Select(f => f.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    foreach (var key in corrects.Where(k => k != AnswerCorrections.All && !correctable.Contains(k)))
+                    {
+                        var field = def.Form.Fields.FirstOrDefault(f => string.Equals(f.Key, key, StringComparison.OrdinalIgnoreCase));
+                        Error(n.Id, field is null
+                            ? $"“{name}”: “Can correct answers” names '{key}', which is not a field on the form."
+                            : $"“{name}”: “{(string.IsNullOrWhiteSpace(field.Label) ? key : field.Label)}” cannot be corrected by an approver (read-only and worked-out answers, files, signatures, students and per diem rates cannot).");
+                    }
+                }
+            }
+
             switch (n.Type)
             {
                 case NodeTypes.Start:

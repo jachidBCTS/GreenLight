@@ -1089,6 +1089,35 @@ All checked against the code and fixed; unit tests in `RunServiceTests.Dec7.cs` 
   when each line was signed (`_signedat`).
 - Not unit tested: the request page's comment form/visibility (page code; browser test passed), Revise page.
 
+## Dec 7, 2026 batch (queue #96 printouts, #97 correct answers)
+
+- **#97 Correct answers (owner: chosen fields, with an "every answer" option; email the requester)**: step setting
+  `config.editFields` = comma list of form keys, or `*` (Core `AnswerCorrections`; approval, approval chain and task
+  steps only; checker errors for unknown keys and types that cannot be corrected). Never correctable: calculated,
+  attachments, signature (incl. approver lines), student, per diem, read-only fields, layout. Builder: fold-out "Can
+  correct answers" on those steps (list mirrored as `CANNOT_CORRECT` in `builder.js`). Request page: "Correct answers"
+  fold-out under the decision buttons for the person the step waits for (stand-ins, escalation, admin on behalf as for
+  deciding; never on your own request), `_CorrectAnswers.cshtml` + `correct.js` mounting `form-runtime.js` with only
+  those fields. API `POST /api/tasks/{id}/correct/evaluate` and `/correct` (`RunService.Corrections.cs`): the whole
+  form is checked by `FormEvaluator` with every other field locked to its stored answer (`AnswerCorrections.LockOthers`
+  + `locked`); only the step's fields and calculated/per diem values are written; the browser only gets the step's
+  fields back. The request **stays at the step** (no engine call). Refused (409, "use Send back") when
+  `AnswerCorrections.Blocks`: a changed answer is read by a condition / earlier approval step / this step's own "who"
+  settings (`ResubmitGuard.StepNames`, shared with RoutingNames), or an amount went up after someone approved (earlier
+  approvals, or others on an "all must approve" step). Recorded: `_previous` ("Edited · was"), timeline "Answers
+  corrected by … (adjusted: …) — “note”", audit `answers.corrected`, email card to the requester with before → after
+  rows (no student details). Optional note "Why" goes to the requester.
+- **#96 Printouts (owner: one combined PDF; keep signatures)**: `/Requests/Print/{id}` no longer has the Approvals table
+  or History (signatures and the blank Signature/Date lines stay). This also changes the PDF saved to a network folder
+  (#51), which prints the same page. Once the request is **Completed**, the request page's Print button is a menu:
+  (a) just the request, (b) `?with=memo` = the final memos (own letterhead) then the request, shown only when a final
+  memo exists, (c) `?handler=Pdf` = one PDF download: Edge prints `?with=all&skip=…` (memos, request, list of files
+  saying which are added) and `PdfBundle` (PDFsharp 6.2.0, MIT) appends PDF pages and PNG/JPEG pictures (one per Letter
+  page). Word/Excel/other files, damaged or password-protected PDFs, GIF/WEBP/HEIC are listed, not added; at most 100 MB
+  of attachments per PDF. (c) only for people who may see the request's students (as memo "Download PDF"); shares the
+  memo PDF rate limit. Before completion, Print is the plain printout as before.
+- Unverified: the combined PDF and PDFsharp under IIS on the real server (CI runs the unit tests on Windows).
+
 ## Change history (full queue entries, moved from QUEUE.md in #78)
 
 Newest first. Short list in `docs/QUEUE.md`.
