@@ -7,7 +7,8 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- #98 Form page header (e.g. "Tuition Reimbursement Request" under the letterhead): remove the purple gradient
+  background — plain background instead.
 
 ## Done
 
