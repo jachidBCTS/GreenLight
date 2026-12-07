@@ -254,7 +254,7 @@
             <form method="post" asp-page-handler="LinkGroup" class="forward-form">
                 <label class="lbl" for="group-other">Link with request number</label>
                 <input id="group-other" name="other" type="text" inputmode="numeric" required maxlength="12" placeholder="For example 412" autocomplete="off" />
-                <p class="muted small" data-tip>For requests that belong together, such as everyone going to the same conference. Approvers then see them side by side here and next to each other on their Approvals page. Each person still sees only the requests they could already open.</p>
+                <p class="muted small" data-tip>For requests that belong together, such as everyone going to the same conference. Approvers then see them side by side here and next to each other on their Approvals page. You can link requests you sent or manage. Each person still sees only the requests they could already open.</p>
                 <div class="actions"><button class="btn">Link</button>
                     @if (Model.Run.GroupId is not null) { <button class="btn ghost-danger" formaction="?handler=UnlinkGroup" formnovalidate>Take this one out of the group</button> }</div>
             </form>
