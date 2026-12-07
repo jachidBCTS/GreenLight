@@ -7,7 +7,9 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- #96 Print page of a request: don't show approvals or history. After the request is complete, offer three print
+  choices in this order: (a) just the request, (b) the memo (if the request has one) + the request, (c) the memo,
+  the request and all attachments.
 
 ## Done
 
