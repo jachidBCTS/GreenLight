@@ -13,7 +13,7 @@ It is rule-based on purpose: **no AI in workflows**.
 ```
 src/SchoolFlow.Core    formulas, form logic (FormEvaluator), workflow engine, validator, Freshservice client
 src/SchoolFlow.Web     Razor Pages, API controllers, services, EF Core + migrations, wwwroot js/css
-tests/                 xUnit tests and tests/e2e/smoke.js (Playwright)
+tests/                 xUnit tests and tests/e2e/run.js + areas/ (Playwright)
 deploy/, docs/         install scripts, server guide, NOTES.md (design decisions), QUEUE.md (change log)
 ```
 

@@ -7,14 +7,13 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- #95 Split the browser test (`tests/e2e/smoke.js`, ~2,100 lines) into one file per area (forms, builder,
-  emails, memos, …) with a shared helper file and one runner, so a batch only reads the parts it touches.
-  Same checks and screenshot names; seeded workflow IDs 1–5 stay stable; update the CLAUDE.md command if it changes.
+(none)
 
 ## Done
 
 One line per item; details are in `docs/NOTES.md` (search for the number).
 
+- #95 Browser test split into areas (Dec 7): `tests/e2e/run.js` runs `tests/e2e/areas/*.js` in order; helpers in `helpers.js`.
 - #88–#94 From the whole-app feature review (Dec 5): replace a person, admin sets a stand-in, cancel after approval,
   search the request list, reports by school year, new school year checklist, linked group requests.
 - #80–#87 Fixes from the #79 review (Dec 5): builder people boxes suggest staff, audit log in plain words, "Greenlight"

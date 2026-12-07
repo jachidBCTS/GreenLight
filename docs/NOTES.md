@@ -1050,6 +1050,17 @@ Four findings, all checked against the code and fixed (unit tests in `RunService
   also drops any job whose request is Cancelled. Already-saved PDFs stay. Audit entry saved with the cancellation;
   `_submitterAlreadyTold` reset in `finally`.
 
+## Dec 7, 2026 (queue #95, browser test split into areas)
+
+- `tests/e2e/smoke.js` (~2,100 lines) moved verbatim into `tests/e2e/areas/NN-name.js` (23 files, one per area; the
+  old numbered `note('N. ...')` sections kept, 2–4 purchase/approval/webhook, 6–7 builder and 13d* travel grouped).
+  `helpers.js` holds S (out dir), base (url), problems, note, check, login; `run.js` opens the browser and runs
+  the areas in order, passing a context object `c` (page, ctx, browser, field, getJson, submitTrip, post).
+- Same checks, messages, screenshot names and "ALL CHECKS PASSED" output. Areas depend on earlier ones (database
+  state and values in `c`), so there is no option to run only some; `smoke.js` is a 3-line shim that runs run.js.
+- To find a check: `grep -rn "<message>" tests/e2e/areas`. New checks go into the matching area (or a new numbered
+  file added to the list in run.js); a value a later area needs goes into `c` with `Object.assign(c, { ... })`.
+
 ## Change history (full queue entries, moved from QUEUE.md in #78)
 
 Newest first. Short list in `docs/QUEUE.md`.
