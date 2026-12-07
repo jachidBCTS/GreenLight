@@ -1350,11 +1350,18 @@ public sealed partial class RunService
                 run.Version++;
                 run.UpdatedAt = now;
             }
-            dropped++;
+            // Saved one step at a time, so a request changed at the same moment waits for the next pass on its own.
+            try
+            {
+                await _db.SaveChangesAsync(ct);
+                dropped++;
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                foreach (var entry in _db.ChangeTracker.Entries().Where(e => e.State != EntityState.Unchanged).ToList())
+                    entry.State = EntityState.Detached;
+            }
         }
-        if (dropped == 0) return 0;
-        try { await _db.SaveChangesAsync(ct); }
-        catch (DbUpdateConcurrencyException) { _db.ChangeTracker.Clear(); return 0; }   // a request changed at the same moment: next pass
         return dropped;
     }
 

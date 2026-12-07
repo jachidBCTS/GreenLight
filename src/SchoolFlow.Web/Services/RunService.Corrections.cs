@@ -67,7 +67,7 @@ public sealed partial class RunService
         var result = FormEvaluator.Evaluate(form, full, ambient, departments: await ActiveDepartmentsAsync(ct), locations: await ActiveLocationsAsync(ct),
             attachments: files, closedDays: await _calendar.ClosedDaysAsync(ct), allowedDomains: _domains,
             perDiem: _perDiem is null ? null : await _perDiem.DirectoryForAsync(form, full, ct),
-            staff: await StaffForAsync(open.Fields, full, ct, email, run.SubmitterEmail), places: await _calendar.PlacesAsync(ct),
+            staff: await StaffForAsync(form.Fields, full, ct, email, run.SubmitterEmail), places: await _calendar.PlacesAsync(ct),
             locked: locked);
         DistrictAddresses.Check(open.Definition, result, _domains);
         return (result, state);
@@ -135,12 +135,18 @@ public sealed partial class RunService
                 $"{Short(previous.GetValueOrDefault(f.Key) ?? "")} → {Short(Shown(f, after.GetValueOrDefault(f.Key)))}")).ToList();
         foreach (var (key, value) in after) state.Context[key] = value;
         RememberPrevious(state.Context, def.Form.Fields, previous);
-        var department = def.Form.Fields.Where(f => f.Type == FieldTypes.Department && editable.Contains(f.Key))
-            .Select(f => state.Context.GetValueOrDefault(f.Key)).OfType<Dictionary<string, object?>>().FirstOrDefault();
+        var departmentFields = def.Form.Fields.Where(f => f.Type == FieldTypes.Department && editable.Contains(f.Key)).ToList();
+        var department = departmentFields.Select(f => state.Context.GetValueOrDefault(f.Key)).OfType<Dictionary<string, object?>>().FirstOrDefault();
         if (department is not null && Values.TryToNumber(department.GetValueOrDefault("id"), out var departmentId))
         {
             if (!run.IsTest) run.DepartmentId = (long)departmentId;
             run.DepartmentName = Values.ToText(department.GetValueOrDefault("name"));
+        }
+        else if (departmentFields.Count > 0)
+        {
+            // An optional department cleared: its final approvers no longer see the request.
+            run.DepartmentId = null;
+            run.DepartmentName = "";
         }
 
         var who = string.IsNullOrWhiteSpace(name) ? email : $"{name} ({email})";

@@ -57,6 +57,7 @@ public class IndexModel : PageModel
         var needle = ";" + email + ";";
         Pending = email.Length == 0 ? new() : await _db.ApprovalTasks.AsNoTracking()
             .Where(t => t.Status == ApprovalStatus.Pending && (t.Assignees.Contains(needle) || t.Extra.Contains(needle)) && !t.ApprovedBy.Contains(needle)).OrderBy(t => t.CreatedAt).ToListAsync();
+        Pending = await StandIns.WithoutEndedAsync(_db, Pending, email, HttpContext.RequestAborted);
     }
 
     public async Task<Microsoft.AspNetCore.Mvc.IActionResult> OnPostDeleteDraftAsync(int id)

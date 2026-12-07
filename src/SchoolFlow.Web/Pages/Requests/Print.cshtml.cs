@@ -83,7 +83,7 @@ public class PrintModel : DetailModel
             var name = PdfFileName.Make($"{Run.WorkflowName} - {Run.Id} - complete".Replace("{", "(").Replace("}", ")"), new Dictionary<string, string>(), Run.Id);
             return File(pdf, "application/pdf", name);
         }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception or HttpRequestException)
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception or HttpRequestException or PdfSharp.PdfSharpException)
         {
             PdfError = "The PDF could not be made: " + ex.Message + " Use “Print” and choose “Save as PDF” instead.";
             return Page();

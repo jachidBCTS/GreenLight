@@ -280,6 +280,27 @@ public static class StandIns
             .Select(d => d.FromEmail).ToListAsync(ct)).Select(e => e.ToLowerInvariant()).ToHashSet();
     }
 
+    /// <summary>
+    /// Waiting steps <paramref name="email"/> could act on only through a stand-in that is over: hidden from their
+    /// lists and the request page even before the clean-up (FollowUpWorker) has taken them off.
+    /// </summary>
+    public static async Task<HashSet<int>> EndedOnlyAsync(AppDbContext db, IEnumerable<ApprovalTask> tasks, string email, CancellationToken ct = default)
+    {
+        var check = tasks.Where(t => t.Status == ApprovalStatus.Pending && OnlyStandingIn(t, email)).ToList();
+        if (check.Count == 0) return new HashSet<int>();
+        var active = await ActiveForAsync(db, email, ct);
+        var me = email.Trim().ToLowerInvariant();
+        return check.Where(t => !t.StandInPairs.Any(p => p.StandIn.ToLowerInvariant() == me && active.Contains(p.For.ToLowerInvariant())))
+            .Select(t => t.Id).ToHashSet();
+    }
+
+    /// <summary>The tasks without those <see cref="EndedOnlyAsync"/> finds.</summary>
+    public static async Task<List<ApprovalTask>> WithoutEndedAsync(AppDbContext db, List<ApprovalTask> tasks, string email, CancellationToken ct = default)
+    {
+        var ended = await EndedOnlyAsync(db, tasks, email, ct);
+        return ended.Count == 0 ? tasks : tasks.Where(t => !ended.Contains(t.Id)).ToList();
+    }
+
     /// <summary>Removes the step's stand-ins whose time is over (or whose stand-in was removed). True when any were.</summary>
     public static async Task<bool> PruneAsync(AppDbContext db, ApprovalTask task, CancellationToken ct = default)
     {
