@@ -41,7 +41,24 @@ public class DetailModel : PageModel
 
     public sealed record FileLink(string Name, string Size, string Url);
     public sealed record Answer(string Label, string Value, List<string>? Columns = null, List<List<string>>? Rows = null, List<FileLink>? Files = null, bool Heading = false,
-        string? PreviousValue = null, DateTime? SignedAt = null, string? SignatureUrl = null, bool Waiting = false);
+        string? PreviousValue = null, DateTime? SignedAt = null, string? SignatureUrl = null, bool Waiting = false)
+    {
+        /// <summary>Printout only (queue #103): "section", "break", "instructions" or "worksheet" for the form's layout
+        /// pieces; empty for an answer.</summary>
+        public string Kind { get; init; } = "";
+        /// <summary>Printout only: a "half" field, drawn next to its neighbour as on the form.</summary>
+        public bool Half { get; init; }
+        /// <summary>Printout only: a question left blank, drawn as an empty box.</summary>
+        public bool Blank { get; init; }
+        /// <summary>Printout only: a worksheet's rows with the answers in their places.</summary>
+        public List<WorksheetLine>? Lines { get; init; }
+    }
+    /// <summary>One worksheet row on the printout: its description is text pieces and answers (IsValue).</summary>
+    public sealed record WorksheetLine(string Number, string Item, List<(string Text, bool IsValue)> Description, string Cost, bool HasCost, bool IsSum);
+    /// <summary>Printout (queue #103): lay the answers out like the form — sections, side-by-side fields, worksheets,
+    /// empty boxes for questions left blank; fields hidden by a "show only when" rule stay out. The request page keeps
+    /// its compact list.</summary>
+    protected bool LayoutLikeForm { get; init; }
     /// <summary>Tasks (fill-in steps) waiting for this person on this request.</summary>
     public List<ApprovalTask> MyWork { get; private set; } = new();
     public string TaskFormJson { get; private set; } = "{}";
@@ -269,6 +286,8 @@ public class DetailModel : PageModel
         SeesStudents = seesStudents && !RosterProblem;
         // Queue #70: memos are shown on the request page, above the approval, so the approver reads them first.
         MemoViews = Memos.Select(m => MemoView.Build(m, LoadedContext, SeesStudents, RosterProblem)).ToList();
+        // Queue #101: each memo with its letterhead, as on the memo page and its PDF (the memo step's own, else the form's).
+        foreach (var view in MemoViews) view.LetterheadUrl = await Letterhead.UrlOfAsync(_db, view.Made.LetterheadId) ?? LetterheadUrl;
         // How answers read before the latest change ("Edited · was: …").
         var previous = context.GetValueOrDefault("_previous") as Dictionary<string, object?>;
         // The journey: what has happened, where it is now (and whose desk), and what is still to come.
@@ -303,8 +322,39 @@ public class DetailModel : PageModel
 
         void AddAnswers(IEnumerable<FieldDef> answered, DateTime signedAt)
         {
-        foreach (var listed in answered.Where(f => !FieldTypes.IsLayout(f.Type) || f.Type == FieldTypes.TaskAnswer))
+        var all = answered.ToList();
+        var byKey = new Dictionary<string, FieldDef>(StringComparer.OrdinalIgnoreCase);
+        foreach (var x in all.Where(x => !string.IsNullOrWhiteSpace(x.Key))) byKey.TryAdd(x.Key, x);
+        // Printout: fields a worksheet draws inside its rows are shown there, not again on their own.
+        var held = LayoutLikeForm
+            ? all.Where(x => x.Type == FieldTypes.Worksheet).SelectMany(x => x.Rows ?? new List<WorksheetRow>()).SelectMany(r => r.FieldKeys())
+                .ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : new HashSet<string>();
+        FieldDef listed = null!;
+        foreach (var item in all.Where(f => LayoutLikeForm || !FieldTypes.IsLayout(f.Type) || f.Type == FieldTypes.TaskAnswer))
         {
+            listed = item;
+            if (LayoutLikeForm)
+            {
+                if (held.Contains(listed.Key) || !Shown(listed)) continue;
+                switch (listed.Type)
+                {
+                    case FieldTypes.Section or FieldTypes.Page:
+                        Fields.Add(new Answer(listed.Label, listed.Help ?? "") { Kind = "section" });
+                        continue;
+                    case FieldTypes.Break:
+                        Fields.Add(new Answer("", "") { Kind = "break" });
+                        continue;
+                    case FieldTypes.Instructions:
+                        Fields.Add(new Answer(listed.Label, listed.Help ?? "") { Kind = "instructions" });
+                        continue;
+                    case FieldTypes.Worksheet:
+                        // A page break just above with the same title already names it (as on the form).
+                        var sheetTitle = all.Any(x => x.Type == FieldTypes.Page && x.Label == listed.Label) ? "" : listed.Label;
+                        Fields.Add(new Answer(sheetTitle, listed.Help ?? "") { Kind = "worksheet", Lines = WorksheetLines(listed, byKey) });
+                        continue;
+                }
+            }
             var f = listed;
             var fieldSignedAt = signedAt;
             if (listed.Type == FieldTypes.TaskAnswer)
@@ -319,7 +369,8 @@ public class DetailModel : PageModel
                 if (Values.IsBlank(context.GetValueOrDefault(source.Key)))
                 {
                     if (!RunStatus.IsFinished(run.Status))
-                        Fields.Add(new Answer(listed.Label, "Filled in by " + (string.IsNullOrWhiteSpace(step.Label) ? "a later task" : step.Label), Waiting: true));
+                        Add(new Answer(listed.Label, "Filled in by " + (string.IsNullOrWhiteSpace(step.Label) ? "a later task" : step.Label), Waiting: true));
+                    else if (LayoutLikeForm) Add(new Answer(listed.Label, "") { Blank = true });
                     continue;
                 }
                 f = new FieldDef { Key = source.Key, Label = listed.Label, Type = source.Type, Format = source.Format, Decimals = source.Decimals, Columns = source.Columns };
@@ -330,22 +381,27 @@ public class DetailModel : PageModel
             {
                 if (Values.IsBlank(value))
                 {
-                    Fields.Add(new Answer(f.Label, RunStatus.IsFinished(run.Status) ? "Not signed"
+                    Add(new Answer(f.Label, RunStatus.IsFinished(run.Status) ? "Not signed"
                         : $"To be signed by {SchoolFlow.Core.Workflows.ApproverSignatures.Who(signingStep)}", Waiting: true));
                     continue;
                 }
                 fieldSignedAt = SchoolFlow.Core.Workflows.ApproverSignatures.SignedAt(context, f.Key) ?? tasks.Where(t => t.NodeId == signingStep.Node.Id && t.Status == ApprovalStatus.Approved)
                     .OrderBy(t => t.Id).LastOrDefault()?.DecidedAt ?? signedAt;
             }
-            if (Values.IsBlank(value)) continue; // hidden or unanswered (an unticked box is "No", not blank)
+            if (Values.IsBlank(value))
+            {
+                // Hidden or unanswered (an unticked box is "No", not blank); the printout keeps an empty box (queue #103).
+                if (LayoutLikeForm) Add(new Answer(f.Label, "") { Blank = true });
+                continue;
+            }
             if (!seesStudents && studentKeys.Contains(f.Key))
             {
-                Fields.Add(new Answer(f.Label, "Restricted — you do not have access to student information."));
+                Add(new Answer(f.Label, "Restricted — you do not have access to student information."));
                 continue;
             }
             if (f.Type == FieldTypes.Attachments && value is List<object?> uploaded)
             {
-                Fields.Add(new Answer(f.Label, "", Files: uploaded.OfType<Dictionary<string, object?>>().Select(file => new FileLink(
+                Add(new Answer(f.Label, "", Files: uploaded.OfType<Dictionary<string, object?>>().Select(file => new FileLink(
                     Values.ToText(file.GetValueOrDefault("name")),
                     AttachmentService.DisplaySize(Values.TryToNumber(file.GetValueOrDefault("size"), out var bytes) ? (long)bytes : 0),
                     "/files/" + Uri.EscapeDataString(Values.ToText(file.GetValueOrDefault("id"))))).ToList(), PreviousValue: Was(f.Key)));
@@ -353,20 +409,56 @@ public class DetailModel : PageModel
             else if (f.Type == FieldTypes.Table && value is List<object?> rows)
             {
                 var columns = f.Columns ?? new List<ColumnDef>();
-                Fields.Add(new Answer(f.Label, "", columns.Select(c => c.Label).ToList(),
+                Add(new Answer(f.Label, "", columns.Select(c => c.Label).ToList(),
                     rows.OfType<Dictionary<string, object?>>()
                         .Select(r => columns.Select(c => Ui.Display(r.GetValueOrDefault(c.Key), c.Type, c.Format, c.Decimals)).ToList()).ToList(),
                     PreviousValue: Was(f.Key)));
             }
             else if (f.Type == FieldTypes.Signature)
             {
-                Fields.Add(new Answer(f.Label, Values.ToText(value).Trim(), PreviousValue: Was(f.Key), SignedAt: fieldSignedAt,
+                Add(new Answer(f.Label, Values.ToText(value).Trim(), PreviousValue: Was(f.Key), SignedAt: fieldSignedAt,
                     SignatureUrl: Signatures.PictureFor(context, f.Key) is not null ? Signatures.UrlFor(run.Id, f.Key) : null));
             }
             else
             {
-                Fields.Add(new Answer(f.Label, Ui.Display(value, f.Type, f.Format, f.Decimals), PreviousValue: Was(f.Key)));
+                Add(new Answer(f.Label, Ui.Display(value, f.Type, f.Format, f.Decimals), PreviousValue: Was(f.Key)));
             }
+        }
+
+        void Add(Answer answer) =>
+            Fields.Add(LayoutLikeForm && listed.Width == "half" && listed.Type is not (FieldTypes.Table or FieldTypes.TextArea or FieldTypes.ApprovalChain or FieldTypes.Attachments)
+                ? answer with { Half = true } : answer);
+
+        // A "show only when" rule decides as on the form; a broken rule shows the field (as FormEvaluator does).
+        bool Shown(FieldDef field)
+        {
+            if (string.IsNullOrWhiteSpace(field.VisibleWhen)) return true;
+            try { return Values.ToBool(Formula.Evaluate(field.VisibleWhen, new Scope(context))); }
+            catch (Exception) { return true; }
+        }
+
+        List<WorksheetLine> WorksheetLines(FieldDef sheet, Dictionary<string, FieldDef> fieldsByKey)
+        {
+            string Show(string key) => fieldsByKey.TryGetValue(key, out var cell) && Shown(cell) && context.GetValueOrDefault(cell.Key) is { } v && !Values.IsBlank(v)
+                ? Ui.Display(v, cell.Type, cell.Format, cell.Decimals) : "";
+            var lines = new List<WorksheetLine>();
+            foreach (var row in sheet.Rows ?? new List<WorksheetRow>())
+            {
+                var text = row.Description ?? "";
+                var parts = new List<(string Text, bool IsValue)>();
+                var last = 0;
+                foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, @"\{([A-Za-z_][A-Za-z0-9_]*)\}"))
+                {
+                    if (m.Index > last && text[last..m.Index].Trim() is { Length: > 0 } before) parts.Add((before, false));
+                    if (fieldsByKey.ContainsKey(m.Groups[1].Value)) parts.Add((Show(m.Groups[1].Value), true));
+                    last = m.Index + m.Length;
+                }
+                if (last < text.Length && text[last..].Trim() is { Length: > 0 } after) parts.Add((after, false));
+                var costKey = (row.Cost ?? "").Trim();
+                lines.Add(new WorksheetLine(row.Number ?? "", row.Item ?? "", parts, costKey.Length > 0 ? Show(costKey) : "", costKey.Length > 0 && fieldsByKey.ContainsKey(costKey),
+                    string.IsNullOrEmpty(row.Number) && string.IsNullOrEmpty(row.Item) && !text.Contains('{')));
+            }
+            return lines;
         }
         }
     }

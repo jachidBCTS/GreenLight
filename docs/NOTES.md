@@ -1118,6 +1118,33 @@ All checked against the code and fixed; unit tests in `RunServiceTests.Dec7.cs` 
   memo PDF rate limit. Before completion, Print is the plain printout as before.
 - Unverified: the combined PDF and PDFsharp under IIS on the real server (CI runs the unit tests on Windows).
 
+## Dec 7, 2026 batch (queue #98 form header, #99 centered titles, #100 request page right column)
+
+- **#98 Form header** (owner Dec 7): `.form-head` has a plain white background (the tone gradient is gone); the thin
+  coloured line on top stays. Applies to Start, Revise and the builder preview (all use `.form-head`).
+- **#99 Centered form title** (owner Dec 7): `.form-head` centres icon + title + description; the printout's
+  `.print-head` is a centred column (form name, "Request #", status under it). PDFs are made from the printout page,
+  so they follow. Memo pages keep their own memo layout.
+- **#100 Right-hand column on the request page** (owner chose Option B from mock-ups, Dec 7): when the viewer has an
+  approval or task waiting (`MyTasks`/`MyWork` not empty), `Detail.cshtml` wraps the page in `.detail-cols.split`:
+  request on the left, the task/approval box(es) + Discussion in `.detail-side` on the right (440px), `position: sticky`
+  with its own scroll bar when taller than the screen. Only at 1200px+ wide and on screen (not print); the page widens
+  to 1400px (`.main:has(> .detail-cols.split)`). Otherwise one column as before. "Waiting: …" boxes (admins/owners
+  passing on someone else's step) now sit above the task/approval boxes, in the left column. Unverified: a long
+  memo-wording task in the narrow column is usable but cramped; owner to try it.
+
+## Dec 7, 2026 batch 2 (queue #101 memo letterhead on the request page, #102 Progress last)
+
+- **#101 Memo letterhead on the request page** (owner Dec 7): each memo shown on the request page now has its
+  letterhead above it, the same one as the memo page and PDF (the memo step's own `FrozenMemo.LetterheadId`, else the
+  form's). `MemoView.LetterheadUrl`, set in `DetailModel.LoadAsync`. Replaces the "no letterhead on the request page"
+  choice from #70.
+- **#102 Progress is the last section** (owner Dec 7): moved below memos, help desk ticket, group/share boxes and
+  "Waiting:" boxes. Owner chose: on one column, Discussion stays last. On one column (phones, narrow screens, no task
+  waiting) the approval/task boxes come before Progress: `.detail-main`/`.detail-side` are `display: contents` there and
+  `.detail-cols` is a flex column with `#progress` order 1, `#discussion` order 2; the wide two-column layout (#100) is
+  unchanged, with Progress last in the left column.
+
 ## Change history (full queue entries, moved from QUEUE.md in #78)
 
 Newest first. Short list in `docs/QUEUE.md`.
@@ -1255,3 +1282,17 @@ Newest first. Short list in `docs/QUEUE.md`.
   `EmailOutboxWorker.ProcessDigestsAsync`; school days only; urgent = sent back, escalated, overdue.
 - #14 Signature picture (Nov 24): menu → My Signature uploads a PNG (600 × 200 recommended, 500 KB);
   "Sign" then signs with it (server attaches only the signer's own picture); request page + printout show it.
+
+## Dec 7, 2026 batch (queue #103 printout laid out like the form)
+
+- **#103 Printout like the form** (owner Dec 7: printouts + PDFs only; blanks as empty boxes; fields hidden by a
+  "show only when" rule left out): `PrintModel` sets `DetailModel.LayoutLikeForm`, so `AddAnswers` also lists the
+  form's layout pieces (`Answer.Kind` = section/break/instructions/worksheet), marks "half" fields (`Half`; never
+  tables, long text, approval chains, attachments) and adds empty answers (`Blank`) for visible questions left blank.
+  Visibility = the field's own `VisibleWhen` evaluated on the stored answers (broken rule → shown, as FormEvaluator).
+  Worksheet rows show the answers in their places (`WorksheetLine`); fields a worksheet holds are not repeated; its
+  title is dropped when a page break above has the same title (as the form does). `Print.cshtml` draws `.pf` (two-column
+  grid, label above a box; one column under 640px); worksheet reuses the form's `.ws` styles. All PDFs made from the
+  printout (download, combined PDF, network folder #51) follow. The request page keeps the compact `.answers` list.
+  Browser test: travel printout checks in `13-travel.js` (shots 103, 103b).
+- Unverified: real printer page breaks on a long form (sections/rows avoid breaking inside, untested on paper).

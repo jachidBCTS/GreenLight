@@ -245,6 +245,16 @@ module.exports = async (c) => {
   check(await page.locator('.answers dt:has-text("Amount to reimburse") .edit-badge').count() === 0, 'a task done for the first time is not marked as edited');
   check(true, 'reconciliation completes the request');
   await page.screenshot({ path: S + '/shots/53-travel-complete.png', fullPage: true });
+  // #103: the printout lays the answers out like the form.
+  await page.goto(travelUrl.replace('/Detail/', '/Print/'));
+  const sheetCells = await page.locator('.pf-ws .pf-cell').allTextContents();
+  check(await page.locator('.pf-section').count() > 0 && await page.locator('.pf-field.half').count() > 0 && sheetCells.some((c) => c.includes('$')),
+    'the travel printout has the form\'s sections, side-by-side fields and the worksheet with its amounts (#103)');
+  check(await page.locator('.answers').count() === 0, 'the printout no longer uses the plain answer list (#103)');
+  await page.screenshot({ path: S + '/shots/103-travel-print.png', fullPage: true });
+  await page.emulateMedia({ media: 'print' });
+  await page.screenshot({ path: S + '/shots/103b-travel-print-paper.png', fullPage: true });
+  await page.emulateMedia({ media: 'screen' });
 
   await page.goto(base + '/Admin/Teams');
   check(await page.locator('details.team-card').count() === 7 && await page.locator('details.team-card[open]').count() === 0 && (await page.locator('body').textContent()).includes('used by Request for Work Related Travel'), 'admins manage the starter teams in one place, each folded until opened');

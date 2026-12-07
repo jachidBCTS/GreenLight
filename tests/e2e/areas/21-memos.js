@@ -44,6 +44,11 @@ module.exports = async (c) => {
   await page.setInputFiles('#import-file', S + '/memo.schoolflow.json');
   await page.waitForURL(/Builder\/Edit\/\d+/);
   const memoFormId = Number(page.url().split('/').pop());
+  // Queue #101: the form's letterhead (from area 13v) shows above its memo on the request page too.
+  await page.waitForSelector('.bld-tabs');
+  await page.click('.bld-tabs button:has-text("Settings")');
+  await page.locator('section.bld-settings:has(h3:text-is("Letterhead")) select').selectOption({ label: 'District letterhead' });
+  await page.waitForSelector('.letterhead-preview img');
   await page.waitForSelector('.bld-title');
   const memoPublished = await page.evaluate(async (id) => {
     const w = await window.SF.api('GET', '/api/builder/' + id);
@@ -81,7 +86,12 @@ module.exports = async (c) => {
   await page.waitForSelector('.memo-inline');
   check(await page.locator('.memo-inline .pill.warn').count() === 0 && await page.locator('.memo-inline a:has-text("Download PDF")').count() === 1, 'the memo is final and can be downloaded');
   await page.screenshot({ path: S + '/shots/89b-request-memo-inline.png', fullPage: true });
+  const inlineLetterheads = await page.locator('.memo-inline img.letterhead').count();
+  const tops = async (sel) => (await page.locator(sel).first().boundingBox()).y;
+  check(await tops('.memo-inline') < await tops('#progress') && await tops('#progress') < await tops('#discussion'),
+    'Progress comes after the memo and before Discussion (queue #102)');
   await page.goto(base + '/Requests/Memo/' + (await page.locator('.memo-inline a:has-text("Open")').getAttribute('href')).split('/').pop());
+  check(inlineLetterheads === 1 && await page.locator('.memo-page img.letterhead').count() === 1, 'the request page shows the same memo letterhead as the memo page (queue #101)');
   const memoPage = await page.locator('.memo-page').textContent();
   check(memoPage.includes('Home Instruction Request for M.O. – BCA') && memoPage.includes('a BCA student, M.O., which began November 23, 2026') && memoPage.includes('$97.00 an hour'),
     'the memo shows the student initials, dates, rate and the checked wording');

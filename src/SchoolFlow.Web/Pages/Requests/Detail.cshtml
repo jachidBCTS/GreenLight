@@ -96,6 +96,9 @@
     </div>
 }
 
+@{ var split = Model.MyWork.Count > 0 || Model.MyTasks.Count > 0; }
+<div class="detail-cols@(split ? " split" : "")">
+<div class="detail-main">
 @if (Model.Stops.Count > 0)
 {
     var total = Model.Stops.Count;
@@ -227,22 +230,6 @@
     </section>
 }
 
-<details class="panel fold" id="progress">
-    <summary><h2>Progress <span class="muted small">(@Model.Events.Count)</span></h2></summary>
-    <ol class="timeline">
-        @foreach (var e in Model.Events)
-        {
-            <li class="tl-@e.Kind">
-                <span class="tl-dot"></span>
-                <div><div class="tl-msg">@e.Message</div><div class="muted small">@Ui.When(e.At)</div></div>
-            </li>
-        }
-        @if (RunStatus.IsWaitingOnPeople(Model.Run.Status) && Model.PendingAssignees.Count > 0)
-        {
-            <li class="tl-pending"><span class="tl-dot"></span><div><div class="tl-msg">Waiting on @string.Join(", ", Model.PendingAssignees)</div></div></li>
-        }
-    </ol>
-</details>
 
 @if (Model.PdfProblem is string pdfProblem)
 {
@@ -326,11 +313,56 @@
         </div>
         @if (view.Restricted) { <p class="muted small">Student details are hidden: you do not have access to this request's students.</p> }
         <div class="memo-page memo-sheet">
+            @if (view.LetterheadUrl is string memoLetterhead) { <img class="letterhead print-letterhead" src="@memoLetterhead" alt="@Model.Run.WorkflowName letterhead" /> }
             <partial name="_MemoBody" model="view" />
         </div>
     </details>
 }
 
+@foreach (var task in Model.OthersWaiting)
+{
+    <section class="panel">
+        <h2>Waiting: @task.Title</h2>
+        <p class="muted">Waiting for @string.Join(", ", task.AssigneeList). As @(User.IsAdmin() ? "an admin" : "an owner of this workflow") you can pass it to someone else.</p>
+        @if (Model.CanForward.Contains(task.Id))
+        {
+            <details class="forward">
+                <summary>Pass to someone else</summary>
+                <form method="post" asp-page-handler="Forward" class="forward-form">
+                    <input type="hidden" name="taskId" value="@task.Id" />
+                    <label class="lbl" for="to-@task.Id">Their email address</label>
+                    <input id="to-@task.Id" name="to" type="email" required maxlength="254" autocomplete="off" data-people />
+                    <label class="lbl" for="note-@task.Id">Note <span class="muted">(optional, sent to them)</span></label>
+                    <input id="note-@task.Id" name="note" type="text" maxlength="1000" />
+                    <p class="muted small" data-tip>@(task.IsAssignedTo(User.Email()) ? "They take your place on this step." : task.StandsInFor(User.Email()) is { } covered ? $"They take the place of {covered}, whom you stand in for." : "They replace everyone this step is waiting for.") It is recorded on the request and in the audit log.</p>
+                    <div class="actions"><button class="btn">Pass it on</button></div>
+                </form>
+            </details>
+        }
+    </section>
+}
+
+@* Queue #102: Progress is the last section of the request (on one column only Discussion comes after it; css). *@
+<details class="panel fold" id="progress">
+    <summary><h2>Progress <span class="muted small">(@Model.Events.Count)</span></h2></summary>
+    <ol class="timeline">
+        @foreach (var e in Model.Events)
+        {
+            <li class="tl-@e.Kind">
+                <span class="tl-dot"></span>
+                <div><div class="tl-msg">@e.Message</div><div class="muted small">@Ui.When(e.At)</div></div>
+            </li>
+        }
+        @if (RunStatus.IsWaitingOnPeople(Model.Run.Status) && Model.PendingAssignees.Count > 0)
+        {
+            <li class="tl-pending"><span class="tl-dot"></span><div><div class="tl-msg">Waiting on @string.Join(", ", Model.PendingAssignees)</div></div></li>
+        }
+    </ol>
+</details>
+</div>
+@* Queue #100 (owner chose Option B, Dec 7): with an approval or task waiting for this person, it and the Discussion
+   sit in a right-hand column that stays in view (wide screens only; css .detail-cols.split). *@
+<div class="detail-side">
 @foreach (var task in Model.MyWork.Take(1))
 {
     <section class="panel approve-box task-box">
@@ -436,29 +468,6 @@
     </section>
 }
 
-@foreach (var task in Model.OthersWaiting)
-{
-    <section class="panel">
-        <h2>Waiting: @task.Title</h2>
-        <p class="muted">Waiting for @string.Join(", ", task.AssigneeList). As @(User.IsAdmin() ? "an admin" : "an owner of this workflow") you can pass it to someone else.</p>
-        @if (Model.CanForward.Contains(task.Id))
-        {
-            <details class="forward">
-                <summary>Pass to someone else</summary>
-                <form method="post" asp-page-handler="Forward" class="forward-form">
-                    <input type="hidden" name="taskId" value="@task.Id" />
-                    <label class="lbl" for="to-@task.Id">Their email address</label>
-                    <input id="to-@task.Id" name="to" type="email" required maxlength="254" autocomplete="off" data-people />
-                    <label class="lbl" for="note-@task.Id">Note <span class="muted">(optional, sent to them)</span></label>
-                    <input id="note-@task.Id" name="note" type="text" maxlength="1000" />
-                    <p class="muted small" data-tip>@(task.IsAssignedTo(User.Email()) ? "They take your place on this step." : task.StandsInFor(User.Email()) is { } covered ? $"They take the place of {covered}, whom you stand in for." : "They replace everyone this step is waiting for.") It is recorded on the request and in the audit log.</p>
-                    <div class="actions"><button class="btn">Pass it on</button></div>
-                </form>
-            </details>
-        }
-    </section>
-}
-
 <section class="panel" id="discussion">
     <h2>Discussion</h2>
     @if (Model.Comments.Count == 0) { <p class="muted">Questions and answers about this request appear here. Everyone involved is notified of new messages.</p> }
@@ -496,6 +505,8 @@
     </form>
     }
 </section>
+</div>
+</div>
 @section Scripts {
     @if (Model.MyWork.Count > 0 || Model.CorrectTaskId is not null)
     {

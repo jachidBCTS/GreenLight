@@ -40,34 +40,68 @@
     </dl>
 
     <h2>Request</h2>
-    <dl class="answers">
+    <div class="pf">
         @foreach (var f in Model.Fields)
         {
-            @if (f.Heading)
+            @if (f.Heading || f.Kind == "section")
             {
-                <dt class="answers-head">@f.Label</dt><dd class="answers-head">@f.Value</dd>
+                <div class="pf-section"><h3>@f.Label</h3>@if (f.Value.Length > 0) { <p class="muted small pre">@f.Value</p> }</div>
                 continue;
             }
-            <dt>@f.Label</dt>
-            @if (f.Files is not null) { <dd>@string.Join(", ", f.Files.Select(x => $"{x.Name} ({x.Size})"))</dd> }
-            else if (f.Rows is not null)
+            @if (f.Kind == "break") { <div class="pf-break" aria-hidden="true"></div> continue; }
+            @if (f.Kind == "instructions")
             {
-                <dd class="full"><table class="table compact">
-                    <thead><tr>@foreach (var c in f.Columns!) { <th>@c</th> }</tr></thead>
-                    <tbody>@foreach (var row in f.Rows) { <tr>@foreach (var cell in row) { <td>@cell</td> }</tr> }</tbody>
-                </table></dd>
+                <div class="pf-instructions">@if (f.Label.Length > 0) { <strong>@f.Label</strong> }<p class="pre">@f.Value</p></div>
+                continue;
             }
-            else if (f.SignedAt is DateTime signed)
+            @if (f.Kind == "worksheet")
             {
-                <dd class="print-signature">
-                    @if (f.SignatureUrl is string signature) { <img class="sig-picture" src="@signature" alt="Signature of @f.Value" /> }
-                    else { <span class="sig-name">@f.Value</span> }
-                    <span class="muted small">@(f.SignatureUrl is null ? "" : f.Value + " · ")Signed electronically · @Ui.Local(signed).ToString("MMM d, yyyy h:mm tt")</span>
-                </dd>
+                <div class="pf-wide">
+                    @if (f.Label.Length > 0) { <h3 class="pf-sheet-title">@f.Label</h3> }
+                    @if (f.Value.Length > 0) { <p class="muted small pre">@f.Value</p> }
+                    <div class="ws pf-ws" role="table">
+                        <div class="ws-row ws-head" role="row"><div></div><div>Item</div><div>Description</div><div class="ws-cost">Cost Estimate</div></div>
+                        @foreach (var line in f.Lines!)
+                        {
+                            <div class="ws-row @(line.IsSum ? "is-sum" : "")" role="row">
+                                <div class="ws-no" role="cell">@line.Number</div>
+                                <div class="ws-item" role="cell">@line.Item</div>
+                                <div class="ws-desc" role="cell">
+                                    @foreach (var (text, isValue) in line.Description)
+                                    {
+                                        if (isValue) { <span class="pf-cell">@text</span> } else { <span>@text</span> }
+                                    }
+                                </div>
+                                <div class="ws-cost" role="cell">@if (line.HasCost) { <span class="pf-cell">@line.Cost</span> }</div>
+                            </div>
+                        }
+                    </div>
+                </div>
+                continue;
             }
-            else { <dd class="pre @(f.Waiting ? "muted" : "")">@f.Value</dd> }
+            <div class="pf-field @(f.Half ? "half" : "")">
+                <div class="pf-label">@f.Label</div>
+                @if (f.Blank) { <div class="pf-box is-blank"></div> }
+                else if (f.Files is not null) { <div class="pf-box">@string.Join(", ", f.Files.Select(x => $"{x.Name} ({x.Size})"))</div> }
+                else if (f.Rows is not null)
+                {
+                    <table class="table compact pf-table">
+                        <thead><tr>@foreach (var c in f.Columns!) { <th>@c</th> }</tr></thead>
+                        <tbody>@foreach (var row in f.Rows) { <tr>@foreach (var cell in row) { <td>@cell</td> }</tr> }</tbody>
+                    </table>
+                }
+                else if (f.SignedAt is DateTime signed)
+                {
+                    <div class="print-signature">
+                        @if (f.SignatureUrl is string signature) { <img class="sig-picture" src="@signature" alt="Signature of @f.Value" /> }
+                        else { <span class="sig-name">@f.Value</span> }
+                        <span class="muted small">@(f.SignatureUrl is null ? "" : f.Value + " · ")Signed electronically · @Ui.Local(signed).ToString("MMM d, yyyy h:mm tt")</span>
+                    </div>
+                }
+                else { <div class="pf-box pre @(f.Waiting ? "muted" : "")">@f.Value</div> }
+            </div>
         }
-    </dl>
+    </div>
 
     @if (Model.WithFiles && Model.Files.Count > 0)
     {
