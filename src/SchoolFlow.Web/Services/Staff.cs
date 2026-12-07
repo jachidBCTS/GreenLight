@@ -67,6 +67,23 @@ public sealed class StaffLookup
         return new SchoolFlow.Core.StaffDirectory(true, known);
     }
 
+    /// <summary>
+    /// Queue #105: the buildings (staff-list locations) this person works in, packed as <see cref="Buildings.Pack"/>;
+    /// "" when they are not on the list; null when the list is not connected or could not be read (try again later).
+    /// </summary>
+    public async Task<string?> BuildingsOfAsync(string email, CancellationToken ct)
+    {
+        email = email.Trim().ToLowerInvariant();
+        if (email.Length == 0) return "";
+        if (!_staff.IsConfigured) return null;
+        try { return Buildings.Pack((await _staff.FindByEmailAsync(email, ct)).Select(r => r.Location)); }
+        catch (Exception ex) when (ex is SqlException or InvalidOperationException)
+        {
+            _log.LogWarning(ex, "Could not read the staff list for a requester's building");
+            return null;
+        }
+    }
+
     public async Task<SchoolFlow.Core.StaffInfo?> FindAsync(string email, CancellationToken ct)
     {
         email = email.Trim().ToLowerInvariant();

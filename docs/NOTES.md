@@ -1296,3 +1296,29 @@ Newest first. Short list in `docs/QUEUE.md`.
   printout (download, combined PDF, network folder #51) follow. The request page keeps the compact `.answers` list.
   Browser test: travel printout checks in `13-travel.js` (shots 103, 103b).
 - Unverified: real printer page breaks on a long form (sections/rows avoid breaking inside, untested on paper).
+
+## Dec 7, 2026 batch (queue #104 department on resubmit, #105 building viewers)
+
+- **#104**: `ResubmitAsync` now clears `run.DepartmentId`/`DepartmentName` when the form has a Department field and
+  none is chosen (same as "Correct answers" after the PR #23–#26 review fixes, PR #27).
+- **#105 Building viewers (owner, Dec 7, 2026)**: secretaries and principals read and print every request sent by
+  staff in their building(s). Owner's choices: the **requester's** building (not the building a form is about); one
+  person can watch many buildings; per-form "Hide from building viewers" switch (HR/personnel); **view and print
+  only**, no CSV export, no reports, no emails; principals use the same setting.
+  - `BuildingViewer` table (Email, Building; unique pair), Admin → Building Viewers (`Pages/Admin/BuildingViewers`):
+    add a person with ticked buildings, "Change buildings" fold-out per person, Remove; buildings offered = staff list
+    locations by district (`IStaffDirectory.PlacesAsync`) plus any already given. Changes audited (`buildings.viewer`).
+  - `WorkflowRun.Buildings` = requester's staff-list locations packed `;A;B;` (`Buildings.Pack`), set at submit
+    (`StaffLookup.BuildingsOfAsync`), `null` = not looked up yet, `""` = none. `RunService.FillBuildingsAsync` (each
+    FollowUpWorker pass, 50 requesters) fills older requests and ones sent while the staff list was down; it writes
+    only that column with `ExecuteUpdate` and does **not** bump `Version` (a lookup, not run state). Test requests get "".
+    A person who later moves building keeps their old requests under the old building (snapshot at submit).
+  - Access: `AccessService.CanViewRunAsync` last check `Buildings.CanViewAsync` (not test, building overlaps, form not
+    hidden by its **current published** `Form.HideFromBuildingViewers`). Not in `IsReviewerAsync`/`CanManageRunAsync`,
+    so no private messages, no writing in the discussion, no deciding; students follow the viewer's own student access.
+  - My Requests: scope `buildings` ("My buildings" tab when the person watches any), building filter when they watch
+    more than one; `CanExport` false hides Export/Reports and the export handler returns 404.
+  - Builder: form settings → "Building viewers" → toggle (`hideFromBuildingViewers`, omitted when off).
+  - Migrations `BuildingViewers` (both engines). Tests: `RunServiceTests.BuildingViewers.cs`, browser area 25.
+  - **Not verified against the owner's SQL Server / real staff list yet** (location names come from `ActiveStaff.Location`).
+

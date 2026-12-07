@@ -136,8 +136,8 @@ public sealed partial class RunServiceTests
 
     private static string FormEvaluatorStaff(object? value) => SchoolFlow.Core.Forms.FormEvaluator.StaffEmailOf(value);
 
-    [Fact]
-    public async Task Review3_ClearingAnOptionalDepartment_TakesItOffTheRequest()
+    /// <summary>The purchase form with an optional Department field (Mathematics chosen) that the approver may correct.</summary>
+    private async Task<int> SubmitWithOptionalDepartmentAsync()
     {
         var def = await PurchaseDefinitionAsync();
         var field = def.Form.Fields.Single(f => f.Key == "department");
@@ -158,8 +158,30 @@ public sealed partial class RunServiceTests
             runId = id!.Value;
             Assert.NotNull((await db.Runs.SingleAsync(r => r.Id == runId)).DepartmentId);
         }
+        return runId;
+    }
+
+    [Fact]
+    public async Task Review3_ClearingAnOptionalDepartment_TakesItOffTheRequest()
+    {
+        var runId = await SubmitWithOptionalDepartmentAsync();
         var result = await CorrectAsync(runId, "boss@school.org", new Dictionary<string, object?> { ["department"] = null });
         Assert.True(result.Ok, result.Error);
+        await using var check = Db();
+        var run = await check.Runs.SingleAsync(r => r.Id == runId);
+        Assert.Null(run.DepartmentId);
+        Assert.Equal("", run.DepartmentName);
+    }
+
+    [Fact]
+    public async Task Queue104_ClearingAnOptionalDepartment_OnResubmit_TakesItOffTheRequest()
+    {
+        var runId = await SubmitWithOptionalDepartmentAsync();
+        Assert.True((await ActAsync(runId, "boss@school.org", ApprovalAction.Return, "Wrong department")).Ok);
+        var input = PurchaseInput(600);
+        input.Remove("department");
+        var (form, result) = await ResubmitAsync(runId, input);
+        Assert.True(result.Ok, result.Error + " " + string.Join(" | ", form?.Fields.SelectMany(f => f.Value.Errors.Select(e => f.Key + ": " + e)) ?? Array.Empty<string>()));
         await using var check = Db();
         var run = await check.Runs.SingleAsync(r => r.Id == runId);
         Assert.Null(run.DepartmentId);

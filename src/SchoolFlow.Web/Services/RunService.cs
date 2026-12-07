@@ -209,6 +209,8 @@ public sealed partial class RunService
             if (!test) run.DepartmentId = (long)departmentId;
             run.DepartmentName = Values.ToText(department.GetValueOrDefault("name"));
         }
+        // Queue #105: the requester's building(s), for building viewers; the worker fills it in if the staff list is down.
+        if (!test && _staff is not null) run.Buildings = await _staff.BuildingsOfAsync(email, ct);
         // Every uploaded file on the form, as one list flow steps can use (e.g. to attach them to a ticket).
         var files = CollectFiles(def.Form, form.Values);
         context["attachments"] = files;
@@ -831,6 +833,12 @@ public sealed partial class RunService
             if (!run.IsTest) run.DepartmentId = (long)departmentId;
             run.DepartmentName = Values.ToText(department.GetValueOrDefault("name"));
         }
+        else if (def.Form.Fields.Any(f => f.Type == FieldTypes.Department))
+        {
+            // Queue #104: an optional department cleared: its final approvers no longer see the request.
+            run.DepartmentId = null;
+            run.DepartmentName = "";
+        }
 
         state.NewEvents.Add(new RunEvent(DateTime.Now, state.CurrentNodeId, "info",
             $"Resubmitted with changes by {name}{Adjusted(adjusted)}."));
@@ -1363,6 +1371,27 @@ public sealed partial class RunService
             }
         }
         return dropped;
+    }
+
+    /// <summary>
+    /// Queue #105, run by FollowUpWorker: fills in the requester's building(s) on requests that do not have them yet
+    /// (sent before building viewers existed, or while the staff list could not be read). A few requesters per pass.
+    /// Only the Buildings column is written, so nobody's change to the request is held up (no Version change: it is
+    /// not part of the request's state).
+    /// </summary>
+    public async Task<int> FillBuildingsAsync(CancellationToken ct, int people = 50)
+    {
+        if (_staff is null || !_staff.IsConfigured) return 0;
+        // Test requests are never shown to building viewers.
+        var filled = await _db.Runs.Where(r => r.Buildings == null && r.IsTest).ExecuteUpdateAsync(s => s.SetProperty(r => r.Buildings, ""), ct);
+        var emails = await _db.Runs.AsNoTracking().Where(r => r.Buildings == null).Select(r => r.SubmitterEmail).Distinct().Take(people).ToListAsync(ct);
+        foreach (var email in emails)
+        {
+            if (await _staff.BuildingsOfAsync(email, ct) is not { } buildings) continue;
+            filled += await _db.Runs.Where(r => r.Buildings == null && r.SubmitterEmail == email)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.Buildings, buildings), ct);
+        }
+        return filled;
     }
 
     /// <summary>Queue #94: at most this many requests in one group.</summary>

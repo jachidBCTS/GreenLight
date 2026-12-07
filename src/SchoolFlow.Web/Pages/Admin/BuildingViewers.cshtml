@@ -1,0 +1,65 @@
+@page
+@model SchoolFlow.Web.Pages.Admin.BuildingViewersModel
+@{
+    ViewData["Title"] = "Building viewers";
+}
+<div class="page-head">
+    <div><h1>Building viewers</h1><p class="sub" data-tip>Secretaries and principals who can see every request sent by staff in their building(s), and where each one stands. View and print only.</p></div>
+</div>
+
+@if (Model.StaffProblem is { } problem) { <div class="flash bad" role="status">@problem</div> }
+
+<section class="panel">
+    <h2>Add a viewer</h2>
+    <form method="post" asp-page-handler="Add">
+        <label class="lbl" for="bv-email">Staff member's email</label>
+        <input id="bv-email" name="email" type="email" required maxlength="320" placeholder="name@bergen.org" autocomplete="off" data-people />
+        <p class="lbl">Buildings</p>
+        <partial name="_BuildingChoices" model="Model.Pick(null, 0)" />
+        <button class="btn primary">Give access</button>
+    </form>
+</section>
+
+<section class="panel">
+    <h2>Viewers</h2>
+    @if (Model.Viewers.Count == 0) { <p class="muted">Nobody yet.</p> }
+    else
+    {
+        <div class="table-wrap"><table class="table stack">
+            <thead><tr><th>Person</th><th>Buildings</th><th>Last signed in</th><th></th></tr></thead>
+            <tbody>
+            @for (var i = 0; i < Model.Viewers.Count; i++)
+            {
+                var v = Model.Viewers[i];
+                <tr>
+                    <td><strong>@(v.Name.Length > 0 ? v.Name : "—")</strong><div class="muted small">@v.Email</div></td>
+                    <td data-label="Buildings">
+                        @string.Join(", ", v.Buildings)
+                        <details class="forward">
+                            <summary>Change buildings</summary>
+                            <form method="post" asp-page-handler="Save">
+                                <input type="hidden" name="email" value="@v.Email" />
+                                <partial name="_BuildingChoices" model="Model.Pick(v.Buildings, i + 1)" />
+                                <button class="btn small">Save</button>
+                            </form>
+                        </details>
+                    </td>
+                    <td data-label="Last signed in" class="muted">@(v.LastSeenAt.Year < 2000 ? "Has not signed in yet" : Ui.When(v.LastSeenAt))</td>
+                    <td class="actions"><form method="post" asp-page-handler="Remove" data-confirm="Stop @v.Email seeing their buildings' requests?"><input type="hidden" name="email" value="@v.Email" /><button class="btn small ghost-danger">Remove</button></form></td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+    }
+    <p class="muted small" data-tip>A request belongs to the building(s) the staff list gives for the person who sent it, at the time they sent it.
+        Viewers find them under My Requests → My buildings. They can open and print them, but cannot approve, write messages, read private messages or export a spreadsheet.
+        Students show as “Restricted” unless their own student access covers them. Test requests never show. Every change here is recorded in the audit log.</p>
+    @if (Model.HiddenForms.Count > 0)
+    {
+        <p class="muted small">Hidden from building viewers (form setting): @string.Join(", ", Model.HiddenForms).</p>
+    }
+    else
+    {
+        <p class="muted small" data-tip>To keep a form's requests (HR, personnel…) from building viewers, tick “Hide from building viewers” in the form's settings in the builder.</p>
+    }
+</section>

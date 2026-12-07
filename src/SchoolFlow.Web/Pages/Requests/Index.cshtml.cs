@@ -21,13 +21,18 @@ public class IndexModel : PageModel
         _access = access;
     }
 
-    /// <summary>"mine" (default), "managed" (workflows I own; everything for admins) or "department" (departments I give final approval for).</summary>
+    /// <summary>"mine" (default), "managed" (workflows I own; everything for admins), "department" (departments I give final approval for) or "buildings" (queue #105: sent from the buildings I watch).</summary>
     [BindProperty(SupportsGet = true)] public string? Scope { get; set; }
     /// <summary>Older links used ?all=true for what is now the "managed" scope.</summary>
     [BindProperty(SupportsGet = true)] public bool All { get; set; }
     [BindProperty(SupportsGet = true)] public string? Status { get; set; }
     [BindProperty(SupportsGet = true)] public int? Department { get; set; }
     [BindProperty(SupportsGet = true)] public int? Workflow { get; set; }
+    /// <summary>Queue #105: on "My buildings", only requests sent from this one.</summary>
+    [BindProperty(SupportsGet = true)] public string? Building { get; set; }
+    /// <summary>The buildings this person watches (queue #105).</summary>
+    public List<string> MyBuildings { get; private set; } = new();
+    public bool CanSeeBuildings => MyBuildings.Count > 0;
     /// <summary>
     /// Queue #33 (owner, Nov 30, 2026): how far back the list goes — "30" (the default), "90", "365" or "all".
     /// Counts the last activity, and anything still in progress always shows, however old.
@@ -63,10 +68,12 @@ public class IndexModel : PageModel
     public bool HasMore { get; private set; }
     public bool CanSeeManaged { get; private set; }
     public bool CanSeeDepartment { get; private set; }
-    public bool ShowsOthers => Scope is "managed" or "department";
+    public bool ShowsOthers => Scope is "managed" or "department" or "buildings";
+    /// <summary>Queue #105: building viewers read and print; no spreadsheet export and no reports.</summary>
+    public bool CanExport => Scope != "buildings";
 
     public string PageUrl(int page) =>
-        $"/Requests?p={page}&scope={Scope}&period={Period}{(NeedsAction ? "&action=true" : "")}{(string.IsNullOrEmpty(Status) ? "" : "&status=" + Uri.EscapeDataString(Status))}{(Department is int d ? "&department=" + d : "")}{(Workflow is int w ? "&workflow=" + w : "")}{(string.IsNullOrWhiteSpace(Search) ? "" : "&q=" + Uri.EscapeDataString(Search.Trim()))}";
+        $"/Requests?p={page}&scope={Scope}&period={Period}{(NeedsAction ? "&action=true" : "")}{(string.IsNullOrEmpty(Status) ? "" : "&status=" + Uri.EscapeDataString(Status))}{(Department is int d ? "&department=" + d : "")}{(Workflow is int w ? "&workflow=" + w : "")}{(string.IsNullOrEmpty(Building) ? "" : "&building=" + Uri.EscapeDataString(Building))}{(string.IsNullOrWhiteSpace(Search) ? "" : "&q=" + Uri.EscapeDataString(Search.Trim()))}";
 
     public string ExportUrl => PageUrl(1).Replace("/Requests?", "/Requests?handler=Export&");
 
@@ -83,7 +90,9 @@ public class IndexModel : PageModel
     public async Task<IActionResult> OnGetExportAsync([FromServices] AuditService audit, [FromServices] IStudentRoster roster, [FromServices] StudentScopeService scope)
     {
         const int MaxRows = 5000;
-        var runs = await (await FilteredAsync()).Where(r => !r.IsTest).OrderByDescending(r => r.Id).Take(MaxRows).ToListAsync();
+        var filtered = await FilteredAsync();
+        if (!CanExport) return NotFound();
+        var runs = await filtered.Where(r => !r.IsTest).OrderByDescending(r => r.Id).Take(MaxRows).ToListAsync();
         await HttpContext.RequestServices.GetRequiredService<DefinitionStore>().FillAsync(_db, runs);
         // Requests keep only student numbers. Each request's students are looked up now (all at once) and shown
         // only to people who may see them: those asked to act on it, its requester with student access, or
@@ -159,10 +168,12 @@ public class IndexModel : PageModel
         var myDepartments = await _access.DepartmentsApprovedByAsync(User);
         CanSeeManaged = managed is null || managed.Count > 0;
         CanSeeDepartment = myDepartments.Count > 0;
+        MyBuildings = await Buildings.WatchedByAsync(_db, email);
 
         if (All && Scope is null) Scope = "managed";
         // A scope the person is not entitled to quietly falls back to their own requests.
-        if ((Scope == "managed" && !CanSeeManaged) || (Scope == "department" && !CanSeeDepartment) || Scope is not ("managed" or "department")) Scope = "mine";
+        if ((Scope == "managed" && !CanSeeManaged) || (Scope == "department" && !CanSeeDepartment)
+            || (Scope == "buildings" && !CanSeeBuildings) || Scope is not ("managed" or "department" or "buildings")) Scope = "mine";
         if (PageNumber < 1) PageNumber = 1;
 
         var query = _db.Runs.AsNoTracking().AsQueryable();
@@ -172,8 +183,16 @@ public class IndexModel : PageModel
             "managed" when managed is null => query.Where(r => !r.IsTest),
             "managed" => query.Where(r => !r.IsTest && managed!.Contains(r.WorkflowId)),
             "department" => query.Where(r => !r.IsTest && r.DepartmentId != null && myDepartments.Contains(r.DepartmentId.Value)),
+            "buildings" => query.Where(r => !r.IsTest).Where(Buildings.SentFromAny(
+                Building is { Length: > 0 } one && MyBuildings.Contains(one, StringComparer.OrdinalIgnoreCase) ? new[] { one } : MyBuildings)),
             _ => query.Where(r => r.SubmitterEmail == email && email != ""),
         };
+        if (Scope == "buildings")
+        {
+            var hidden = await Buildings.HiddenWorkflowIdsAsync(_db);
+            if (hidden.Count > 0) query = query.Where(r => !hidden.Contains(r.WorkflowId));
+        }
+        else Building = null;
         if (!string.IsNullOrEmpty(Status)) query = query.Where(r => r.Status == Status);
 
         // Queue #33: requests waiting on this person — sent back to them for changes, or with a task of theirs

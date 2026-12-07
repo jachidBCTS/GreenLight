@@ -781,6 +781,9 @@
         row('Opens on', textInput(form.opensOn, (v) => { form.opensOn = clean(v); }, { type: 'date' })),
         row('Closes after', textInput(form.closesOn, (v) => { form.closesOn = clean(v); }, { type: 'date' }))),
       h('p', { class: 'b-help' }, 'Leave both blank for a form that is always open. Outside these dates the form stays on the home page but says when it opens or that it has closed. Requests already submitted carry on as normal.'),
+      h('h4', { class: 'b-section' }, 'Building viewers'),
+      toggle('Hide from building viewers', form.hideFromBuildingViewers, (v) => { if (v) form.hideFromBuildingViewers = true; else delete form.hideFromBuildingViewers; }),
+      h('p', { class: 'b-help' }, 'Secretaries and principals set up under Admin → Building Viewers can read and print every request sent by staff in their buildings. Tick this for forms they should not see, such as HR or personnel forms. Applies once published, to earlier requests too.'),
       h('h4', { class: 'b-section' }, 'When a request is finished'),
       row('Also email', (() => {
         const box = textInput(form.notifyWhenDone, (v) => { form.notifyWhenDone = clean(v); }, { placeholder: 'e.g. businessoffice@school.org, [Business Office]' });

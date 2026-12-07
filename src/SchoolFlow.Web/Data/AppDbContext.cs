@@ -147,6 +147,12 @@ public class WorkflowRun
     /// <summary>The department the submitter chose on the form (first Department field), for filtering and reporting.</summary>
     public long? DepartmentId { get; set; }
     public string DepartmentName { get; set; } = "";
+    /// <summary>
+    /// Queue #105 (owner, Dec 7, 2026): the requester's building(s) on the staff list when they sent it, packed
+    /// ";Teterboro;Paramus;", for building viewers (secretaries, principals). Null = not looked up yet (the
+    /// follow-up worker fills it in); "" = none found (not on the staff list, or no requester).
+    /// </summary>
+    public string? Buildings { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     /// <summary>Optimistic concurrency token: stops two people (or a person and a webhook) advancing the same run twice.</summary>
@@ -463,6 +469,21 @@ public class Attachment
 }
 
 /// <summary>"I'm away: let this person approve for me between these dates."</summary>
+/// <summary>
+/// Queue #105 (owner, Dec 7, 2026): a building viewer (a secretary or principal) watches one building: they can
+/// open, read and print every request sent by staff whose staff-list location is that building. One row per
+/// person and building, so one person can watch several buildings and a building can have several viewers.
+/// </summary>
+public class BuildingViewer
+{
+    public int Id { get; set; }
+    public string Email { get; set; } = "";
+    /// <summary>The location exactly as the staff list names it (e.g. "Teterboro").</summary>
+    public string Building { get; set; } = "";
+    public DateTime CreatedAt { get; set; }
+    public string CreatedBy { get; set; } = "";
+}
+
 public class Delegation
 {
     public int Id { get; set; }
@@ -656,6 +677,7 @@ public class AppDbContext : DbContext
     public DbSet<Attachment> Attachments => Set<Attachment>();
     public DbSet<DirectoryGroup> DirectoryGroups => Set<DirectoryGroup>();
     public DbSet<Delegation> Delegations => Set<Delegation>();
+    public DbSet<BuildingViewer> BuildingViewers => Set<BuildingViewer>();
     public DbSet<RunComment> RunComments => Set<RunComment>();
     public DbSet<PdfExport> PdfExports => Set<PdfExport>();
     public DbSet<RunMemo> RunMemos => Set<RunMemo>();
@@ -710,6 +732,7 @@ public class AppDbContext : DbContext
             e.Property(x => x.SubmitterEmail).HasMaxLength(320);
             e.Property(x => x.SubmitterName).HasMaxLength(300);
             e.Property(x => x.DepartmentName).HasMaxLength(200);
+            e.Property(x => x.Buildings).HasMaxLength(1000);
             e.Property(x => x.Title).HasMaxLength(120).HasDefaultValue("");
             e.HasIndex(x => x.DepartmentId);
             e.HasIndex(x => x.SubmitterEmail);
@@ -761,6 +784,13 @@ public class AppDbContext : DbContext
             e.Property(x => x.OwnerEmail).HasMaxLength(320);
             e.Property(x => x.Summary).HasMaxLength(300);
             e.HasIndex(x => new { x.OwnerEmail, x.WorkflowId });
+        });
+        b.Entity<BuildingViewer>(e =>
+        {
+            e.Property(x => x.Email).HasMaxLength(320);
+            e.Property(x => x.Building).HasMaxLength(200);
+            e.Property(x => x.CreatedBy).HasMaxLength(320);
+            e.HasIndex(x => new { x.Email, x.Building }).IsUnique();
         });
         b.Entity<Delegation>(e =>
         {

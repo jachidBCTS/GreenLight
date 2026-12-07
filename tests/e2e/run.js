@@ -19,7 +19,7 @@ const areas = [
   '07-locations', '08-save-later', '09-attachments', '10-permissions', '11-calendar-standin-sendback',
   '12-import-pages-fields', '13-travel', '14-students', '15-request-lists', '16-pass-approval', '17-menus',
   '18-districts-staff-fields', '19-admin-help-mobile', '20-system-check-view-as', '21-memos',
-  '22-skill-examples', '23-groups-search-school-year', '24-correct-answers-print',
+  '22-skill-examples', '23-groups-search-school-year', '24-correct-answers-print', '25-building-viewers',
 ];
 
 (async () => {

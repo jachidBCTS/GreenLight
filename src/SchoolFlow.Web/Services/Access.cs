@@ -195,8 +195,10 @@ public sealed class AccessService
         if (await AskedOnAsync(run, email, ct)) return true;
         // Told that a step is overdue: the notice links to the request, so they can see what is late.
         if (await _db.ApprovalTasks.AsNoTracking().AnyAsync(t => t.RunId == run.Id && t.OverdueSentAt != null && t.DueNotify.Contains(needle), ct)) return true;
-        return run.DepartmentId is long departmentId
-               && await _db.Departments.AsNoTracking().AnyAsync(d => d.Id == departmentId && d.FinalApprovers.Contains(needle), ct);
+        if (run.DepartmentId is long departmentId
+            && await _db.Departments.AsNoTracking().AnyAsync(d => d.Id == departmentId && d.FinalApprovers.Contains(needle), ct)) return true;
+        // Queue #105: a viewer of the building it was sent from (read-only).
+        return await Buildings.CanViewAsync(_db, run, email, ct);
     }
 }
 
