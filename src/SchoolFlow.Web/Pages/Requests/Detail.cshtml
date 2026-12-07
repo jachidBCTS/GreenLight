@@ -96,6 +96,9 @@
     </div>
 }
 
+@{ var split = Model.MyWork.Count > 0 || Model.MyTasks.Count > 0; }
+<div class="detail-cols@(split ? " split" : "")">
+<div class="detail-main">
 @if (Model.Stops.Count > 0)
 {
     var total = Model.Stops.Count;
@@ -331,6 +334,33 @@
     </details>
 }
 
+@foreach (var task in Model.OthersWaiting)
+{
+    <section class="panel">
+        <h2>Waiting: @task.Title</h2>
+        <p class="muted">Waiting for @string.Join(", ", task.AssigneeList). As @(User.IsAdmin() ? "an admin" : "an owner of this workflow") you can pass it to someone else.</p>
+        @if (Model.CanForward.Contains(task.Id))
+        {
+            <details class="forward">
+                <summary>Pass to someone else</summary>
+                <form method="post" asp-page-handler="Forward" class="forward-form">
+                    <input type="hidden" name="taskId" value="@task.Id" />
+                    <label class="lbl" for="to-@task.Id">Their email address</label>
+                    <input id="to-@task.Id" name="to" type="email" required maxlength="254" autocomplete="off" data-people />
+                    <label class="lbl" for="note-@task.Id">Note <span class="muted">(optional, sent to them)</span></label>
+                    <input id="note-@task.Id" name="note" type="text" maxlength="1000" />
+                    <p class="muted small" data-tip>@(task.IsAssignedTo(User.Email()) ? "They take your place on this step." : task.StandsInFor(User.Email()) is { } covered ? $"They take the place of {covered}, whom you stand in for." : "They replace everyone this step is waiting for.") It is recorded on the request and in the audit log.</p>
+                    <div class="actions"><button class="btn">Pass it on</button></div>
+                </form>
+            </details>
+        }
+    </section>
+}
+
+</div>
+@* Queue #100 (owner chose Option B, Dec 7): with an approval or task waiting for this person, it and the Discussion
+   sit in a right-hand column that stays in view (wide screens only; css .detail-cols.split). *@
+<div class="detail-side">
 @foreach (var task in Model.MyWork.Take(1))
 {
     <section class="panel approve-box task-box">
@@ -436,29 +466,6 @@
     </section>
 }
 
-@foreach (var task in Model.OthersWaiting)
-{
-    <section class="panel">
-        <h2>Waiting: @task.Title</h2>
-        <p class="muted">Waiting for @string.Join(", ", task.AssigneeList). As @(User.IsAdmin() ? "an admin" : "an owner of this workflow") you can pass it to someone else.</p>
-        @if (Model.CanForward.Contains(task.Id))
-        {
-            <details class="forward">
-                <summary>Pass to someone else</summary>
-                <form method="post" asp-page-handler="Forward" class="forward-form">
-                    <input type="hidden" name="taskId" value="@task.Id" />
-                    <label class="lbl" for="to-@task.Id">Their email address</label>
-                    <input id="to-@task.Id" name="to" type="email" required maxlength="254" autocomplete="off" data-people />
-                    <label class="lbl" for="note-@task.Id">Note <span class="muted">(optional, sent to them)</span></label>
-                    <input id="note-@task.Id" name="note" type="text" maxlength="1000" />
-                    <p class="muted small" data-tip>@(task.IsAssignedTo(User.Email()) ? "They take your place on this step." : task.StandsInFor(User.Email()) is { } covered ? $"They take the place of {covered}, whom you stand in for." : "They replace everyone this step is waiting for.") It is recorded on the request and in the audit log.</p>
-                    <div class="actions"><button class="btn">Pass it on</button></div>
-                </form>
-            </details>
-        }
-    </section>
-}
-
 <section class="panel" id="discussion">
     <h2>Discussion</h2>
     @if (Model.Comments.Count == 0) { <p class="muted">Questions and answers about this request appear here. Everyone involved is notified of new messages.</p> }
@@ -496,6 +503,8 @@
     </form>
     }
 </section>
+</div>
+</div>
 @section Scripts {
     @if (Model.MyWork.Count > 0 || Model.CorrectTaskId is not null)
     {

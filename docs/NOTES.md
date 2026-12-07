@@ -1118,6 +1118,21 @@ All checked against the code and fixed; unit tests in `RunServiceTests.Dec7.cs` 
   memo PDF rate limit. Before completion, Print is the plain printout as before.
 - Unverified: the combined PDF and PDFsharp under IIS on the real server (CI runs the unit tests on Windows).
 
+## Dec 7, 2026 batch (queue #98 form header, #99 centered titles, #100 request page right column)
+
+- **#98 Form header** (owner Dec 7): `.form-head` has a plain white background (the tone gradient is gone); the thin
+  coloured line on top stays. Applies to Start, Revise and the builder preview (all use `.form-head`).
+- **#99 Centered form title** (owner Dec 7): `.form-head` centres icon + title + description; the printout's
+  `.print-head` is a centred column (form name, "Request #", status under it). PDFs are made from the printout page,
+  so they follow. Memo pages keep their own memo layout.
+- **#100 Right-hand column on the request page** (owner chose Option B from mock-ups, Dec 7): when the viewer has an
+  approval or task waiting (`MyTasks`/`MyWork` not empty), `Detail.cshtml` wraps the page in `.detail-cols.split`:
+  request on the left, the task/approval box(es) + Discussion in `.detail-side` on the right (440px), `position: sticky`
+  with its own scroll bar when taller than the screen. Only at 1200px+ wide and on screen (not print); the page widens
+  to 1400px (`.main:has(> .detail-cols.split)`). Otherwise one column as before. "Waiting: …" boxes (admins/owners
+  passing on someone else's step) now sit above the task/approval boxes, in the left column. Unverified: a long
+  memo-wording task in the narrow column is usable but cramped; owner to try it.
+
 ## Change history (full queue entries, moved from QUEUE.md in #78)
 
 Newest first. Short list in `docs/QUEUE.md`.

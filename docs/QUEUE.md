@@ -7,18 +7,17 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- #98 Form page header (e.g. "Tuition Reimbursement Request" under the letterhead): remove the purple gradient
-  background — plain background instead.
-- #99 Form title centered: on the form while filling it in, and on every printout/PDF of the request.
-- #100 Request page: approval/task area + Discussion in a right-hand column that stays in view while scrolling
-  (sticky; own scroll bar if taller than the screen). Owner chose Option B (Dec 7, mock-ups): two columns ONLY when
-  the viewer has an approval or task waiting; otherwise the page stays as today (full width, Discussion at the
-  bottom). Phones/narrow windows: single column as today. Mock-up used a ~440px right column, page widened to ~1400px.
+- #101 Memo shown on the request page (what approvers read): show its letterhead, like the memo page and PDF do
+  (the memo step's own letterhead, else the form's — same as Memo.cshtml.cs). Was left out on purpose in #70.
+- #102 Request page: "Progress" fold-out always the last section (below memos, help desk ticket, group/share boxes).
+  Open question for the owner: on one-column pages, also below Discussion (today Discussion is always last)?
 
 ## Done
 
 One line per item; details are in `docs/NOTES.md` (search for the number).
 
+- #98–#100 (Dec 7): form header without the gradient; form title centred on the form and printouts; request page
+  puts your approval/task + Discussion in a right-hand column that stays in view (only when something waits for you).
 - #96–#97 (Dec 7): printouts of a finished request (just the request / memo + request / one PDF with attachments; no
   approvals or history); approvers and task people can correct chosen answers ("Can correct answers" on the step).
 - #95 Browser test split into areas (Dec 7): `tests/e2e/run.js` runs `tests/e2e/areas/*.js` in order; helpers in `helpers.js`.

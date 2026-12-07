@@ -270,7 +270,8 @@ html.a11y .toast { font-size: 17px; }
 
 /* ---- live form ---- */
 .form-shell { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); max-width: 780px; overflow: hidden; }
-.form-head { display: flex; gap: 16px; align-items: center; padding: 22px 26px; background: linear-gradient(120deg, var(--tone-soft), #fff 70%); border-bottom: 1px solid var(--line); border-top: 4px solid var(--tone); }
+/* #98: plain background (no gradient); #99: title centered */
+.form-head { display: flex; gap: 16px; align-items: center; justify-content: center; text-align: center; padding: 22px 26px; background: var(--panel); border-bottom: 1px solid var(--line); border-top: 4px solid var(--tone); }
 .form-head h1 { font-size: 22px; }
 .sf-form { padding: 22px 26px 26px; }
 .sf-intro { color: var(--ink-2); background: #f7f8fc; border-radius: 10px; padding: 12px 14px; margin-bottom: 18px; white-space: pre-wrap; }
@@ -613,11 +614,21 @@ body.wide .sim-banner { display: none; }
   .sf-table td.col-x::before { display: none; }
   .sf-table .col-text, .sf-table .col-select { width: 100%; }
 }
+/* Request page (#100): approval/task + Discussion in a right-hand column that stays in view, only when this person
+   has something waiting (.split) and the screen is wide; otherwise one column as before. */
+@media screen and (min-width: 1200px) {
+  .main:has(> .detail-cols.split) { max-width: 1400px; }
+  .detail-cols.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 22px; align-items: start; }
+  .detail-cols.split .detail-side { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; overscroll-behavior: contain;
+    padding: 0 6px 56px; margin: 0 -6px; /* side room for the panel shadows; bottom room to scroll the last button clear of the round help button */ }
+  .detail-cols.split .detail-side .panel:last-child { margin-bottom: 0; }
+}
 /* printable record of a request */
 .print-page { max-width: 820px; margin: 0 auto; padding: 28px; background: #fff; }
 .print-page h1 { font-size: 22px; }
 .print-page h2 { font-size: 15px; margin: 22px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line-2); }
-.print-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; border-bottom: 2px solid var(--ink); padding-bottom: 12px; }
+/* #99: title centered, status under it */
+.print-head { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; border-bottom: 2px solid var(--ink); padding-bottom: 12px; }
 .print-meta { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 12px 0 0; font-size: 14px; }
 .print-meta dt { color: var(--muted); }
 .print-meta dd { margin: 0; }
