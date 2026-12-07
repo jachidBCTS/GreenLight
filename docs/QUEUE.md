@@ -8,6 +8,13 @@ Ask clarifying questions for unclear items in ONE message before starting.
 ## Open
 
 104. **Resubmit: cleared department stays on the request.** When the requester clears an optional Department field on resubmit, `RunService.ResubmitAsync` (around line 828) keeps the old `run.DepartmentId` / `DepartmentName`, so that department's final approvers keep access. Clear them as "Correct answers" now does (PR #27), with a unit test.
+105. **Building viewers (secretaries and principals).** Owner, Dec 7, 2026. Read-only view of every request sent by staff in their building(s).
+   - Admin page (like Student Access): pick a person, tick one or more buildings (one person can watch many buildings; a building can have many watchers). Changes go in the audit log.
+   - A request's building = the requester's Location on the staff list, saved on the request at submit (all of them if the person works in several); one-time fill-in for existing requests. Not the building the form is about.
+   - "My buildings" scope on My Requests with the usual filters plus a building filter; test requests never show.
+   - Opening one: view only, like a shared request (no approving, no comments, no private messages); students "Restricted" unless their own student access covers them. Print allowed; no CSV export; no emails.
+   - Per-form switch in the builder, "Hide from building viewers" (off by default), for HR/personnel forms.
+   - Entity change: migrations for both engines.
 
 ## Done
 
