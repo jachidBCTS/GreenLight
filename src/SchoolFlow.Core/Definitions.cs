@@ -62,6 +62,11 @@ public sealed class FormDefinition
     public string? SavePdfFolder { get; set; }
     /// <summary>The saved PDF's file name, with {form}, {id}, {title}, {requester}, {department} and {date}; blank for <see cref="PdfFileName.DefaultPattern"/>.</summary>
     public string? SavePdfName { get; set; }
+    /// <summary>
+    /// Queue #105: requests of this form are not shown to building viewers (secretaries, principals), e.g. for HR or
+    /// personnel forms. The form's current published setting decides, also for requests sent before it was changed.
+    /// </summary>
+    public bool? HideFromBuildingViewers { get; set; }
     /// <summary>First day the form accepts requests ("yyyy-MM-dd"); blank means it is already open.</summary>
     public string? OpensOn { get; set; }
     /// <summary>Last day the form accepts requests ("yyyy-MM-dd", inclusive); blank means no closing date.</summary>

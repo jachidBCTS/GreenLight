@@ -195,8 +195,10 @@ public sealed class AccessService
         if (await AskedOnAsync(run, email, ct)) return true;
         // Told that a step is overdue: the notice links to the request, so they can see what is late.
         if (await _db.ApprovalTasks.AsNoTracking().AnyAsync(t => t.RunId == run.Id && t.OverdueSentAt != null && t.DueNotify.Contains(needle), ct)) return true;
-        return run.DepartmentId is long departmentId
-               && await _db.Departments.AsNoTracking().AnyAsync(d => d.Id == departmentId && d.FinalApprovers.Contains(needle), ct);
+        if (run.DepartmentId is long departmentId
+            && await _db.Departments.AsNoTracking().AnyAsync(d => d.Id == departmentId && d.FinalApprovers.Contains(needle), ct)) return true;
+        // Queue #105: a viewer of the building it was sent from (read-only).
+        return await Buildings.CanViewAsync(_db, run, email, ct);
     }
 }
 
@@ -278,6 +280,27 @@ public static class StandIns
         if (email.Length == 0) return new HashSet<string>();
         return (await db.Delegations.AsNoTracking().Where(d => d.ToEmail == email && d.StartsOn <= today && d.EndsOn >= today)
             .Select(d => d.FromEmail).ToListAsync(ct)).Select(e => e.ToLowerInvariant()).ToHashSet();
+    }
+
+    /// <summary>
+    /// Waiting steps <paramref name="email"/> could act on only through a stand-in that is over: hidden from their
+    /// lists and the request page even before the clean-up (FollowUpWorker) has taken them off.
+    /// </summary>
+    public static async Task<HashSet<int>> EndedOnlyAsync(AppDbContext db, IEnumerable<ApprovalTask> tasks, string email, CancellationToken ct = default)
+    {
+        var check = tasks.Where(t => t.Status == ApprovalStatus.Pending && OnlyStandingIn(t, email)).ToList();
+        if (check.Count == 0) return new HashSet<int>();
+        var active = await ActiveForAsync(db, email, ct);
+        var me = email.Trim().ToLowerInvariant();
+        return check.Where(t => !t.StandInPairs.Any(p => p.StandIn.ToLowerInvariant() == me && active.Contains(p.For.ToLowerInvariant())))
+            .Select(t => t.Id).ToHashSet();
+    }
+
+    /// <summary>The tasks without those <see cref="EndedOnlyAsync"/> finds.</summary>
+    public static async Task<List<ApprovalTask>> WithoutEndedAsync(AppDbContext db, List<ApprovalTask> tasks, string email, CancellationToken ct = default)
+    {
+        var ended = await EndedOnlyAsync(db, tasks, email, ct);
+        return ended.Count == 0 ? tasks : tasks.Where(t => !ended.Contains(t.Id)).ToList();
     }
 
     /// <summary>Removes the step's stand-ins whose time is over (or whose stand-in was removed). True when any were.</summary>

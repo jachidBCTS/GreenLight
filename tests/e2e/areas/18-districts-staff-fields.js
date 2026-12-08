@@ -119,6 +119,7 @@ module.exports = async (c) => {
   await page.evaluate(() => { const i = document.querySelector('.sf-readonly input[type=date]'); i.value = '2001-01-01'; i.dispatchEvent(new Event('input', { bubbles: true })); });
   await page.screenshot({ path: S + '/shots/67-district-staff-readonly.png', fullPage: true });
   await page.click('.sf-form button[type=submit]');
+  await page.waitForURL(/Requests\/Detail\/\d+/);
   await page.waitForSelector('#toast.show');
   check((await page.locator('#toast').textContent()).includes('submitted'), 'a clear "submitted" confirmation shows on the request page');
   const toastBox = await page.locator('#toast').boundingBox();

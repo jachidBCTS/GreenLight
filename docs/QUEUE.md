@@ -13,6 +13,8 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 One line per item; details are in `docs/NOTES.md` (search for the number).
 
+- #104 Resubmit clears a cleared optional department off the request (Dec 7).
+- #105 Building viewers: secretaries and principals read and print their buildings' requests (Dec 7).
 - #103 (Dec 7): printouts and their PDFs lay the answers out like the form (sections, side-by-side fields, tables,
   the travel worksheet, empty boxes for blanks); the request page keeps its list.
 - #101–#102 (Dec 7): memo letterhead on the request page; Progress the last section (Discussion stays last).

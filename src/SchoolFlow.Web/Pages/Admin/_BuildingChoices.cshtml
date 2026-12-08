@@ -1,0 +1,16 @@
+@model SchoolFlow.Web.Pages.Admin.BuildingViewersModel.BuildingPick
+@{
+    var n = 0;
+}
+@if (Model.Choices.Count == 0) { <p class="muted small">No buildings to choose from.</p> }
+@foreach (var (district, buildings) in Model.Choices)
+{
+    <fieldset class="building-choices">
+        <legend>@district</legend>
+        @foreach (var b in buildings)
+        {
+            var id = $"bc-{Model.Form}-{n++}";
+            <label class="check-line" for="@id"><input id="@id" type="checkbox" name="buildings" value="@b" checked="@Model.Selected.Contains(b, StringComparer.OrdinalIgnoreCase)" /> <span>@b</span></label>
+        }
+    </fieldset>
+}

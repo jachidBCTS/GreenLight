@@ -50,6 +50,15 @@ public sealed class FollowUpWorker : BackgroundService
                     // A request changed at the same moment, or the database hiccuped: the next pass tries again.
                     _log.LogWarning(ex, "Could not take ended stand-ins off waiting steps");
                 }
+                try
+                {
+                    var filled = await runs.FillBuildingsAsync(stoppingToken);
+                    if (filled > 0) _log.LogInformation("Filled in the requester's building on {Count} request(s)", filled);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _log.LogWarning(ex, "Could not fill in requesters' buildings");
+                }
                 if (pass % 4 == 0)
                 {
                     try

@@ -157,12 +157,15 @@ public class DetailModel : PageModel
         // Someone who has already approved an "all must approve" step has nothing left to do.
         // Audit fix (Dec 7, 2026): no admin override and no passing on approvals on a request you sent yourself.
         var ownRequest = !run.IsTest && email.Length > 0 && string.Equals(run.SubmitterEmail, email, StringComparison.OrdinalIgnoreCase);
-        var mine = pending.Where(t => (t.CanBeDecidedBy(email) && !t.IsDoneFor(email)) || (User.IsAdmin() && !t.CanBeDecidedBy(email) && !ownRequest)).ToList();
+        // Audit follow-up (Dec 7, 2026): a stand-in that is over counts for nothing here, even before the clean-up has run.
+        var ended = await StandIns.EndedOnlyAsync(_db, pending, email, HttpContext.RequestAborted);
+        bool Decides(ApprovalTask t) => t.CanBeDecidedBy(email) && !ended.Contains(t.Id);
+        var mine = pending.Where(t => (Decides(t) && !t.IsDoneFor(email)) || (User.IsAdmin() && !Decides(t) && !ownRequest)).ToList();
         MyTasks = mine.Where(t => t.Kind != TaskKinds.Task).ToList();
         MyWork = mine.Where(t => t.Kind == TaskKinds.Task).ToList();
         // Anyone asked can pass their place on; owners and admins can pass any waiting step on (the requester only a task asking them).
-        foreach (var t in pending.Where(t => ownRequest ? t.Kind == TaskKinds.Task && t.CanBeDecidedBy(email) && !t.IsDoneFor(email)
-                     : CanManage || (t.CanBeDecidedBy(email) && !t.IsDoneFor(email)))) CanForward.Add(t.Id);
+        foreach (var t in pending.Where(t => ownRequest ? t.Kind == TaskKinds.Task && Decides(t) && !t.IsDoneFor(email)
+                     : CanManage || (Decides(t) && !t.IsDoneFor(email)))) CanForward.Add(t.Id);
         OthersWaiting = pending.Where(t => CanForward.Contains(t.Id) && !mine.Contains(t)).ToList();
         if (await _db.Attachments.AsNoTracking().CountAsync(a => a.RunId == id) >= 2) ZipUrl = $"/files/run/{id}/zip";
         PendingAssignees = pending.SelectMany(t => t.AssigneeList.Where(a => !t.HasApproved(a)).Concat(t.StandInPairs.Select(p => p.StandIn)).Concat(t.EscalatedList)).Distinct().ToList();

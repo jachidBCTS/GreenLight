@@ -1,11 +1,12 @@
 @page
 @model SchoolFlow.Web.Pages.Requests.IndexModel
 @{
-    var heading = Model.Scope switch { "managed" => User.IsAdmin() ? "All requests" : "Requests on my workflows", "department" => "My department's requests", _ => "My requests" };
+    var heading = Model.Scope switch { "managed" => User.IsAdmin() ? "All requests" : "Requests on my workflows", "department" => "My department's requests", "buildings" => "My buildings' requests", _ => "My requests" };
     var blurb = Model.Scope switch
     {
         "managed" => User.IsAdmin() ? "Every request from across the district." : "Requests submitted on the workflows you own.",
         "department" => "Requests filed under the departments you give final approval for.",
+        "buildings" => "Requests sent by staff in " + string.Join(", ", Model.MyBuildings) + ". View and print only.",
         _ => "Requests you have submitted.",
     };
     ViewData["Title"] = heading;
@@ -15,10 +16,11 @@
         <h1>@heading</h1>
         <p class="sub">@blurb</p>
     </div>
-    @if (Model.CanSeeManaged || Model.CanSeeDepartment)
+    @if (Model.CanSeeManaged || Model.CanSeeDepartment || Model.CanSeeBuildings)
     {
         <div class="seg">
             <a class="@(Model.Scope == "mine" ? "on" : "")" href="/Requests">Mine</a>
+            @if (Model.CanSeeBuildings) { <a class="@(Model.Scope == "buildings" ? "on" : "")" href="/Requests?scope=buildings">My buildings</a> }
             @if (Model.CanSeeDepartment) { <a class="@(Model.Scope == "department" ? "on" : "")" href="/Requests?scope=department">My department</a> }
             @if (Model.CanSeeManaged) { <a class="@(Model.Scope == "managed" ? "on" : "")" href="/Requests?scope=managed">@(User.IsAdmin() ? "Everyone's" : "My workflows")</a> }
         </div>
@@ -54,6 +56,13 @@
             <option value="@s" selected="@(Model.Status == s)">@Ui.Status(s).Label</option>
         }
     </select>
+    @if (Model.Scope == "buildings" && Model.MyBuildings.Count > 1)
+    {
+        <select name="building" data-autosubmit aria-label="Filter by building">
+            <option value="">All my buildings</option>
+            @foreach (var b in Model.MyBuildings) { <option value="@b" selected="@(string.Equals(Model.Building, b, StringComparison.OrdinalIgnoreCase))">@b</option> }
+        </select>
+    }
     @if (Model.Departments.Count > 0)
     {
         <select name="department" data-autosubmit aria-label="Filter by department">
@@ -105,8 +114,8 @@ else
         </table>
     </div>
     <div class="pager">
-        <a class="btn" href="@Model.ExportUrl" download>Export to spreadsheet (CSV)</a>
-        @if (Model.ShowsOthers) { <a class="btn" href="/Reports?scope=@Model.Scope">Reports</a> }
+        @if (Model.CanExport) { <a class="btn" href="@Model.ExportUrl" download>Export to spreadsheet (CSV)</a> }
+        @if (Model.ShowsOthers && Model.CanExport) { <a class="btn" href="/Reports?scope=@Model.Scope">Reports</a> }
         @if (Model.PageNumber > 1) { <a class="btn" href="@Model.PageUrl(Model.PageNumber - 1)">Newer</a> }
         @if (Model.HasMore) { <a class="btn" href="@Model.PageUrl(Model.PageNumber + 1)">Older</a> }
     </div>
