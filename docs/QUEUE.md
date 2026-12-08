@@ -16,6 +16,19 @@ Ask clarifying questions for unclear items in ONE message before starting.
   6. `Core/Workflows/AnswerCorrections.Blocks`: dedupe by field key, not `StartsWith(label + " ")` ("Cost" was hidden by "Cost center went up").
   7. Delete unused `Services/StartingLocations.cs`.
   Not dead code: the `_defs.FillAsync` calls in RunService (batch preload) — keep them.
+- **#107 "Earlier request" question type** (Dec 8) — a box where the person picks one of their own earlier
+  requests from chosen workflow(s) (e.g. Field Trip Bus Request → their Work-Related Travel (student) request).
+  - Builder: choose the source workflow(s); import files name the workflow by its **name**, not a site ID.
+  - List (built on the server, never trusted from the browser): only requests the person may open (their own or
+    ones they're on), newest first, number + title + date. Status filter: any (default) / in progress / completed.
+  - Picking one can fill matching answers on the new form (trip name, destination, first/last day); formulas can
+    read the linked request's answers, e.g. `travel.trip_name`. Server checks access.
+  - New request shows a link to the linked one; the linked one shows "Linked requests" back. People who can't
+    open the linked request see only its number.
+  - Update the form designer skill (`.claude/skills/greenlight-form-designer`: format.md + an example).
+  - **Before starting, ask the owner about big design choices** (e.g. how answers are matched — same field name
+    vs. a mapping set in the Builder; whether filled answers stay editable; whether formulas see the linked answers
+    as picked or live; whether building viewers (#105) count as "may open"; how it sits with #94 linked group requests).
 
 ## Done
 
