@@ -143,6 +143,16 @@ public sealed partial class RunServiceTests
     }
 
     [Fact]
+    public async Task PerDiem_ForAFarOffYear_AsksGsaForOnlyTwoEarlierYears()
+    {
+        // Queue #106: a typo like 2099 used to ask GSA for every year back to this one (~70 calls, 8 s each).
+        var current = SchoolFlow.Core.Forms.PerDiemDirectory.FiscalYear(DateTime.Today);
+        var source = new PublishedThrough(current);
+        await EvaluateTravelAsync(i => { i["from_date"] = $"{current + 3}-10-12"; i["to_date"] = $"{current + 3}-10-14"; }, source);
+        Assert.Equal(new[] { current + 4, current + 3, current + 2 }, source.Asked.ToArray());
+    }
+
+    [Fact]
     public void GsaReply_IsRead()
     {
         var reply = System.Text.Json.JsonDocument.Parse("""

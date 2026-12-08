@@ -126,7 +126,7 @@ public static class ResubmitGuard
         {
             if (key is "instructions" or "dueDate" or "dueNotify" or "remindDays" or "escalateDays" or "escalateTo" or AnswerCorrections.ConfigKey) continue;
             if (key is "chainField" or "departmentField") { if (!string.IsNullOrWhiteSpace(value)) names.Add(value.Trim()); continue; }
-            foreach (var expression in Template.GetExpressions(value)) AddFormula(names, expression);
+            foreach (var expression in Template.GetExpressionsLenient(value)) AddFormula(names, expression);   // an unclosed {{ must not throw
         }
         return names;
     }

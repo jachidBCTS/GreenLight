@@ -108,10 +108,16 @@ public sealed class Parser
 {
     public const int MaxLength = 4000;
     private const int MaxDepth = 80;
+    /// <summary>
+    /// Most operators in a row (1+1+1…, a.b.c…). Each one makes the tree one level deeper without going
+    /// through the nesting check, and a very deep tree can overflow the server's small stack.
+    /// </summary>
+    public const int MaxChain = 250;
 
     private readonly List<Token> _tokens;
     private int _pos;
     private int _depth;
+    private int _chain;   // operators in a row on the current path (counted by the binary and postfix loops)
 
     private Parser(List<Token> tokens) => _tokens = tokens;
 
@@ -138,6 +144,14 @@ public sealed class Parser
         if (!IsOp(op)) return false;
         _pos++;
         return true;
+    }
+
+    /// <summary>Counts one more operator in a row; the caller gives the count back when it returns.</summary>
+    private void Link(ref int links)
+    {
+        if (++_chain > MaxChain)
+            throw new ExpressionException($"Formula has too many steps in a row (more than {MaxChain}). Split it into smaller formulas.");
+        links++;
     }
 
     private void Expect(string op)
@@ -167,73 +181,104 @@ public sealed class Parser
     private Node ParseOr()
     {
         var left = ParseAnd();
-        while (true)
+        var links = 0;
+        try
         {
-            if (TakeOp("||")) { left = new BinaryNode("||", left, ParseAnd()); continue; }
-            if (IsWord("or")) { _pos++; left = new BinaryNode("||", left, ParseAnd()); continue; }
-            return left;
+            while (true)
+            {
+                if (TakeOp("||")) { Link(ref links); left = new BinaryNode("||", left, ParseAnd()); continue; }
+                if (IsWord("or")) { _pos++; Link(ref links); left = new BinaryNode("||", left, ParseAnd()); continue; }
+                return left;
+            }
         }
+        finally { _chain -= links; }
     }
 
     private Node ParseAnd()
     {
         var left = ParseComparison();
-        while (true)
+        var links = 0;
+        try
         {
-            if (TakeOp("&&")) { left = new BinaryNode("&&", left, ParseComparison()); continue; }
-            // "and" followed by "(" is the AND(...) function, handled in ParsePrimary only at operand position.
-            if (IsWord("and")) { _pos++; left = new BinaryNode("&&", left, ParseComparison()); continue; }
-            return left;
+            while (true)
+            {
+                if (TakeOp("&&")) { Link(ref links); left = new BinaryNode("&&", left, ParseComparison()); continue; }
+                // "and" followed by "(" is the AND(...) function, handled in ParsePrimary only at operand position.
+                if (IsWord("and")) { _pos++; Link(ref links); left = new BinaryNode("&&", left, ParseComparison()); continue; }
+                return left;
+            }
         }
+        finally { _chain -= links; }
     }
 
     private Node ParseComparison()
     {
         var left = ParseConcat();
-        while (Peek.Kind == TokenKind.Op)
+        var links = 0;
+        try
         {
-            var op = Peek.Text switch
+            while (Peek.Kind == TokenKind.Op)
             {
-                "==" or "=" => "==",
-                "!=" or "<>" => "!=",
-                "<" or ">" or "<=" or ">=" => Peek.Text,
-                _ => null,
-            };
-            if (op is null) break;
-            _pos++;
-            left = new BinaryNode(op, left, ParseConcat());
+                var op = Peek.Text switch
+                {
+                    "==" or "=" => "==",
+                    "!=" or "<>" => "!=",
+                    "<" or ">" or "<=" or ">=" => Peek.Text,
+                    _ => null,
+                };
+                if (op is null) break;
+                _pos++;
+                Link(ref links);
+                left = new BinaryNode(op, left, ParseConcat());
+            }
+            return left;
         }
-        return left;
+        finally { _chain -= links; }
     }
 
     private Node ParseConcat()
     {
         var left = ParseAdditive();
-        while (TakeOp("&")) left = new BinaryNode("&", left, ParseAdditive());
-        return left;
+        var links = 0;
+        try
+        {
+            while (TakeOp("&")) { Link(ref links); left = new BinaryNode("&", left, ParseAdditive()); }
+            return left;
+        }
+        finally { _chain -= links; }
     }
 
     private Node ParseAdditive()
     {
         var left = ParseMultiplicative();
-        while (true)
+        var links = 0;
+        try
         {
-            if (TakeOp("+")) left = new BinaryNode("+", left, ParseMultiplicative());
-            else if (TakeOp("-")) left = new BinaryNode("-", left, ParseMultiplicative());
-            else return left;
+            while (true)
+            {
+                if (TakeOp("+")) { Link(ref links); left = new BinaryNode("+", left, ParseMultiplicative()); }
+                else if (TakeOp("-")) { Link(ref links); left = new BinaryNode("-", left, ParseMultiplicative()); }
+                else return left;
+            }
         }
+        finally { _chain -= links; }
     }
 
     private Node ParseMultiplicative()
     {
         var left = ParseUnary();
-        while (true)
+        var links = 0;
+        try
         {
-            if (TakeOp("*")) left = new BinaryNode("*", left, ParseUnary());
-            else if (TakeOp("/")) left = new BinaryNode("/", left, ParseUnary());
-            else if (TakeOp("%")) left = new BinaryNode("%", left, ParseUnary());
-            else return left;
+            while (true)
+            {
+                if (TakeOp("*")) { Link(ref links); left = new BinaryNode("*", left, ParseUnary()); }
+                else if (TakeOp("/")) { Link(ref links); left = new BinaryNode("/", left, ParseUnary()); }
+                else if (TakeOp("%")) { Link(ref links); left = new BinaryNode("%", left, ParseUnary()); }
+                else return left;
+            }
         }
+        finally { _chain -= links; }
     }
 
     private Node ParseUnary()
@@ -256,13 +301,19 @@ public sealed class Parser
     private Node ParsePostfix()
     {
         var node = ParsePrimary();
-        while (TakeOp("."))
+        var links = 0;
+        try
         {
-            if (Peek.Kind != TokenKind.Identifier)
-                throw new ExpressionException($"Expected a name after '.' at position {Peek.Position + 1}");
-            node = new MemberNode(node, Next().Text);
+            while (TakeOp("."))
+            {
+                if (Peek.Kind != TokenKind.Identifier)
+                    throw new ExpressionException($"Expected a name after '.' at position {Peek.Position + 1}");
+                Link(ref links);
+                node = new MemberNode(node, Next().Text);
+            }
+            return node;
         }
-        return node;
+        finally { _chain -= links; }
     }
 
     private Node ParsePrimary()

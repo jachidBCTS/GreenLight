@@ -15,9 +15,11 @@ public sealed partial class RunServiceTests
     private sealed class BuildingStaff : IStaffDirectory
     {
         public bool Down;
+        public int Calls;
         public bool IsConfigured => true;
         public Task<IReadOnlyList<StaffMember>> FindByEmailAsync(string email, CancellationToken ct)
         {
+            Calls++;
             if (Down) throw new InvalidOperationException("down");
             return Task.FromResult<IReadOnlyList<StaffMember>>(email switch
             {
@@ -167,5 +169,20 @@ public sealed partial class RunServiceTests
         await using var check = Db();
         var run = await check.Runs.SingleAsync(r => r.Id == runId);
         Assert.Equal(";Teterboro;Paramus;", run.Buildings);
+    }
+
+    [Fact]
+    public async Task Buildings_FillPass_StopsAtTheFirstStaffListFailure()
+    {
+        // Queue #106: with the staff list down, one failed lookup ends the pass (not one timeout per person).
+        var staff = new BuildingStaff { Down = true };
+        await SubmitFromBuildingAsync(staff);
+        var second = await SubmitFromBuildingAsync(staff);
+        await using var check = Db();
+        await check.Runs.Where(r => r.Id == second).ExecuteUpdateAsync(s => s.SetProperty(r => r.SubmitterEmail, "boss@school.org"));
+        Assert.Equal(2, await check.Runs.Where(r => r.Buildings == null).Select(r => r.SubmitterEmail).Distinct().CountAsync());
+        staff.Calls = 0;
+        Assert.Equal(0, await Service(check, staff: Lookup(staff)).FillBuildingsAsync(default));
+        Assert.Equal(1, staff.Calls);
     }
 }

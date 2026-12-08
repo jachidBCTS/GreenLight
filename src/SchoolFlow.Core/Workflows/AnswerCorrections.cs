@@ -69,14 +69,17 @@ public static class AnswerCorrections
     {
         var list = fields.Where(f => !FieldTypes.IsLayout(f.Type) && !string.IsNullOrWhiteSpace(f.Key)).ToList();
         var blocks = new List<string>();
+        // One reason per field, matched by key (not by label: "Cost" must not be hidden by "Cost center went up").
+        var named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (alreadyApproved)
-            blocks.AddRange(ResubmitGuard.Increased(list, before, after).Select(f => $"{Label(f)} went up after it was approved"));
+            foreach (var f in ResubmitGuard.Increased(list, before, after))
+                if (named.Add(f.Key)) blocks.Add($"{Label(f)} went up after it was approved");
         var routing = ResubmitGuard.RoutingNames(flow, current.Id);
         routing.UnionWith(ResubmitGuard.StepNames(current));
         foreach (var field in list.Where(f => routing.Contains(f.Key)))
         {
             var changed = !ResubmitGuard.SameAnswer(field, before.TryGetValue(field.Key, out var o) ? o : null, after.TryGetValue(field.Key, out var n) ? n : null);
-            if (changed && !blocks.Any(b => b.StartsWith(Label(field) + " ", StringComparison.Ordinal)))
+            if (changed && named.Add(field.Key))
                 blocks.Add($"{Label(field)} decides who approves or where the request goes");
         }
         return blocks;

@@ -1387,7 +1387,9 @@ public sealed partial class RunService
         var emails = await _db.Runs.AsNoTracking().Where(r => r.Buildings == null).Select(r => r.SubmitterEmail).Distinct().Take(people).ToListAsync(ct);
         foreach (var email in emails)
         {
-            if (await _staff.BuildingsOfAsync(email, ct) is not { } buildings) continue;
+            // null: the staff list could not be read. The rest would fail (and time out) the same way, so
+            // stop here and try again on the next pass.
+            if (await _staff.BuildingsOfAsync(email, ct) is not { } buildings) break;
             filled += await _db.Runs.Where(r => r.Buildings == null && r.SubmitterEmail == email)
                 .ExecuteUpdateAsync(s => s.SetProperty(r => r.Buildings, buildings), ct);
         }
