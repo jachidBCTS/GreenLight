@@ -87,6 +87,8 @@ public class AuditModel : PageModel
         "delegation.removed" => "Someone else's stand-in removed",
         "viewas.started" => "View As started",
         "viewas.stopped" => "View As stopped",
+        "buildings.viewer" => "Building viewer changed",
+        "answers.corrected" => "Answers corrected",
         _ => action,
     };
 
