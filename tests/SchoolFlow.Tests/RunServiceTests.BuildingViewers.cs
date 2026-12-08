@@ -120,6 +120,38 @@ public sealed partial class RunServiceTests
     }
 
     [Fact]
+    public async Task BuildingViewer_NeverSeesRequestsOfADeletedForm()
+    {
+        // PR #27 review: deleting a form that was hidden from building viewers must not open its old requests to them.
+        var runId = await SubmitFromBuildingAsync(new BuildingStaff());
+        await WatchAsync("secretary@school.org", "Teterboro");
+        await using (var db = Db())
+        {
+            var workflow = await db.Workflows.SingleAsync(w => w.Name == "Technology Purchase Request");
+            var def = Json.ParseDefinition(workflow.PublishedJson!);
+            def.Form.HideFromBuildingViewers = true;
+            workflow.PublishedJson = Json.Serialize(def);
+            await db.SaveChangesAsync();
+            db.Workflows.Remove(workflow);
+            await db.SaveChangesAsync();
+        }
+        await using var check = Db();
+        var run = await check.Runs.SingleAsync(r => r.Id == runId);
+        Assert.False(await new AccessService(check).CanViewRunAsync(Person7("secretary@school.org"), run));
+        var page = new SchoolFlow.Web.Pages.Requests.IndexModel(check, new AccessService(check), new SchoolCalendar(check, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions())))
+        {
+            Scope = "buildings",
+            PageContext = new PageContext { HttpContext = new DefaultHttpContext { User = Person7("secretary@school.org") } },
+        };
+        await page.OnGetAsync();
+        Assert.Equal("buildings", page.Scope);
+        Assert.DoesNotContain(page.Runs, r => r.Id == runId);
+    }
+
+    [Fact]
+    public void Buildings_CleanMatchesPack() => Assert.Equal(";A B;", Buildings.Pack(new[] { Buildings.Clean(" A;B ") }));
+
+    [Fact]
     public async Task Buildings_AreFilledInLater_WhenTheStaffListWasDown()
     {
         var staff = new BuildingStaff { Down = true };

@@ -187,11 +187,7 @@ public class IndexModel : PageModel
                 Building is { Length: > 0 } one && MyBuildings.Contains(one, StringComparer.OrdinalIgnoreCase) ? new[] { one } : MyBuildings)),
             _ => query.Where(r => r.SubmitterEmail == email && email != ""),
         };
-        if (Scope == "buildings")
-        {
-            var hidden = await Buildings.HiddenWorkflowIdsAsync(_db);
-            if (hidden.Count > 0) query = query.Where(r => !hidden.Contains(r.WorkflowId));
-        }
+        if (Scope == "buildings") query = await Buildings.VisibleOnlyAsync(_db, query);
         else Building = null;
         if (!string.IsNullOrEmpty(Status)) query = query.Where(r => r.Status == Status);
 

@@ -1321,4 +1321,8 @@ Newest first. Short list in `docs/QUEUE.md`.
   - Builder: form settings → "Building viewers" → toggle (`hideFromBuildingViewers`, omitted when off).
   - Migrations `BuildingViewers` (both engines). Tests: `RunServiceTests.BuildingViewers.cs`, browser area 25.
   - **Not verified against the owner's SQL Server / real staff list yet** (location names come from `ActiveStaff.Location`).
+  - PR #27 review fixes (Dec 8, 2026): **fails closed for deleted forms** — a request whose form was deleted never shows
+    to building viewers (`Buildings.CanViewAsync` needs the Workflows row; the list uses `Buildings.VisibleOnlyAsync`),
+    so deleting a hidden HR form cannot expose its old requests. `Buildings.Clean` (";" → space, trim) is shared by
+    `Pack` and the Admin page's building list. Audit labels added for `buildings.viewer` and `answers.corrected`.
 

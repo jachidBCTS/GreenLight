@@ -58,8 +58,8 @@ public class BuildingViewersModel : PageModel
         if (!_staff.IsConfigured) { StaffProblem = "The staff list is not connected, so there are no buildings to choose from."; return new(); }
         try
         {
-            return (await _staff.PlacesAsync(ct)).Where(p => !string.IsNullOrWhiteSpace(p.Location) && p.Location.Trim().Length <= Buildings.MaxNameLength)
-                .Select(p => ((p.District ?? "").Trim(), p.Location.Trim())).ToList();
+            return (await _staff.PlacesAsync(ct)).Select(p => (District: (p.District ?? "").Trim(), Location: Buildings.Clean(p.Location)))
+                .Where(p => p.Location.Length is > 0 and <= Buildings.MaxNameLength).ToList();
         }
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException)
         {
