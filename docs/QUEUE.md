@@ -7,7 +7,15 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- **#106 Audit fixes** (Anti-Gravity loop/performance audit, Dec 8, 2026 — only the parts confirmed real; the rest was left out on purpose):
+  1. `Services/PerDiem.cs`: the GSA fallback-year loop walks from the travel year back to the current one (2099 → ~70 sequential calls, 8 s timeout each). Cap it at about 2 earlier years.
+  2. `Core/Expressions/Parser.cs`: chains like `1+1+…` build a deep tree inside the loops, bypassing `MaxDepth` (4000 chars ≈ 2000 levels; IIS stacks are small) — add a node/depth cap in the binary and postfix loops.
+  3. `Core/Forms/StudentData.TemplateRefs` and `Core/Workflows/ResubmitGuard.StepNames`: an unclosed `{{` throws out of `DefinitionValidator.Validate` — catch it (the template check already reports it as an error).
+  4. `Services/Attachments.RemoveAbandonedAsync`: 500 draft-referenced uploads starve later rows (page with a lastId cursor); delete files only after `SaveChangesAsync`.
+  5. `Services/RunService.FillBuildingsAsync`: stop the pass on the first staff-list failure (null) instead of 50 timeouts.
+  6. `Core/Workflows/AnswerCorrections.Blocks`: dedupe by field key, not `StartsWith(label + " ")` ("Cost" was hidden by "Cost center went up").
+  7. Delete unused `Services/StartingLocations.cs`.
+  Not dead code: the `_defs.FillAsync` calls in RunService (batch preload) — keep them.
 
 ## Done
 
