@@ -23,6 +23,8 @@ button lists anything to fix, and the admin publishes it when happy. This skill 
    (small form + help desk ticket), `home-instruction-notification.json` (approvals with signature lines),
    `work-related-travel.json` (large: pages, worksheet, per diem, approval chain, tasks, conditions, due dates),
    `field-trip.json` (district → school with `districtField`, several students, required uploads, a bus task),
+   `field-trip-bus.json` (an "Earlier request" field that picks the person's travel request and fills in the trip
+   details by matching field keys),
    `purchase-request.json` (item table with totals, staff-list supervisor, a second approval and signature line
    only for large totals, a PO-number task, a notify step).
    Formula functions are in `reference/functions.md`; use only those.
@@ -30,7 +32,8 @@ button lists anything to fix, and the admin publishes it when happy. This skill 
    call it `<Form name> (import in Workflows).json`.
 5. **Tell the person what to set up on the site**, if the file depends on it: teams written as `[Team name]` must
    exist on Admin → Teams; departments/schools and their final approvers on Admin → Departments and Schools; a
-   letterhead is picked after import (builder → Settings), it is not in the file; approval chain templates are
+   letterhead is picked after import (builder → Settings), it is not in the file; an "Earlier request" field needs
+   the form it names published first, under exactly that name; approval chain templates are
    picked after import (`chainId` is a site-specific number — leave it out and say so).
 
 ## Rules that keep imports clean

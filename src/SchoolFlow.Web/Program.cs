@@ -240,6 +240,7 @@ builder.Services.AddHostedService<RetentionWorker>();
 
 builder.Services.AddSingleton<DefinitionStore>();
 builder.Services.AddScoped<RunService>();
+builder.Services.AddScoped<RequestLinkService>();
 builder.Services.AddScoped<PersonReplace>();
 builder.Services.AddRazorPages(options =>
 {

@@ -46,6 +46,10 @@ public static class FormEvaluator
     /// Answers already on the request. A read-only field keeps its answer from here (so a request sent back
     /// days later keeps its original date); without one it gets its default value. The browser's value is never used.
     /// </param>
+    /// <param name="links">
+    /// Queue #107: the earlier requests the person may link (by number). When given, "Earlier request" fields only accept
+    /// these and take the answers from here; null (builder preview, tests) keeps what was given.
+    /// </param>
     /// <param name="attachments">
     /// Files this person has uploaded and may attach (id → details). When given, attachment fields only
     /// accept these and take the name and size from here, never from the browser.
@@ -55,7 +59,8 @@ public static class FormEvaluator
         IReadOnlyDictionary<long, string>? departments = null, IReadOnlyDictionary<long, string>? locations = null,
         IReadOnlyDictionary<string, AttachmentInfo>? attachments = null, IReadOnlySet<DateTime>? closedDays = null,
         StudentDirectory? students = null, IReadOnlyCollection<string>? allowedDomains = null, PerDiemDirectory? perDiem = null,
-        StaffDirectory? staff = null, PlaceDistricts? places = null, IDictionary<string, object?>? locked = null)
+        StaffDirectory? staff = null, PlaceDistricts? places = null, IDictionary<string, object?>? locked = null,
+        LinkDirectory? links = null)
     {
         var result = new FormResult();
         var submitterEmail = ambient is not null && ambient.TryGetValue("submitter", out var who) && who is Dictionary<string, object?> person
@@ -116,6 +121,7 @@ public static class FormEvaluator
                         FieldTypes.Staff => NormalizeStaff(raw, staff, district, places, state.Errors),
                         FieldTypes.Attachments => NormalizeAttachments(field, raw, attachments, state.Errors),
                         FieldTypes.Student => NormalizeStudent(raw, students, district, places, state.Errors),
+                        FieldTypes.Request => RequestLinks.Normalize(field.Key, raw, links, state.Errors),
                         // Worked out by the server from the ZIP code and dates; whatever the browser sends is ignored.
                         FieldTypes.PerDiem => PerDiemValue(field, result.Values, perDiem, raw),
                         FieldTypes.ApprovalChain => Workflows.ChainValue.Normalize(raw, submitterEmail.Length > 0 ? submitterEmail : null, state.Errors, allowedDomains),

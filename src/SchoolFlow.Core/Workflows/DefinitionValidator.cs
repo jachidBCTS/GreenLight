@@ -176,6 +176,12 @@ public static class DefinitionValidator
                 Needs(f.PerDiem?.From, "the first day of travel", new[] { FieldTypes.Date }, true);
                 Needs(f.PerDiem?.To, "the last day of travel", new[] { FieldTypes.Date }, false);
             }
+            if (f.Type == FieldTypes.Request)
+            {
+                // Queue #107: which workflows the list comes from (whether they exist on this site is checked by the web app).
+                if (f.Link is null || f.Link.Names().Count == 0) Error("choose the workflow(s) whose requests people pick from.");
+                if (f.Link is not null && !LinkSettings.IsValidStatus(f.Link.Status)) Error($"unknown request status '{f.Link.Status}' (use any, open or done).");
+            }
             if (f.IsReadOnly && string.IsNullOrWhiteSpace(f.Default))
                 issues.Add(new Issue("warning", "form", f.Key, $"“{name}” is read only but has no default value, so it will always be blank."));
             if (f.Type is FieldTypes.Location or FieldTypes.Staff or FieldTypes.Department or FieldTypes.Student && !string.IsNullOrWhiteSpace(f.DistrictField))

@@ -53,6 +53,10 @@ public sealed partial class RunService
     private readonly StudentScopeService? _scope;
     private readonly DefinitionStore _defs;
 
+    /// <summary>Queue #107: which earlier requests "Earlier request" fields may take.</summary>
+    private RequestLinkService Links => _links ??= new RequestLinkService(_db, _defs, new AccessService(_db, _roster));
+    private RequestLinkService? _links;
+
     /// <summary>District email domains approvers chosen on a form must use; null or empty for any.</summary>
     private readonly IReadOnlyList<string>? _domains;
 
@@ -187,7 +191,8 @@ public sealed partial class RunService
             closedDays: await _calendar.ClosedDaysAsync(ct),
             students: await new AccessService(_db, _roster).StudentsForAsync(def.Form, input, email, ct, _scope), allowedDomains: _domains,
             perDiem: _perDiem is null ? null : await _perDiem.DirectoryForAsync(def.Form, input, ct),
-            staff: await StaffForAsync(def.Form.Fields, input, ct, email), places: await _calendar.PlacesAsync(ct));
+            staff: await StaffForAsync(def.Form.Fields, input, ct, email), places: await _calendar.PlacesAsync(ct),
+            links: await Links.DirectoryAsync(def.Form, input, email, test, ct));
         DistrictAddresses.Check(def, form, _domains);
         if (!form.IsValid) return (form, null);
 
@@ -200,6 +205,7 @@ public sealed partial class RunService
 
         var run = NewRun(workflow, email, name, test);
         run.Title = WorkflowRun.CleanTitle(input.GetValueOrDefault(WorkflowRun.TitleKey));
+        run.LinksTo = RequestLinkService.LinksIn(def.Form, form.Values);   // queue #107
         // The first Department field on the form categorises the request.
         var departmentField = def.Form.Fields.FirstOrDefault(f => f.Type == FieldTypes.Department && form.Values.GetValueOrDefault(f.Key) is Dictionary<string, object?>);
         if (departmentField is not null && form.Values[departmentField.Key] is Dictionary<string, object?> department
@@ -787,7 +793,9 @@ public sealed partial class RunService
             students: await new AccessService(_db, _roster).StudentsForAsync(def.Form, input, email, ct, _scope), allowedDomains: _domains,
             perDiem: _perDiem is null ? null : await _perDiem.DirectoryForAsync(def.Form, input, ct),
             staff: await StaffForAsync(def.Form.Fields, input, ct, email), places: await _calendar.PlacesAsync(ct),
-            locked: Json.ToValues(run.ContextJson));   // read-only answers keep what the request was submitted with
+            locked: Json.ToValues(run.ContextJson),   // read-only answers keep what the request was submitted with
+            // Queue #107: the same earlier request keeps the answers it had when picked.
+            links: await Links.DirectoryAsync(def.Form, input, email, run.IsTest, ct, kept: Json.ToValues(run.ContextJson), exceptRunId: run.Id));
         DistrictAddresses.Check(def, form, _domains);
         if (!form.IsValid) return (form, ActionResult.Fail("Please fix the highlighted fields."));
 
@@ -801,6 +809,7 @@ public sealed partial class RunService
         // Approvals start again: the lines approvers signed are cleared, to be signed again (queue #49).
         if (restart) foreach (var line in ApproverSignatures.Lines(def).Keys) form.Values[line] = null;
         foreach (var kv in form.Values) state.Context[kv.Key] = kv.Value;
+        run.LinksTo = RequestLinkService.LinksIn(def.Form, form.Values);   // queue #107
         // Audit fix (Dec 7, 2026): also forget when each line was signed, as ApproverSignatures.Clear does elsewhere.
         if (restart) foreach (var node in def.Flow.Nodes) ApproverSignatures.Clear(state.Context, node);
         if (input.ContainsKey(WorkflowRun.TitleKey))

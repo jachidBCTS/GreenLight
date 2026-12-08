@@ -192,6 +192,10 @@
             {
                 <dd class="print-signature"><img class="sig-picture" src="@signature" alt="Signature of @f.Value" /><span class="muted small">@f.Value · signed electronically</span></dd>
             }
+            else if (f.LinkUrl is string linkUrl)
+            {
+                <dd><a href="@linkUrl">@f.Value</a></dd>
+            }
             else
             {
                 <dd class="pre @(f.Waiting ? "muted" : "")">@f.Value</dd>
@@ -237,6 +241,19 @@
         <span>The PDF could not be saved to its network folder: @pdfProblem</span>
         <form method="post" asp-page-handler="RetryPdf"><button class="btn small">Save the PDF again</button></form>
     </div>
+}
+@if (Model.LinkedFrom.Count > 0)
+{
+    @* Queue #107: later requests that picked this one in an "Earlier request" box. *@
+    <details class="forward share-link panel" open>
+        <summary>Linked requests (@Model.LinkedFrom.Count)</summary>
+        <ul class="plain-list">
+        @foreach (var l in Model.LinkedFrom)
+        {
+            <li>@if (l.CanOpen) { <a href="/Requests/Detail/@l.Id">@l.Text</a> <span class="pill @l.StatusCss">@l.Status</span> } else { <span>@l.Text</span> <span class="muted small">(you cannot open it)</span> }</li>
+        }
+        </ul>
+    </details>
 }
 @if (Model.Group.Count > 0 || Model.GroupHidden > 0 || Model.CanEditGroup)
 {

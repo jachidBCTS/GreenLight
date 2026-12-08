@@ -28,6 +28,7 @@
     { type: 'lookup', label: 'Freshservice lookup', hint: 'Device, location…' },
     { type: 'student', label: 'Student', hint: 'Needs student access' },
     { type: 'staff', label: 'Staff member', hint: 'Pick someone from the staff list' },
+    { type: 'request', label: 'Earlier request', hint: 'Pick one of your own earlier requests' },
     { type: 'perdiem', label: 'Per diem rates', hint: 'Meals and hotel limit (GSA by ZIP, or abroad)' },
     { type: 'department', label: 'Department or school', hint: 'Sets the final approver' },
     { type: 'approval_chain', label: 'Approval chain', hint: 'Requester picks approvers' },
@@ -47,7 +48,7 @@
   const FIELD_GROUPS = [
     { name: 'Basic answers', types: ['text', 'textarea', 'number', 'currency', 'date', 'time', 'email', 'phone'] },
     { name: 'Choices', types: ['select', 'radio', 'multiselect', 'checkbox'] },
-    { name: 'School information', types: ['department', 'location', 'staff', 'student', 'approval_chain', 'lookup'] },
+    { name: 'School information', types: ['department', 'location', 'staff', 'student', 'request', 'approval_chain', 'lookup'] },
     { name: 'Calculations and tables', types: ['calculated', 'table', 'worksheet', 'perdiem'] },
     { name: 'Files and signing', types: ['attachments', 'signature'] },
     { name: 'Layout', types: ['section', 'instructions', 'break', 'page'] },
@@ -818,6 +819,46 @@
   }
 
   /** Location, staff, department and student fields: offer everything, one district, or the district chosen in another field. */
+  // Queue #107: "Earlier request". Workflows are kept by name so import files work on any site. Which answers picking a
+  // request fills in (same field names) is worked out by the server, for this unsaved form.
+  function renderLinkSettings(panel, field) {
+    field.link = field.link || { workflows: [] };
+    field.link.workflows = field.link.workflows || [];
+    const list = h('div', { class: 'b-checks' }, h('p', { class: 'muted small' }, 'Loading forms…'));
+    const fills = h('p', { class: 'b-help' });
+    const k = field.key || 'field';
+    panel.append(
+      row('Requests from', list),
+      row('Which requests', select(field.link.status || '', [['', 'Any (not cancelled or not approved)'], ['open', 'Still in progress'], ['done', 'Completed']],
+        (v) => { field.link.status = clean(v); })),
+      fills,
+      h('p', { class: 'b-help' }, 'People pick one of their own earlier requests of these forms (ones they sent, or are an approver or task person on), newest first. The server builds the list and checks the pick; nobody can link a request they could not open. '
+        + 'Picking one fills in answers whose field name is the same on both forms; people can still change them. In formulas use ' + k + '.trip_name (any field name of the earlier form), '
+        + k + '._id (its number), ' + k + '._title, ' + k + '._date and ' + k + '._workflow. The answers are kept as they were when the form was sent. '
+        + 'The new request links to the earlier one, and the earlier one lists it under “Linked requests”. Student, file and signature answers are never copied.'));
+    api('POST', '/api/builder/' + workflowId + '/link-sources', JSON.parse(JSON.stringify(state.def.form))).then((data) => {
+      const items = data.workflows || [];
+      const chosen = () => field.link.workflows.map((w) => w.toLowerCase());
+      const showFills = () => {
+        const picked = items.filter((w) => chosen().includes(w.name.toLowerCase()));
+        const keys = [...new Set(picked.flatMap((w) => w.matches))];
+        fills.textContent = picked.length === 0 ? 'Choose at least one form.'
+          : keys.length ? 'Picking a request fills in: ' + keys.join(', ') + '.' : 'No fields on this form share a name with that form, so picking one fills nothing in (formulas can still read it).';
+      };
+      list.textContent = '';
+      const missing = field.link.workflows.filter((w) => !items.some((i) => i.name.toLowerCase() === w.toLowerCase()));
+      items.concat(missing.map((name) => ({ name, matches: [], missing: true }))).forEach((w) => {
+        list.append(toggle(w.name + (w.missing ? ' (no published form with this name)' : ''), chosen().includes(w.name.toLowerCase()), (on) => {
+          field.link.workflows = field.link.workflows.filter((x) => x.toLowerCase() !== w.name.toLowerCase());
+          if (on) field.link.workflows.push(w.name);
+          showFills();
+        }));
+      });
+      if (!items.length && !missing.length) list.append(h('p', { class: 'muted small' }, 'No published forms yet.'));
+      showFills();
+    }).catch((e) => { list.textContent = e.message; });
+  }
+
   function renderDistrictSetting(panel, field, refresh) {
     const mode = field.districtField ? 'field' : field.district ? 'fixed' : '';
     const sources = state.def.form.fields.filter((f) => f.key && f !== field
@@ -936,6 +977,7 @@
       panel.append(h('p', { class: 'b-help' }, 'Everything below this starts a new page. People move between pages with Next and Back, and each page is checked before they go on. The title is shown in the step list at the top of the form.'));
     if (field.type === 'student')
       panel.append(h('p', { class: 'b-help' }, 'The person searches the student roster by name or ID. Only staff an admin has given student access (Admin → Student access) can fill this in, and only they see the student on the request afterwards — everyone else sees “Restricted”. In formulas and messages use ' + (field.key || 'field') + '.name, .id, .school, .grade and .academy. Be careful: anything you put in a ticket, email or approval message is seen by whoever receives it, with or without student access.'));
+    if (field.type === 'request') renderLinkSettings(panel, field);
     if (field.type === 'perdiem') {
       const pick = (types) => [['', 'Choose a field…']].concat(state.def.form.fields
         .filter((f) => f.key && f !== field && types.includes(f.type)).map((f) => [f.key, (f.label || f.key) + ' (' + f.key + ')']));
@@ -991,7 +1033,7 @@
 
     if (field.type === 'table') renderColumnsEditor(panel, field);
 
-    if (!isSection && !isCalc && !['table', 'lookup', 'department', 'approval_chain', 'location', 'attachments', 'perdiem'].includes(field.type))
+    if (!isSection && !isCalc && !['table', 'lookup', 'department', 'approval_chain', 'location', 'attachments', 'perdiem', 'request'].includes(field.type))
       panel.append(row('Default value (formula)', formulaInput(field.default, (v) => { field.default = clean(v); refresh(); }, { placeholder: field.type === 'date' ? 'TODAY()' : field.type === 'staff' ? 'submitter.email' : 'e.g. submitter.email' }),
         'Worked out once when the form opens. Put plain text in quotes.' + (field.type === 'staff' ? ' For the person filling in the form, use submitter.email.' : '')));
 
@@ -1573,7 +1615,7 @@
       row('If overdue, also tell', people('dueNotify', 'e.g. a team or office@school.org'), 'They are told once, on the due date. Leave blank to remind only the person who owes it.'),
     ];
     // Queue #97: the form answers the person at this step may correct themselves (same rule as AnswerCorrections on the server).
-    const CANNOT_CORRECT = ['calculated', 'attachments', 'signature', 'student', 'perdiem', 'section', 'page', 'worksheet', 'break', 'instructions', 'task_answer'];
+    const CANNOT_CORRECT = ['calculated', 'attachments', 'signature', 'student', 'perdiem', 'request', 'section', 'page', 'worksheet', 'break', 'instructions', 'task_answer'];
     const correctAnswers = () => {
       if (!isFormTrigger()) return [];
       const fields = state.def.form.fields.filter((f) => f.key && !CANNOT_CORRECT.includes(f.type) && f.readOnly !== true);

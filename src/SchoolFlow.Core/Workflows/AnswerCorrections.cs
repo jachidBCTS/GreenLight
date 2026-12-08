@@ -17,11 +17,12 @@ public static class AnswerCorrections
 
     /// <summary>
     /// Field types that can be corrected. Not: worked-out fields, files, signatures, students (only the number is
-    /// kept and the person correcting may not see them), per diem rates (looked up) and layout.
+    /// kept and the person correcting may not see them), per diem rates (looked up), linked requests (queue #107:
+    /// only the requester's own list) and layout.
     /// </summary>
     public static bool TypeCanBeCorrected(string type) =>
         !FieldTypes.IsLayout(type) && type is not (FieldTypes.Calculated or FieldTypes.Attachments or FieldTypes.Signature
-            or FieldTypes.Student or FieldTypes.PerDiem);
+            or FieldTypes.Student or FieldTypes.PerDiem or FieldTypes.Request);
 
     /// <summary>The keys the setting names (empty when the step has none).</summary>
     public static List<string> Named(NodeDef node) =>

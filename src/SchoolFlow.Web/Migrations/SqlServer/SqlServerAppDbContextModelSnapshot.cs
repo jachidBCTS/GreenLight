@@ -1227,6 +1227,11 @@ namespace SchoolFlow.Web.Migrations.SqlServer
                         .HasColumnType("nvarchar(max)")
                         .HasColumnName("DefinitionJson");
 
+                    b.Property<string>("LinksTo")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
                     b.Property<string>("SharedWith")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");

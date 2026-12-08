@@ -28,6 +28,8 @@ public static class ResubmitGuard
             FieldTypes.Student => string.Equals(Forms.FormEvaluator.StudentIdOf(a), Forms.FormEvaluator.StudentIdOf(b), StringComparison.OrdinalIgnoreCase),
             // The same person, even if the staff list has since changed their title or department.
             FieldTypes.Staff => Forms.FormEvaluator.StaffEmailOf(a) == Forms.FormEvaluator.StaffEmailOf(b),
+            // Queue #107: the same earlier request (its answers are copied again when the form is sent).
+            FieldTypes.Request => Forms.RequestLinks.IdOf(a) == Forms.RequestLinks.IdOf(b),
             _ => Same(a, b),
         };
 

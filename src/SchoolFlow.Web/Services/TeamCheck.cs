@@ -64,3 +64,23 @@ public static class ChainCheck
             .ToList();
     }
 }
+
+/// <summary>
+/// Queue #107: an "Earlier request" field names its workflows by name (so import files work on any site). A name with no
+/// published form workflow on this site (renamed, not imported yet, or a ticket workflow) is an error.
+/// </summary>
+public static class LinkCheck
+{
+    public static async Task<List<Issue>> IssuesAsync(AppDbContext db, WorkflowDefinition def, CancellationToken ct = default)
+    {
+        var fields = def.Form.Fields.Where(f => f.Type == FieldTypes.Request && f.Link is not null && f.Link.Names().Count > 0).ToList();
+        if (fields.Count == 0) return new List<Issue>();
+        var names = (await db.Workflows.AsNoTracking().Where(w => w.PublishedJson != null && w.TriggerType == TriggerTypes.Form).Select(w => w.Name).ToListAsync(ct))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var issues = new List<Issue>();
+        foreach (var f in fields)
+            foreach (var name in f.Link!.Names().Where(n => !names.Contains(n)))
+                issues.Add(new Issue("error", "form", f.Key, $"“{(string.IsNullOrWhiteSpace(f.Label) ? f.Key : f.Label)}”: there is no published form called “{name}”. Publish it first, or correct the name."));
+        return issues;
+    }
+}

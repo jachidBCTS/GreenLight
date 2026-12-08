@@ -52,6 +52,8 @@ public class DetailModel : PageModel
         public bool Blank { get; init; }
         /// <summary>Printout only: a worksheet's rows with the answers in their places.</summary>
         public List<WorksheetLine>? Lines { get; init; }
+        /// <summary>Queue #107: an "Earlier request" answer the viewer may open links to it.</summary>
+        public string? LinkUrl { get; init; }
     }
     /// <summary>One worksheet row on the printout: its description is text pieces and answers (IsValue).</summary>
     public sealed record WorksheetLine(string Number, string Item, List<(string Text, bool IsValue)> Description, string Cost, bool HasCost, bool IsSum);
@@ -98,6 +100,8 @@ public class DetailModel : PageModel
     public HashSet<int> GroupWaitingOnMe { get; private set; } = new();
     /// <summary>Queue #94: the requester or a manager may link this request with others, or take it out of its group.</summary>
     public bool CanEditGroup { get; private set; }
+    /// <summary>Queue #107: requests whose "Earlier request" answer names this one (only the number for those the viewer cannot open).</summary>
+    public List<RequestLinkService.Shown> LinkedFrom { get; private set; } = new();
     /// <summary>An approver sent it back and this is the requester: they can edit and resubmit.</summary>
     public bool CanRevise { get; private set; }
     /// <summary>What the approver asked to be changed, when the request has been sent back.</summary>
@@ -310,6 +314,11 @@ public class DetailModel : PageModel
         if (SignsOnApprove.Count > 0) HasSignaturePicture = await Signatures.CurrentAsync(_db, User.Email(), HttpContext.RequestAborted) is not null;
         // Task answers the form shows in a spot of their own (queue #61): not repeated under the task below.
         var placed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Queue #107: earlier requests this one links to, and the later ones that link to it, as this viewer may see them.
+        var linkService = HttpContext.RequestServices.GetRequiredService<RequestLinkService>();
+        var linkShown = await linkService.ShowAsync(User, def.Form.Fields.Where(f => f.Type == FieldTypes.Request)
+            .Select(f => SchoolFlow.Core.Forms.RequestLinks.IdOf(context.GetValueOrDefault(f.Key))).OfType<int>(), HttpContext.RequestAborted);
+        LinkedFrom = await linkService.LinkedFromAsync(User, run, HttpContext.RequestAborted);
         AddAnswers(def.Form.Fields, run.CreatedAt);
         // What was added along the way by completed tasks (the latest time each task was done).
         foreach (var done in tasks.Where(t => t.Kind == TaskKinds.Task && t.Status == ApprovalStatus.Done).GroupBy(t => t.NodeId).Select(g => g.OrderBy(t => t.Id).Last()).OrderBy(t => t.Id))
@@ -421,6 +430,12 @@ public class DetailModel : PageModel
             {
                 Add(new Answer(f.Label, Values.ToText(value).Trim(), PreviousValue: Was(f.Key), SignedAt: fieldSignedAt,
                     SignatureUrl: Signatures.PictureFor(context, f.Key) is not null ? Signatures.UrlFor(run.Id, f.Key) : null));
+            }
+            else if (f.Type == FieldTypes.Request && SchoolFlow.Core.Forms.RequestLinks.IdOf(value) is int linkedId)
+            {
+                var link = linkShown.GetValueOrDefault(linkedId);
+                Add(new Answer(f.Label, link?.Text ?? $"Request #{linkedId}", PreviousValue: Was(f.Key))
+                    { LinkUrl = link is { CanOpen: true } ? $"/Requests/Detail/{linkedId}" : null });
             }
             else
             {
