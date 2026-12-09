@@ -7,7 +7,13 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- **#109 Sidebar reorganized into fold-outs** (Dec 9): new "My Settings" fold-out (Away / Stand-In, My Signature,
+  Accessibility). Approval Chains is still open: keep it at the top or move it under My Settings? Ask before the batch.
+  Admin is split into three admin-only fold-outs: **School Setup** (Departments and Schools, School Calendar,
+  Categories, Letterheads, Rates), **People & Access** (Teams, Building Viewers, Student Access, Replace a Person,
+  View As), **System** (Settings, Freshservice Locations, System Check, Audit Log). Every link gets its own icon,
+  with no repeats. Keep the current behavior: the group holding the current page opens, and the others remember
+  the person's last click.
 
 ## Done
 
