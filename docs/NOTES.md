@@ -371,8 +371,15 @@ The full design notes moved out of CLAUDE.md (Nov 22, 2026) to keep every sessio
   (`Notification`, tag `greenlight-{id}` so tabs do not double up; the last announced id is shared in localStorage).
   Per-device switches on the Notifications page (`alert-settings.js`, localStorage `sf.alerts.sound/popups/last`).
   Only while a tab is open; real push (service worker + Web Push) not built.
-- **Sidebar:** Build and Admin are `<details class="nav-group">`; the group holding the current page is
-  open (`data-here="true"`), otherwise `common.js` restores the person's own last click (localStorage).
+- **Sidebar (#109, owner Dec 9, 2026):** top links Home, My Requests, Approvals & Tasks, Notifications, Approval
+  Chains (owner: Chains stays at the top). Fold-outs (`<details class="nav-group" data-nav-group=…>`): **My Settings**
+  (`me`: Away, My Signature, Accessibility), **Build**, then under a plain "Admin" heading (admins only) **School Setup**
+  (`setup`: Departments and Schools, Calendar, Categories, Letterheads, Rates), **People & Access** (`access`: Teams,
+  Building Viewers, Student Access, Replace a Person, View As), **System** (`system`: Settings, Freshservice Locations,
+  System Check, Audit Log; any other /Admin page such as Go Live also opens System). The group holding the current
+  page is open (`data-here="true"`), otherwise `common.js` restores the person's last click (localStorage `sf_nav_<key>`).
+  Every sidebar link has its own icon (browser test checks); new icons key, swap, user, pulse, list. The "Admin"
+  heading keeps help text like "Admin → Rates" readable.
 - **Accessibility**: `tests`-independent check with axe-core (WCAG 2.1 A/AA) over the main screens
   found only contrast, unlabeled builder inputs and non-underlined text links; all fixed, zero
   violations now. Keep: `--muted` at #5a607a or darker, `row()` in `builder.js` ties labels to

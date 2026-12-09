@@ -7,18 +7,13 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- **#109 Sidebar reorganized into fold-outs** (Dec 9): new "My Settings" fold-out (Away / Stand-In, My Signature,
-  Accessibility). Approval Chains stays at the top (owner, Dec 9).
-  Admin is split into three admin-only fold-outs: **School Setup** (Departments and Schools, School Calendar,
-  Categories, Letterheads, Rates), **People & Access** (Teams, Building Viewers, Student Access, Replace a Person,
-  View As), **System** (Settings, Freshservice Locations, System Check, Audit Log). Every link gets its own icon,
-  with no repeats. Keep the current behavior: the group holding the current page opens, and the others remember
-  the person's last click.
+(none)
 
 ## Done
 
 One line per item; details are in `docs/NOTES.md` (search for the number).
 
+- #109 Sidebar fold-outs (Dec 9): My Settings, Build, and under Admin: School Setup, People & Access, System; one icon per link.
 - #108 Split `builder.js` (Form tab, Flow canvas, step settings into their own files) and `RunService.cs` (by area) (Dec 9).
 - #106–#107 (Dec 8): audit fixes (per diem years, formula length, unclosed `{{`, upload clean-up, building fill, "Cost"
   reasons, unused file); "Earlier request" field — pick your own earlier request, fills in same-named answers, links both ways.
