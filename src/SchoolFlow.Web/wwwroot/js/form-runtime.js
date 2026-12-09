@@ -476,6 +476,9 @@
         case 'student':
           body = buildStudentLookup(field, id, control);
           break;
+        case 'request':
+          body = buildRequestLink(field, id, control);
+          break;
         case 'department':
           body = buildListed(field, id, control, '/api/departments', 'No departments have been set up yet', 'departments');
           break;
@@ -1057,6 +1060,74 @@
     }
 
     /** Search the student roster by name or ID. Only people an admin has given student access get results. */
+    // Queue #107: "Earlier request". The server builds the list (only the person's own requests, or ones they are on)
+    // and checks the pick again on every evaluate and on submit. Picking one fills in answers with the same field
+    // names, as a head start: blank answers, or ones the previous pick filled in and nobody changed since.
+    function linkContext() {
+      if (options.preview) return { definition };
+      if (options.runId) return { runId: options.runId };
+      return { workflowId: options.workflowId, test: !!options.test };
+    }
+    const filledByPick = {};
+    function buildRequestLink(field, id, control) {
+      const select = h('select', { id, disabled: true }, h('option', { value: '' }, 'Loading your requests…'));
+      let wanted = null;
+      let loaded = false;
+      const idOf = (v) => (v && typeof v === 'object' ? v._id : v);
+      const choose = (wantedId) => {
+        const known = Array.from(select.options).some((o) => o.value === String(wantedId));
+        if (!known && wantedId !== null && wantedId !== undefined && wantedId !== '') {
+          // Already on the request but no longer in the list (e.g. it has since been completed): keep it, by number.
+          select.appendChild(h('option', { value: String(wantedId) }, '#' + wantedId));
+        }
+        select.value = wantedId === null || wantedId === undefined ? '' : String(wantedId);
+      };
+      async function fillFrom(picked) {
+        if (!picked) return;
+        let data;
+        try { data = await api('POST', '/api/forms/link-fill', Object.assign({ field: field.key, id: Number(picked) }, linkContext())); }
+        catch (e) { return; } // the pick itself still stands; the server checks it
+        const fill = (data && data.fill) || {};
+        for (const key of Object.keys(fill)) {
+          const target = fields.find((f) => f.key.toLowerCase() === key.toLowerCase());
+          if (!target || !controls[target.key] || !controls[target.key].set || controls[target.key].readOnly) continue;
+          const now = values[target.key];
+          const blank = now === undefined || now === null || now === '' || (Array.isArray(now) && now.length === 0);
+          if (!blank && JSON.stringify(now) !== filledByPick[target.key]) continue; // the person typed their own answer
+          controls[target.key].set(fill[key]);
+          values[target.key] = fill[key];
+          filledByPick[target.key] = JSON.stringify(values[target.key]);
+        }
+        changed(field.key, true);
+      }
+      select.addEventListener('change', () => {
+        values[field.key] = select.value ? Number(select.value) : null;
+        changed(field.key, true);
+        fillFrom(select.value);
+      });
+      control.set = (v) => {
+        const picked = idOf(v);
+        if (picked === null || picked === undefined || picked === '') return;
+        values[field.key] = Number(picked);
+        if (loaded) choose(picked); else wanted = picked;
+      };
+      api('POST', '/api/forms/link-choices', Object.assign({ field: field.key }, linkContext())).then((data) => {
+        const items = data.items || [];
+        select.textContent = '';
+        select.appendChild(h('option', { value: '' }, items.length ? 'Choose…' : 'You have no requests to pick from yet'));
+        items.forEach((i) => select.appendChild(h('option', { value: String(i.id) }, i.label)));
+        select.disabled = !!control.readOnly;
+        loaded = true;
+        if (wanted !== null) { choose(wanted); wanted = null; }
+      }).catch((e) => {
+        select.textContent = '';
+        select.appendChild(h('option', { value: '' }, 'Could not load your requests'));
+        control.error.textContent = e.message;
+        control.error.hidden = false;
+      });
+      return h('div', { class: 'sf-listed' }, select);
+    }
+
     function buildStudentLookup(field, id, control) {
       const box = h('input', { id, type: 'text', autocomplete: 'off', placeholder: field.placeholder || 'Type a student\'s name or ID…', role: 'combobox', 'aria-expanded': 'false', 'aria-autocomplete': 'list' });
       const list = h('div', { class: 'sf-suggest', hidden: true, role: 'listbox' });

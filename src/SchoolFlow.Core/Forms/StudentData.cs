@@ -17,7 +17,8 @@ public static class StudentData
 
     private static IEnumerable<string> TemplateRefs(string? text)
     {
-        foreach (var expression in Template.GetExpressions(text ?? ""))
+        // Never throws on an unclosed {{ (the checker reports that itself), so the leak check still runs.
+        foreach (var expression in Template.GetExpressionsLenient(text))
             foreach (var r in FormulaRefs(expression)) yield return r;
     }
 

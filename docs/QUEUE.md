@@ -13,6 +13,8 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 One line per item; details are in `docs/NOTES.md` (search for the number).
 
+- #106–#107 (Dec 8): audit fixes (per diem years, formula length, unclosed `{{`, upload clean-up, building fill, "Cost"
+  reasons, unused file); "Earlier request" field — pick your own earlier request, fills in same-named answers, links both ways.
 - #104 Resubmit clears a cleared optional department off the request (Dec 7).
 - #105 Building viewers: secretaries and principals read and print their buildings' requests (Dec 7).
 - #103 (Dec 7): printouts and their PDFs lay the answers out like the form (sections, side-by-side fields, tables,

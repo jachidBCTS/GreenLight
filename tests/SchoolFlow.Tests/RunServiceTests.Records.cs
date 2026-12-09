@@ -264,6 +264,31 @@ public sealed partial class RunServiceTests
     }
 
     [Fact]
+    public async Task AbandonedUploads_BehindManyKeptByDrafts_AreStillCleanedUp()
+    {
+        // Queue #106: 500 uploads kept by a draft used to fill every pass, so later ones were never looked at.
+        await using var db = Db();
+        var files = Files(db);
+        var old = DateTime.UtcNow.AddDays(-40);
+        var kept = Enumerable.Range(0, 500).Select(i => new Attachment
+        {
+            PublicId = $"kept{i:D4}", StoredName = $"kept{i:D4}", FileName = "kept.pdf", ContentType = "application/pdf",
+            OwnerEmail = "other@school.org", WorkflowId = 1, CreatedAt = old,
+        }).ToList();
+        db.Attachments.AddRange(kept);
+        db.FormDrafts.Add(new FormDraft { WorkflowId = 1, OwnerEmail = "other@school.org", ValuesJson = string.Join(",", kept.Select(k => k.PublicId)), CreatedAt = old, UpdatedAt = old });
+        await db.SaveChangesAsync();
+        var abandoned = (await files.SaveAsync(Upload("abandoned.pdf", Pdf), 1, "t@school.org", default)).Attachment!;
+        abandoned.CreatedAt = old;
+        await db.SaveChangesAsync();
+
+        Assert.Equal(1, await files.RemoveAbandonedAsync(AttachmentCleanupWorker.KeepUnsubmittedFor, DateTime.UtcNow, default));
+        Assert.False(await db.Attachments.AnyAsync(a => a.Id == abandoned.Id));
+        Assert.False(File.Exists(Path.Combine(_uploads, abandoned.StoredName)));
+        Assert.Equal(500, await db.Attachments.CountAsync());
+    }
+
+    [Fact]
     public async Task MissingFileOnDisk_IsReported_NotThrown()
     {
         await using var db = Db();

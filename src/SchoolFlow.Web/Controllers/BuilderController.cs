@@ -233,6 +233,7 @@ public sealed class BuilderController : ControllerBase
         await _db.SaveChangesAsync(ct);
         var saved = DefinitionValidator.Validate(def!);
         saved.AddRange(await TeamCheck.IssuesAsync(_db, def!, ct));
+        saved.AddRange(await LinkCheck.IssuesAsync(_db, def!, ct));
         saved.AddRange(await ChainCheck.IssuesAsync(_db, def!, ct));
         return Ok(new { ok = true, hasUnpublishedChanges = w.HasUnpublishedChanges, issues = IssueShape(saved) });
     }
@@ -248,6 +249,7 @@ public sealed class BuilderController : ControllerBase
 
         var issues = DefinitionValidator.Validate(def!);
         issues.AddRange(await TeamCheck.IssuesAsync(_db, def!, ct));
+        issues.AddRange(await LinkCheck.IssuesAsync(_db, def!, ct));
         issues.AddRange(await ChainCheck.IssuesAsync(_db, def!, ct));
         if (issues.Any(i => i.IsError))
         {
@@ -318,6 +320,33 @@ public sealed class BuilderController : ControllerBase
             : $"The flow of version {version} was put back into the draft.");
         await _db.SaveChangesAsync(ct);
         return Ok(new { ok = true });
+    }
+
+    /// <summary>
+    /// Queue #107: the published form workflows an "Earlier request" field can list, each with the fields of this
+    /// (unsaved) form that picking one of its requests would fill in.
+    /// </summary>
+    [HttpPost("{id:int}/link-sources")]
+    [RequestSizeLimit(MaxDefinitionBytes)]
+    public async Task<IActionResult> LinkSources(int id, [FromBody] FormDefinition? form, CancellationToken ct)
+    {
+        // PR #29 review: only people who may change a form's questions see the other forms' names and field keys.
+        if (!AccessService.CanEditForm(User) || await ManagedAsync(id, tracked: false, ct) is null) return NotFound();
+        form ??= new FormDefinition();
+        form.Fields ??= new List<FieldDef>();
+        if (form.Fields.Count > DefinitionValidator.MaxFields)
+            return BadRequest(new { error = $"A form can have at most {DefinitionValidator.MaxFields} fields." });
+        form.Fields.RemoveAll(f => f is null);
+        var published = await _db.Workflows.AsNoTracking().Where(w => w.PublishedJson != null && w.TriggerType == TriggerTypes.Form)
+            .OrderBy(w => w.Name).Select(w => new { w.Name, w.PublishedJson }).ToListAsync(ct);
+        return Ok(new
+        {
+            workflows = published.Select(w => new
+            {
+                name = w.Name,
+                matches = SchoolFlow.Core.Forms.RequestLinks.Matching(form, Json.ParseDefinition(w.PublishedJson!).Form),
+            }),
+        });
     }
 
     [HttpPost("validate")]

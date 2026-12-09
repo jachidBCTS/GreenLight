@@ -109,13 +109,16 @@ public static class FieldTypes
         Instructions = "instructions",
         /// <summary>A spot on the form for a later Task step's answer (queue #61): Source holds that task field's key.
         /// The form shows "Filled in by …" in grey; the request page and printout show the task's answer here.</summary>
-        TaskAnswer = "task_answer";
+        TaskAnswer = "task_answer",
+        /// <summary>Queue #107: one of the person's own earlier requests of the workflow(s) in <see cref="FieldDef.Link"/>.
+        /// The answer keeps that request's answers as they were when picked, plus _id, _title, _date and _workflow.</summary>
+        Request = "request";
 
     public static readonly string[] All =
     {
         Text, TextArea, Email, Number, Currency, Date, Select, Radio, MultiSelect, Checkbox, Lookup, Calculated, Table, Section,
         Department, ApprovalChain, Location, Attachments, Time, Phone, Signature, Page, Worksheet, Student, PerDiem, Break, Staff,
-        Instructions, TaskAnswer,
+        Instructions, TaskAnswer, Request,
     };
 
     /// <summary>Field types a Task step can ask its assignee for.</summary>
@@ -179,6 +182,8 @@ public sealed class FieldDef
     public List<WorksheetRow>? Rows { get; set; }
     /// <summary>Per diem fields only: which fields of the form hold the destination ZIP code and the travel dates.</summary>
     public PerDiemSettings? PerDiem { get; set; }
+    /// <summary>"Earlier request" fields only (queue #107): which workflows the list comes from, and which requests.</summary>
+    public LinkSettings? Link { get; set; }
 
     /// <summary>
     /// When true, the person filling in the form cannot change the answer: it is always the field's default
@@ -210,6 +215,36 @@ public sealed class PerDiemSettings
     public string? From { get; set; }
     public string? To { get; set; }
 }
+
+/// <summary>
+/// Queue #107: where an "Earlier request" field's list comes from. Workflows are named by their name (not a site's
+/// number), so import files work on any site; a renamed workflow is reported by the checker.
+/// </summary>
+public sealed class LinkSettings
+{
+    public List<string>? Workflows { get; set; }
+    /// <summary>"any" (default: everything but cancelled and not-approved requests), "open" (still in progress) or "done" (completed).</summary>
+    public string? Status { get; set; }
+
+    public const string Any = "any", Open = "open", Done = "done";
+    public static bool IsValidStatus(string? status) => string.IsNullOrEmpty(status) || status is Any or Open or Done;
+
+    /// <summary>The workflow names, trimmed, without blanks or repeats.</summary>
+    public List<string> Names() =>
+        (Workflows ?? new List<string>()).Select(w => (w ?? "").Trim()).Where(w => w.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+}
+
+/// <summary>
+/// Queue #107: an earlier request someone may link on a form (worked out by the server): its number, title, workflow,
+/// the day it was sent, and the answers that may be copied from it.
+/// </summary>
+public sealed record LinkedRequest(int Id, string Title, string Workflow, DateTime Sent, IReadOnlyDictionary<string, object?> Answers);
+
+/// <summary>
+/// Queue #107: for each "Earlier request" field (by key), the request its answer names, when the person may link it
+/// there (looked up by the server; never the browser's word). A field missing here has no request it may take.
+/// </summary>
+public sealed record LinkDirectory(IReadOnlyDictionary<string, LinkedRequest> ByField);
 
 /// <summary>
 /// One row of a worksheet: a number, an item name, a description that can hold other fields of the

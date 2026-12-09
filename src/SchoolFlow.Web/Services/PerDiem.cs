@@ -111,6 +111,8 @@ public sealed class SimulatedPerDiemSource : IPerDiemSource
 public sealed class PerDiemService
 {
     public const string StandardMealsKey = "gsa_standard_meals", StandardLodgingKey = "gsa_standard_lodging";
+    /// <summary>How many earlier fiscal years are tried when GSA has not published the travel year yet.</summary>
+    public const int MaxEarlierYears = 2;
     private readonly IPerDiemSource? _source;
     private readonly IMemoryCache _cache;
     private readonly SchoolCalendar _calendar;
@@ -163,7 +165,9 @@ public sealed class PerDiemService
                 var (area, failed) = await LookupAsync(key.Zip, key.FiscalYear, ct);
                 // Travel in a fiscal year GSA has not published yet (its rates come out each August): use the
                 // latest year it has, back to the current one, and say so on the answer. Not after an outage.
-                for (var year = key.FiscalYear - 1; area is null && !failed && year >= PerDiemDirectory.FiscalYear(DateTime.Today); year--)
+                // At most MaxEarlierYears back (a typo like 2099 must not ask GSA ~70 times).
+                var oldest = Math.Max(PerDiemDirectory.FiscalYear(DateTime.Today), key.FiscalYear - MaxEarlierYears);
+                for (var year = key.FiscalYear - 1; area is null && !failed && year >= oldest; year--)
                 {
                     (var earlier, failed) = await LookupAsync(key.Zip, year, ct);
                     if (earlier is not null) area = earlier with { RatesYear = year };

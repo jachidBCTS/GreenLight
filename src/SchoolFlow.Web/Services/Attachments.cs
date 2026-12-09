@@ -215,16 +215,27 @@ public sealed class AttachmentService : IAttachmentStore
     public async Task<int> RemoveAbandonedAsync(TimeSpan olderThan, DateTime nowUtc, CancellationToken ct)
     {
         var cutoff = nowUtc - olderThan;
-        var candidates = await _db.Attachments.Where(a => a.RunId == null && a.CreatedAt < cutoff).OrderBy(a => a.Id).Take(500).ToListAsync(ct);
         var removed = 0;
-        foreach (var attachment in candidates)
+        // In pages of 500, so uploads still kept by a draft never hide the ones after them.
+        for (var lastId = 0; ; )
         {
-            if (await _db.FormDrafts.AnyAsync(d => d.OwnerEmail == attachment.OwnerEmail && d.ValuesJson.Contains(attachment.PublicId), ct)) continue;
-            _db.Attachments.Remove(attachment);
-            TryDelete(PathOf(attachment));
-            removed++;
+            var page = await _db.Attachments.Where(a => a.RunId == null && a.CreatedAt < cutoff && a.Id > lastId)
+                .OrderBy(a => a.Id).Take(500).ToListAsync(ct);
+            if (page.Count == 0) break;
+            lastId = page[^1].Id;
+            var gone = new List<Attachment>();
+            foreach (var attachment in page)
+            {
+                if (await _db.FormDrafts.AnyAsync(d => d.OwnerEmail == attachment.OwnerEmail && d.ValuesJson.Contains(attachment.PublicId), ct)) continue;
+                _db.Attachments.Remove(attachment);
+                gone.Add(attachment);
+            }
+            if (gone.Count == 0) continue;
+            await _db.SaveChangesAsync(ct);
+            // Files go only once their rows are gone, so a failed save never leaves a row without its file.
+            DeleteFiles(gone);
+            removed += gone.Count;
         }
-        if (removed > 0) await _db.SaveChangesAsync(ct);
         return removed;
     }
 

@@ -99,6 +99,11 @@ public class WorkflowRun
     /// </summary>
     public int? GroupId { get; set; }
     /// <summary>
+    /// Queue #107 (owner, Dec 8, 2026): the earlier requests this one's "Earlier request" answers name, packed ";12;40;",
+    /// so the earlier request can list "Linked requests". Empty for none.
+    /// </summary>
+    public string LinksTo { get; set; } = "";
+    /// <summary>
     /// The submitter's own short name for this request (queue #44), e.g. "NYC conference – March", so several
     /// requests of the same form can be told apart in emails and lists. Optional; blank shows just the form name.
     /// </summary>
@@ -728,6 +733,7 @@ public class AppDbContext : DbContext
             e.Property(x => x.Version).IsConcurrencyToken();
             e.Property(x => x.Status).HasMaxLength(30);
             e.Property(x => x.WorkflowName).HasMaxLength(200);
+            e.Property(x => x.LinksTo).HasMaxLength(400);       // queue #107: ";12;40;"
             e.Property(x => x.CurrentNodeId).HasMaxLength(100);
             e.Property(x => x.SubmitterEmail).HasMaxLength(320);
             e.Property(x => x.SubmitterName).HasMaxLength(300);

@@ -14,7 +14,9 @@ public static class FormCopy
         // Files belong to the request they were uploaded for, and a signature to the person who gave it.
         && !FieldTypes.IsLayout(field.Type) && field.Type is not (FieldTypes.Calculated or FieldTypes.PerDiem or FieldTypes.Attachments or FieldTypes.Signature)
         // Student details are only for people cleared to see them; they are never offered for copying.
-        && field.Type != FieldTypes.Student;
+        && field.Type != FieldTypes.Student
+        // Queue #107: an earlier request belongs to one trip; the person picks it again.
+        && field.Type != FieldTypes.Request;
 
     /// <summary>
     /// What may be copied from someone else's request: the same, less personal contact details and the

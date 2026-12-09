@@ -27,6 +27,20 @@ public sealed class EvaluateRequest
     public int? RunId { get; set; }
 }
 
+/// <summary>Queue #107: an "Earlier request" field's list, or what picking one fills in.</summary>
+public sealed class LinkRequest
+{
+    public int WorkflowId { get; set; }
+    public bool Test { get; set; }
+    /// <summary>Editing a request that was sent back: its own version of the form is used.</summary>
+    public int? RunId { get; set; }
+    /// <summary>Builder preview only: the unsaved form (builders and workflow owners).</summary>
+    public FormDefinition? Definition { get; set; }
+    public string Field { get; set; } = "";
+    /// <summary>For the fill-in: the request picked.</summary>
+    public int Id { get; set; }
+}
+
 public sealed class ResubmitRequest
 {
     public int RunId { get; set; }
@@ -160,10 +174,12 @@ public sealed class FormsController : ControllerBase
         WorkflowDefinition? whole = null;   // for the district-address check; not for the builder's preview
         Dictionary<string, AttachmentInfo>? usableFiles = null;
         Dictionary<string, object?>? locked = null;
+        var linkTest = request.Test;
         if (request.RunId is int revisingId)
         {
             var revising = await RevisableAsync(revisingId, ct);
             if (revising is null) return NotFound();
+            linkTest = revising.IsTest;
             locked = Json.ToValues(revising.ContextJson);
             whole = SchoolFlow.Core.Workflows.ApproverSignatures.LockForRequester(Json.ParseDefinition(revising.DefinitionJson));
             form = whole.Form;
@@ -197,7 +213,10 @@ public sealed class FormsController : ControllerBase
             perDiem: await HttpContext.RequestServices.GetRequiredService<PerDiemService>().DirectoryForAsync(form, Json.ToValues(request.Values), ct),
             // The staff list is open to anyone signed in, so the builder's preview checks it too (and fills in names).
             staff: await HttpContext.RequestServices.GetRequiredService<StaffLookup>().ForAsync(form.Fields, Json.ToValues(request.Values), ct, User.Email()),
-            places: await _calendar.PlacesAsync(ct), locked: locked);
+            places: await _calendar.PlacesAsync(ct), locked: locked,
+            // Queue #107: the builder's preview takes a picked request as given (it shows the person's own list all the same).
+            links: request.Definition is not null ? null : await HttpContext.RequestServices.GetRequiredService<RequestLinkService>()
+                .DirectoryAsync(form, Json.ToValues(request.Values), User.Email(), linkTest, ct, kept: locked, exceptRunId: request.RunId));
         if (whole is not null) DistrictAddresses.Check(whole, result, _domains.Domains);
         return new JsonResult(Shape(result), Json.Options);
     }
@@ -402,6 +421,60 @@ public sealed class FormsController : ControllerBase
         _db.FormDrafts.Remove(draft);
         await _db.SaveChangesAsync(ct);
         return Ok(new { ok = true });
+    }
+
+    // ---- "Earlier request" fields (queue #107) -------------------------------------------
+
+    /// <summary>The field a link call is about, on the form the person is filling in (null when not theirs to fill in).</summary>
+    private async Task<(FormDefinition Form, FieldDef Field, bool Test, int? Revising)?> LinkFieldAsync(LinkRequest request, CancellationToken ct)
+    {
+        FormDefinition form;
+        var test = request.Test;
+        if (request.RunId is int revisingId)
+        {
+            var revising = await RevisableAsync(revisingId, ct);
+            if (revising is null) return null;
+            form = Json.ParseDefinition(revising.DefinitionJson).Form;
+            test = revising.IsTest;
+        }
+        else if (request.Definition is not null)
+        {
+            if (!User.IsBuilder() && !await new AccessService(_db).OwnsAnyWorkflowAsync(User, ct)) return null;
+            form = request.Definition;
+            form.Fields ??= new List<FieldDef>();
+            if (form.Fields.Count > DefinitionValidator.MaxFields) return null;   // PR #29 review: same cap as everywhere else
+        }
+        else
+        {
+            var workflow = request.Test ? await TestableFormAsync(request.WorkflowId, ct) : await LiveFormAsync(request.WorkflowId, ct);
+            if (workflow is null) return null;
+            form = Json.ParseDefinition(request.Test ? workflow.DraftJson : workflow.PublishedJson!).Form;
+        }
+        var field = form.Fields.FirstOrDefault(f => f is not null && f.Type == FieldTypes.Request && string.Equals(f.Key, request.Field, StringComparison.OrdinalIgnoreCase));
+        return field?.Link is null ? null : (form, field, test, request.RunId);
+    }
+
+    /// <summary>The person's own earlier requests a field offers, newest first (only ones they may open).</summary>
+    [HttpPost("forms/link-choices")]
+    [RequestSizeLimit(MaxAnswersBytes)]
+    public async Task<IActionResult> LinkChoices([FromBody] LinkRequest request, CancellationToken ct)
+    {
+        if (await LinkFieldAsync(request, ct) is not { } found) return NotFound();
+        var runs = await HttpContext.RequestServices.GetRequiredService<RequestLinkService>().ChoicesAsync(found.Field.Link!, User.Email(), found.Test, found.Revising, ct);
+        var several = found.Field.Link!.Names().Count > 1;
+        return Ok(new { items = runs.Select(r => new { id = r.Id, label = RequestLinkService.ChoiceLabel(r, several) }) });
+    }
+
+    /// <summary>The answers picking this request fills in on the form (same field names). The person can still change them.</summary>
+    [HttpPost("forms/link-fill")]
+    [RequestSizeLimit(MaxAnswersBytes)]
+    public async Task<IActionResult> LinkFill([FromBody] LinkRequest request, CancellationToken ct)
+    {
+        if (await LinkFieldAsync(request, ct) is not { } found) return NotFound();
+        var links = HttpContext.RequestServices.GetRequiredService<RequestLinkService>();
+        if (await links.PickableAsync(found.Field, request.Id, User.Email(), found.Test, found.Revising, ct) is not { } picked) return NotFound();
+        var linked = RequestLinkService.Linked(picked.Run, picked.Def);
+        return new JsonResult(new { fill = RequestLinks.Fill(found.Form, picked.Def.Form, linked.Answers) }, Json.Options);
     }
 
     // ---- start from a previous request ---------------------------------------------------

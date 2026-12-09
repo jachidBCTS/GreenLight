@@ -90,6 +90,27 @@ public static class Template
         }
     }
 
+    /// <summary>
+    /// Like <see cref="GetExpressions"/>, but never throws: an unclosed <c>{{</c> gives the rest of the text as
+    /// its expression, so nothing after it is overlooked. For checks that look at what a setting reads; the
+    /// checker reports the missing <c>}}</c> itself.
+    /// </summary>
+    public static List<string> GetExpressionsLenient(string? text)
+    {
+        var list = new List<string>();
+        if (string.IsNullOrEmpty(text)) return list;
+        var i = 0;
+        while (true)
+        {
+            var open = text.IndexOf("{{", i, StringComparison.Ordinal);
+            if (open < 0) return list;
+            var close = text.IndexOf("}}", open + 2, StringComparison.Ordinal);
+            if (close < 0) { list.Add(text[(open + 2)..]); return list; }
+            list.Add(text[(open + 2)..close]);
+            i = close + 2;
+        }
+    }
+
     /// <summary>Renders the template. <paramref name="encode"/> is applied to each substituted value (e.g. HTML-encoding).</summary>
     public static string Render(string? text, Scope scope, Func<string, string>? encode = null) => Render(text, scope, encode, Values.ToText);
 

@@ -1170,6 +1170,11 @@ namespace SchoolFlow.Web.Migrations.Sqlite
                         .HasColumnType("TEXT")
                         .HasColumnName("DefinitionJson");
 
+                    b.Property<string>("LinksTo")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("SharedWith")
                         .IsRequired()
                         .HasColumnType("TEXT");

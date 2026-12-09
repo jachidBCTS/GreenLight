@@ -179,6 +179,21 @@ public sealed class AccessService
                && await _db.Departments.AsNoTracking().AnyAsync(d => d.Id == departmentId && d.FinalApprovers.Contains(needle), ct);
     }
 
+    /// <summary>
+    /// Queue #107 (owner, Dec 8, 2026): a request this person may pick on an "Earlier request" field — one they sent, are
+    /// asked on (as for <see cref="CanViewRunAsync"/>), or were sent a link to. Not requests they can open only as a
+    /// building viewer, department final approver or workflow owner: the list stays personal. A test request only for
+    /// its tester.
+    /// </summary>
+    public async Task<bool> IsOnRunAsync(string email, WorkflowRun run, CancellationToken ct = default)
+    {
+        if (email.Length == 0) return false;
+        if (string.Equals(run.SubmitterEmail, email, StringComparison.OrdinalIgnoreCase)) return true;
+        if (run.IsTest) return false;
+        if (run.SharedWith.Contains(";" + email + ";", StringComparison.OrdinalIgnoreCase)) return true;
+        return await AskedOnAsync(run, email, ct);
+    }
+
     public async Task<bool> CanViewRunAsync(ClaimsPrincipal user, WorkflowRun run, CancellationToken ct = default)
     {
         // The server's browser making this request's PDF (queue #51): this request only, read-only.

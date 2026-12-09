@@ -1326,3 +1326,44 @@ Newest first. Short list in `docs/QUEUE.md`.
     so deleting a hidden HR form cannot expose its old requests. `Buildings.Clean` (";" → space, trim) is shared by
     `Pack` and the Admin page's building list. Audit labels added for `buildings.viewer` and `answers.corrected`.
 
+
+## Dec 8, 2026 batch (queue #106 audit fixes, #107 "Earlier request" fields)
+
+- **#106 Audit fixes** (Anti-Gravity loop/performance audit, confirmed parts only): GSA per diem tries at most 2 earlier
+  years when the travel year is not published (was ~70 calls for 2099); a formula with more than 250 operations in a
+  row is refused ("too many steps in a row") instead of risking a stack overflow (`Parser`); an unclosed `{{` no longer
+  throws from the checker or routing — `Template.GetExpressionsLenient` (used by `StudentData.TemplateRefs` and
+  `ResubmitGuard.StepNames`) treats the rest of the text as the placeholder, so student references after it are still
+  caught; abandoned-upload clean-up pages by id (500 at a time) and deletes files only after `SaveChangesAsync`;
+  `FillBuildingsAsync` stops at the first staff-list failure; `AnswerCorrections.Blocks` matches reasons by field key
+  ("Cost" vs "Cost center"); unused `StartingLocations.cs` removed. Tests: `AuditFixesDec8Tests.cs` and RunService
+  PerDiem/Records/BuildingViewers. Left as is: `ResubmitGuard.Reasons` dedupes by exact label, so two fields with
+  the same label share one reason (harmless, noted).
+- **#107 "Earlier request" field** (`type: "request"`, owner Dec 8, 2026). Owner's choices: answers fill in by **same
+  field name**; filled answers **stay editable**; the linked answers are kept **as picked** (snapshot at send);
+  the list is requests the person **sent or is on** (asked on a step, stand-in while it lasts, or emailed a link) —
+  not building-viewer / department / owner access.
+  - Definition: `FieldDef.Link = { workflows: [names], status: any|open|done }`. Workflows are kept **by name** (import
+    files work on any site); `LinkCheck` (Web, `TeamCheck.cs`) refuses to publish when a name has no published form
+    workflow. Two workflows with the same name both count. `any` = all but Cancelled/Rejected; `open` = not finished;
+    `done` = Completed. Test requests only while testing the form.
+  - Value = the linked request's copyable answers + `_id`, `_title`, `_date`, `_workflow` (keys must start with a
+    letter, so no clash). Formulas: `travel.trip_name`, `travel._id`. Never copied: student, files, signatures,
+    approval chains, other links. `noCopy` does **not** apply (it is about copying the same form; a trip date is
+    exactly what a linked form wants).
+  - Server only: `RequestLinkService` (list `ChoicesAsync`, max 50 newest; `PickableAsync`; `DirectoryAsync` →
+    `LinkDirectory` per field key for `FormEvaluator`). Sent back and resubmitted with the same pick: the stored snapshot
+    is kept (`kept:`). APIs `POST /api/forms/link-choices` and `/api/forms/link-fill` (fill = `RequestLinks.Fill`: same
+    key, same type, or a text box taking text/choice/email; never read-only/calculated). Builder preview evaluates
+    with no directory (takes the pick as given) but still lists only the person's own requests.
+  - PR #29 review (Dec 9, 2026): `POST /api/builder/{id}/link-sources` is **admins only** (`CanEditForm`; owners never
+    see the form tab) and refuses forms over `MaxFields`; link-choices/link-fill have a body size limit and refuse a
+    preview form over `MaxFields`. `ChoicesAsync` filters status **in SQL** before taking the newest. View As allows
+    link-choices and link-fill (read-only; snapshots never carry student data).
+  - `WorkflowRun.LinksTo` (";12;40;", migration `RequestLinks` both engines) feeds "Linked requests" on the earlier
+    request. Request page: a link (form + number + title) for viewers who may open it, else "Request #n"; same rule
+    in "Linked requests". `Ui.Display` (emails, memos, printouts) shows "Request #n".
+  - Not in task fields, tables, "Correct answers", or "start from a previous request" (`FormCopy`).
+  - Builder: "School information → Earlier request"; tick the forms, pick the status, shows "Picking a request fills
+    in: …" (`POST /api/builder/{id}/link-sources`). Skill: format.md row + `examples/field-trip-bus.json`.
+  - Tests: `RunServiceTests.RequestLinks.cs`, browser area 26. **Not verified on the owner's SQL Server yet.**

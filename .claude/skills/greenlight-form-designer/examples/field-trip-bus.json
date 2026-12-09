@@ -1,0 +1,175 @@
+{
+ "schoolflow": 1,
+ "name": "Field Trip Bus Request",
+ "description": "Book buses for a trip that already has a travel request.",
+ "category": "Trips",
+ "color": "green",
+ "definition": {
+  "trigger": {
+   "type": "form"
+  },
+  "form": {
+   "submitLabel": "Request the buses",
+   "fields": [
+    {
+     "key": "travel",
+     "label": "Your travel request for this trip",
+     "type": "request",
+     "required": true,
+     "link": {
+      "workflows": [
+       "Request for Work Related Travel"
+      ],
+      "status": "any"
+     },
+     "help": "Pick the travel request for this trip. The trip details below fill in from it; you can still change them."
+    },
+    {
+     "key": "event_title",
+     "label": "Trip name",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "location",
+     "label": "Destination (full address)",
+     "type": "textarea",
+     "required": true
+    },
+    {
+     "key": "from_date",
+     "label": "First day",
+     "type": "date",
+     "required": true,
+     "width": "half"
+    },
+    {
+     "key": "to_date",
+     "label": "Last day",
+     "type": "date",
+     "width": "half",
+     "rules": [
+      {
+       "check": "ISBLANK(to_date) or to_date >= from_date",
+       "message": "The last day cannot be before the first day."
+      }
+     ]
+    },
+    {
+     "key": "bus_section",
+     "label": "Buses",
+     "type": "section"
+    },
+    {
+     "key": "buses",
+     "label": "Number of buses",
+     "type": "number",
+     "required": true,
+     "min": 1,
+     "max": 20,
+     "decimals": 0,
+     "width": "half"
+    },
+    {
+     "key": "riders",
+     "label": "Riders (students and staff)",
+     "type": "number",
+     "required": true,
+     "min": 1,
+     "decimals": 0,
+     "width": "half"
+    },
+    {
+     "key": "departure_time",
+     "label": "Leave school at",
+     "type": "time",
+     "required": true,
+     "width": "half"
+    },
+    {
+     "key": "return_time",
+     "label": "Back at school by",
+     "type": "time",
+     "required": true,
+     "width": "half"
+    },
+    {
+     "key": "notes",
+     "label": "Notes for transportation",
+     "type": "textarea"
+    }
+   ]
+  },
+  "flow": {
+   "nodes": [
+    {
+     "id": "start",
+     "type": "start",
+     "label": "Form submitted",
+     "x": 290,
+     "y": 40
+    },
+    {
+     "id": "book",
+     "type": "task",
+     "label": "Book the buses",
+     "x": 290,
+     "y": 190,
+     "config": {
+      "assignees": "[Transportation]",
+      "instructions": "{{buses}} bus(es) for {{event_title}} (travel request #{{travel._id}}), {{TEXT(from_date, 'MMM d')}}, leaving {{departure_time}}, back by {{return_time}}. {{riders}} riders."
+     },
+     "fields": [
+      {
+       "key": "bus_company",
+       "label": "Bus company",
+       "type": "text",
+       "required": true
+      },
+      {
+       "key": "confirmation",
+       "label": "Confirmation number",
+       "type": "text"
+      }
+     ]
+    },
+    {
+     "id": "tell",
+     "type": "notify",
+     "label": "Tell the requester",
+     "x": 290,
+     "y": 340,
+     "config": {
+      "to": "{{submitter.email}}",
+      "subject": "Buses booked: {{event_title}}",
+      "message": "Your buses for {{event_title}} are booked with {{bus_company}}. Confirmation: {{confirmation}}."
+     }
+    },
+    {
+     "id": "done",
+     "type": "end",
+     "label": "Done",
+     "x": 290,
+     "y": 490
+    }
+   ],
+   "edges": [
+    {
+     "from": "start",
+     "port": "next",
+     "to": "book"
+    },
+    {
+     "from": "book",
+     "port": "next",
+     "to": "tell"
+    },
+    {
+     "from": "tell",
+     "port": "next",
+     "to": "done"
+    }
+   ]
+  }
+ }
+}

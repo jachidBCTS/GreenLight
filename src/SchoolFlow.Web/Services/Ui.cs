@@ -107,6 +107,8 @@ public static class Ui
             return string.Join(" · ", parts.Where(p => p.Length > 0));
         }
         if (type == FieldTypes.PerDiem && value is Dictionary<string, object?> perDiem) return PerDiemText(perDiem);
+        // Queue #107: only the number, as for someone who may not open it; the request page adds a link and title for those who may.
+        if (type == FieldTypes.Request) return SchoolFlow.Core.Forms.RequestLinks.IdOf(value) is int linked ? $"Request #{linked}" : "—";
         if (type == FieldTypes.Staff && value is Dictionary<string, object?> person)
         {
             string Part(string key) => Values.ToText(person.GetValueOrDefault(key)).Trim();
