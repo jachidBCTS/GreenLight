@@ -7,13 +7,13 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- **#108 Split `builder.js` and `RunService.cs`** (owner, Dec 9, 2026): break the two largest files (about 2,100 and
-  1,850 lines) into smaller files by area, with no change in behaviour, so later changes are cheaper and safer.
+(none)
 
 ## Done
 
 One line per item; details are in `docs/NOTES.md` (search for the number).
 
+- #108 Split `builder.js` (Form tab, Flow canvas, step settings into their own files) and `RunService.cs` (by area) (Dec 9).
 - #106–#107 (Dec 8): audit fixes (per diem years, formula length, unclosed `{{`, upload clean-up, building fill, "Cost"
   reasons, unused file); "Earlier request" field — pick your own earlier request, fills in same-named answers, links both ways.
 - #104 Resubmit clears a cleared optional department off the request (Dec 7).

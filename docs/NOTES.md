@@ -439,10 +439,10 @@ The full design notes moved out of CLAUDE.md (Nov 22, 2026) to keep every sessio
 - **Reserved formula names**: `submitter, ticket, approval, approvals, run, event, chain, attachments, rates, task, _previous, _restart` plus
   keywords — see `DefinitionValidator.Reserved` (mirrored in `builder.js` `RESERVED`).
 - **Adding a field type**: `FieldTypes` → `FormEvaluator` normalisation → `form-runtime.js`
-  control → `builder.js` palette/inspector → `Ui.Display` if it needs special display →
+  control → `builder.js` palette (`FIELD_TYPES`) + `builder-form.js` field settings → `Ui.Display` if it needs special display →
   `FormCopy` if it should be skipped in summaries. **Adding a flow step**: `NodeTypes` (+ `Ports`)
-  → `WorkflowEngine.ExecuteAsync` → `DefinitionValidator` → `builder.js` (`NODE_TYPES`,
-  `nodeSummary`, inspector).
+  → `WorkflowEngine.ExecuteAsync` → `DefinitionValidator` → `builder.js` (`NODE_TYPES`), `builder-flow.js`
+  (`nodeSummary`), `builder-steps.js` (step settings).
 - **Mobile**: list tables use `class="table stack"` with `data-label` on cells so they stack on
   phones. Use `minmax(0, 1fr)` for grid tracks; plain `1fr` caused real overflow bugs.
 - Dates/"today" use the server's time zone; database timestamps are UTC (`Ui.Local` for display).
@@ -1095,7 +1095,7 @@ All checked against the code and fixed; unit tests in `RunServiceTests.Dec7.cs` 
   `config.editFields` = comma list of form keys, or `*` (Core `AnswerCorrections`; approval, approval chain and task
   steps only; checker errors for unknown keys and types that cannot be corrected). Never correctable: calculated,
   attachments, signature (incl. approver lines), student, per diem, read-only fields, layout. Builder: fold-out "Can
-  correct answers" on those steps (list mirrored as `CANNOT_CORRECT` in `builder.js`). Request page: "Correct answers"
+  correct answers" on those steps (list mirrored as `CANNOT_CORRECT` in `builder-steps.js`). Request page: "Correct answers"
   fold-out under the decision buttons for the person the step waits for (stand-ins, escalation, admin on behalf as for
   deciding; never on your own request), `_CorrectAnswers.cshtml` + `correct.js` mounting `form-runtime.js` with only
   those fields. API `POST /api/tasks/{id}/correct/evaluate` and `/correct` (`RunService.Corrections.cs`): the whole
@@ -1367,3 +1367,18 @@ Newest first. Short list in `docs/QUEUE.md`.
   - Builder: "School information → Earlier request"; tick the forms, pick the status, shows "Picking a request fills
     in: …" (`POST /api/builder/{id}/link-sources`). Skill: format.md row + `examples/field-trip-bus.json`.
   - Tests: `RunServiceTests.RequestLinks.cs`, browser area 26. **Not verified on the owner's SQL Server yet.**
+
+## Dec 9, 2026 batch (queue #108: file split, no behaviour change)
+
+- **Builder JS** is now five files, loaded in this order by `Pages/Builder/Edit.cshtml`: `builder-rules.js`,
+  `builder-form.js` (Form tab: field list, field settings, table columns, form settings, "Earlier request" settings),
+  `builder-flow.js` (Flow canvas: boxes, dragging, arrows, `nodeSummary`), `builder-steps.js` (a step's settings
+  panel, `renderNodeInspector`), then `builder.js` (constants, state, undo, load/save, shared inputs like `row()`,
+  top bar, issues, Preview and Settings tabs). Each part is a factory `SF.builderX(ctx)`; `builder.js` builds one
+  `ctx` with the shared helpers/state and merges what each returns. Adding a shared helper a part needs: put it in
+  `ctx` in `builder.js` and in that part's `const { … } = ctx;` line.
+- **RunService** partial class files: `RunService.cs` (setup, starting, saving), `.Steps.cs` (approve/reject, tasks,
+  return, forward), `.Requester.cs` (resubmit, withdraw, share, comment, changed-answer tracking), `.FollowUp.cs`
+  (reminders, escalation, missed ticket events, Freshservice webhook), `.Admin.cs` (retry, cancel, hand over, stand-ins,
+  building fill-in, request groups), `.Corrections.cs` (as before).
+
