@@ -7,7 +7,8 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- **#108 Split `builder.js` and `RunService.cs`** (owner, Dec 9, 2026): break the two largest files (about 2,100 and
+  1,850 lines) into smaller files by area, with no change in behaviour, so later changes are cheaper and safer.
 
 ## Done
 
