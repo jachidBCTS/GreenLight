@@ -966,7 +966,9 @@ html.a11y .train-stop-body { font-size: 15px; }
 .sf-perdiem.is-fallback { border-left-color: var(--warn); background: var(--warn-soft); }
 .sf-perdiem .small { font-size: 12.5px; }
 
-/* Sidebar: Build and Admin open and close (the group of the page you are on starts open). */
+/* Sidebar: My Settings, Build and the three Admin groups open and close (the group of the page you are on starts open). */
+.sidebar nav .nav-heading { margin: 14px 10px 0; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .12); color: #d9ece2; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.sidebar nav .nav-heading ~ .nav-group > summary.nav-label { padding-top: 8px; padding-left: 16px; }
 .nav-group { display: grid; gap: 2px; }
 .nav-group > summary.nav-label { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; border-radius: 8px; user-select: none; }
 .nav-group > summary.nav-label::-webkit-details-marker { display: none; }
@@ -1202,11 +1204,11 @@ html.a11y .tip-text { font-size: 15px; }
 @keyframes sf-drop { 0% { transform: translateY(0); } 30% { transform: translateY(-5px); } 60% { transform: translateY(1px); } 80% { transform: translateY(-1px); } 100% { transform: translateY(0); } }
 .sidebar nav a:not([href="/Notifications"]):is(:hover, :focus-visible) .icon { animation: sf-pop .45s ease-out; }
 .sidebar nav a:is([href="/"], [href="/Admin/Departments"]):is(:hover, :focus-visible) .icon { animation: sf-hop .55s ease-out; }
-.sidebar nav a:is([href="/Requests"], [href="/Admin/Locations"]):is(:hover, :focus-visible) .icon { animation: sf-drop .55s ease-out; }
+.sidebar nav a:is([href="/Requests"], [href="/Admin/Locations"], [href="/Admin/Audit"]):is(:hover, :focus-visible) .icon { animation: sf-drop .55s ease-out; }
 /* With unread notifications the bell already rings by itself, so hovering adds nothing then. */
 .sidebar nav a[href="/Notifications"]:not(:has(.badge:not([hidden]))):is(:hover, :focus-visible) .icon { transform-origin: 50% 12%; animation: sf-ring .9s ease-in-out; }
 .sidebar nav a:is([href="/Chains"], [href="/Admin/Teams"], [href="/Admin/Categories"], [href="/Builder"]):is(:hover, :focus-visible) .icon { animation: sf-wiggle .6s ease-in-out; }
-.sidebar nav a:is([href="/Away"], [href="/Admin/Audit"], [href="/Admin/Settings"], [href="/Admin/Calendar"]):is(:hover, :focus-visible) .icon { animation: sf-spin .6s ease-in-out; }
+.sidebar nav a:is([href="/Away"], [href="/Admin/Settings"], [href="/Admin/Calendar"]):is(:hover, :focus-visible) .icon { animation: sf-spin .6s ease-in-out; }
 .sidebar nav a[href="/Account/Display"]:is(:hover, :focus-visible) .icon { animation: sf-blink .45s ease-in-out; }
 .sidebar nav a[href="/Account/Signature"]:is(:hover, :focus-visible) .icon { animation: sf-scribble .6s ease-in-out; }
 

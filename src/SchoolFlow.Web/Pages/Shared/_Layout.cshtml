@@ -62,9 +62,16 @@
                 <span class="badge" data-note-badge hidden="@(unreadCount == 0)">@(unreadCount > 99 ? "99+" : unreadCount.ToString())</span>
             </a>
             <a class="@Active("/Chains")" href="/Chains"><partial name="_Icons" model='"chain"' /> Approval Chains</a>
+            @{
+                // Sidebar fold-outs (queue #109). The group holding the current page opens; others keep the person's last click (common.js).
+                var meHere = new[] { "/Away", "/Account/Signature", "/Account/Display" }.Any(p => Active(p) == "active");
+            }
+            <details class="nav-group" data-nav-group="me" open="@meHere" data-here="@(meHere ? "true" : null)">
+            <summary class="nav-label">My Settings</summary>
             <a class="@Active("/Away")" href="/Away"><partial name="_Icons" model='"clock"' /> Away / Stand-In</a>
             <a class="@Active("/Account/Signature")" href="/Account/Signature"><partial name="_Icons" model='"pen"' /> My Signature</a>
             <a class="@Active("/Account/Display")" href="/Account/Display"><partial name="_Icons" model='"eye"' /> Accessibility@(a11y ? " (on)" : "")</a>
+            </details>
             @if (showBuild)
             {
                 var buildHere = new[] { "/Builder", "/Reports", "/Help" }.Any(p => Active(p) == "active");
@@ -77,23 +84,33 @@
             }
             @if (User.IsAdmin())
             {
-                var adminHere = Active("/Admin") == "active";
-                <details class="nav-group" data-nav-group="admin" open="@adminHere" data-here="@(adminHere ? "true" : null)">
-                <summary class="nav-label">Admin</summary>
+                var setupHere = new[] { "/Admin/Departments", "/Admin/Calendar", "/Admin/Categories", "/Admin/Letterheads", "/Admin/Rates" }.Any(p => Active(p) == "active");
+                var accessHere = new[] { "/Admin/Teams", "/Admin/BuildingViewers", "/Admin/StudentAccess", "/Admin/ReplacePerson", "/Admin/ViewAs" }.Any(p => Active(p) == "active");
+                // Every other /Admin page (Settings, Go Live, ...) belongs with System.
+                var systemHere = Active("/Admin") == "active" && !setupHere && !accessHere;
+                <div class="nav-heading">Admin</div>
+                <details class="nav-group" data-nav-group="setup" open="@setupHere" data-here="@(setupHere ? "true" : null)">
+                <summary class="nav-label">School Setup</summary>
                 <a class="@Active("/Admin/Departments")" href="/Admin/Departments"><partial name="_Icons" model='"building"' /> Departments and Schools</a>
+                <a class="@Active("/Admin/Calendar")" href="/Admin/Calendar"><partial name="_Icons" model='"calendar"' /> School Calendar</a>
                 <a class="@Active("/Admin/Categories")" href="/Admin/Categories"><partial name="_Icons" model='"tag"' /> Categories</a>
                 <a class="@Active("/Admin/Letterheads")" href="/Admin/Letterheads"><partial name="_Icons" model='"image"' /> Letterheads</a>
-                <a class="@Active("/Admin/Teams")" href="/Admin/Teams"><partial name="_Icons" model='"people"' /> Teams</a>
-                <a class="@Active("/Admin/ReplacePerson")" href="/Admin/ReplacePerson"><partial name="_Icons" model='"people"' /> Replace a Person</a>
-                <a class="@Active("/Admin/Locations")" href="/Admin/Locations"><partial name="_Icons" model='"pin"' /> Freshservice Locations</a>
-                <a class="@Active("/Admin/Calendar")" href="/Admin/Calendar"><partial name="_Icons" model='"calendar"' /> School Calendar</a>
                 <a class="@Active("/Admin/Rates")" href="/Admin/Rates"><partial name="_Icons" model='"dollar"' /> Rates</a>
-                <a class="@Active("/Admin/BuildingViewers")" href="/Admin/BuildingViewers"><partial name="_Icons" model='"eye"' /> Building Viewers</a>
+                </details>
+                <details class="nav-group" data-nav-group="access" open="@accessHere" data-here="@(accessHere ? "true" : null)">
+                <summary class="nav-label">People &amp; Access</summary>
+                <a class="@Active("/Admin/Teams")" href="/Admin/Teams"><partial name="_Icons" model='"people"' /> Teams</a>
+                <a class="@Active("/Admin/BuildingViewers")" href="/Admin/BuildingViewers"><partial name="_Icons" model='"key"' /> Building Viewers</a>
                 <a class="@Active("/Admin/StudentAccess")" href="/Admin/StudentAccess"><partial name="_Icons" model='"alert"' /> Student Access</a>
-                <a class="@Active("/Admin/Audit")" href="/Admin/Audit"><partial name="_Icons" model='"clock"' /> Audit Log</a>
-                <a class="@Active("/Admin/ViewAs")" href="/Admin/ViewAs"><partial name="_Icons" model='"eye"' /> View As</a>
-                <a class="@Active("/Admin/SystemCheck")" href="/Admin/SystemCheck"><partial name="_Icons" model='"check"' /> System Check</a>
+                <a class="@Active("/Admin/ReplacePerson")" href="/Admin/ReplacePerson"><partial name="_Icons" model='"swap"' /> Replace a Person</a>
+                <a class="@Active("/Admin/ViewAs")" href="/Admin/ViewAs"><partial name="_Icons" model='"user"' /> View As</a>
+                </details>
+                <details class="nav-group" data-nav-group="system" open="@systemHere" data-here="@(systemHere ? "true" : null)">
+                <summary class="nav-label">System</summary>
                 <a class="@Active("/Admin/Settings")" href="/Admin/Settings"><partial name="_Icons" model='"gear"' /> Settings</a>
+                <a class="@Active("/Admin/Locations")" href="/Admin/Locations"><partial name="_Icons" model='"pin"' /> Freshservice Locations</a>
+                <a class="@Active("/Admin/SystemCheck")" href="/Admin/SystemCheck"><partial name="_Icons" model='"pulse"' /> System Check</a>
+                <a class="@Active("/Admin/Audit")" href="/Admin/Audit"><partial name="_Icons" model='"list"' /> Audit Log</a>
                 </details>
             }
         </nav>

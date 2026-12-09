@@ -371,7 +371,7 @@
         }
   }).observe(document.body, { childList: true, subtree: true });
 
-  // Sidebar groups (Build, Admin) remember whether they were left open or closed, on this device only.
+  // Sidebar groups (My Settings, Build, School Setup, People & Access, System) remember whether they were left open or closed, on this device only.
   // The group holding the page you are on is always open.
   document.querySelectorAll('details.nav-group[data-nav-group]').forEach((group) => {
     const key = 'sf_nav_' + group.getAttribute('data-nav-group');
