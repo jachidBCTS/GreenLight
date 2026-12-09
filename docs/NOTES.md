@@ -1356,6 +1356,10 @@ Newest first. Short list in `docs/QUEUE.md`.
     is kept (`kept:`). APIs `POST /api/forms/link-choices` and `/api/forms/link-fill` (fill = `RequestLinks.Fill`: same
     key, same type, or a text box taking text/choice/email; never read-only/calculated). Builder preview evaluates
     with no directory (takes the pick as given) but still lists only the person's own requests.
+  - PR #29 review (Dec 9, 2026): `POST /api/builder/{id}/link-sources` is **admins only** (`CanEditForm`; owners never
+    see the form tab) and refuses forms over `MaxFields`; link-choices/link-fill have a body size limit and refuse a
+    preview form over `MaxFields`. `ChoicesAsync` filters status **in SQL** before taking the newest. View As allows
+    link-choices and link-fill (read-only; snapshots never carry student data).
   - `WorkflowRun.LinksTo` (";12;40;", migration `RequestLinks` both engines) feeds "Linked requests" on the earlier
     request. Request page: a link (form + number + title) for viewers who may open it, else "Request #n"; same rule
     in "Linked requests". `Ui.Display` (emails, memos, printouts) shows "Request #n".

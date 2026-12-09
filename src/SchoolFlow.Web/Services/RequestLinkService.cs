@@ -59,6 +59,14 @@ public sealed class RequestLinkService
                 || _db.ApprovalTasks.Any(t => t.RunId == r.Id && (t.Assignees.Contains(needle) || t.Extra.Contains(needle)))));
         if (!test) query = query.Where(r => !r.IsTest);
         if (exceptRunId is int except) query = query.Where(r => r.Id != except);
+        // PR #29 review: the status filter runs in the database, before the newest are taken, so a long list of
+        // finished requests cannot push the fitting ones out (StatusFits below says the same, as a second check).
+        query = (link.Status ?? "") switch
+        {
+            LinkSettings.Open => query.Where(r => r.Status != RunStatus.Completed && r.Status != RunStatus.Rejected),
+            LinkSettings.Done => query.Where(r => r.Status == RunStatus.Completed),
+            _ => query.Where(r => r.Status != RunStatus.Rejected),
+        };
         var found = await query.OrderByDescending(r => r.Id).Take(MaxChoices * 2).Select(WorkflowRun.ListColumns).ToListAsync(ct);
         var choices = new List<WorkflowRun>();
         foreach (var run in found.Where(r => StatusFits(link.Status, r.Status)))

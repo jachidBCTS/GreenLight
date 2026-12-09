@@ -56,10 +56,13 @@ public sealed class ViewAsService
     public static void Stop(HttpContext context) => context.Response.Cookies.Delete(CookieName, new CookieOptions { Path = "/" });
 
     /// <summary>Paths that may be used while viewing as someone even though they are not plain reads.</summary>
-    private static bool AlwaysAllowed(PathString path) =>
+    public static bool AlwaysAllowed(PathString path) =>
         path.StartsWithSegments("/Account/StopViewAs") || path.StartsWithSegments("/Account/SignOut")
         // Live form checking (defaults, shown/hidden fields) only reads; saving stays blocked.
         || path.Equals("/api/forms/evaluate", StringComparison.OrdinalIgnoreCase)
+        // "Earlier request" fields (#107): the list and the answers a pick fills in only read (never student data).
+        || path.Equals("/api/forms/link-choices", StringComparison.OrdinalIgnoreCase)
+        || path.Equals("/api/forms/link-fill", StringComparison.OrdinalIgnoreCase)
         || IsTaskEvaluate(path.Value);
 
     private static bool IsTaskEvaluate(string? path) =>

@@ -442,6 +442,7 @@ public sealed class FormsController : ControllerBase
             if (!User.IsBuilder() && !await new AccessService(_db).OwnsAnyWorkflowAsync(User, ct)) return null;
             form = request.Definition;
             form.Fields ??= new List<FieldDef>();
+            if (form.Fields.Count > DefinitionValidator.MaxFields) return null;   // PR #29 review: same cap as everywhere else
         }
         else
         {
@@ -455,6 +456,7 @@ public sealed class FormsController : ControllerBase
 
     /// <summary>The person's own earlier requests a field offers, newest first (only ones they may open).</summary>
     [HttpPost("forms/link-choices")]
+    [RequestSizeLimit(MaxAnswersBytes)]
     public async Task<IActionResult> LinkChoices([FromBody] LinkRequest request, CancellationToken ct)
     {
         if (await LinkFieldAsync(request, ct) is not { } found) return NotFound();
@@ -465,6 +467,7 @@ public sealed class FormsController : ControllerBase
 
     /// <summary>The answers picking this request fills in on the form (same field names). The person can still change them.</summary>
     [HttpPost("forms/link-fill")]
+    [RequestSizeLimit(MaxAnswersBytes)]
     public async Task<IActionResult> LinkFill([FromBody] LinkRequest request, CancellationToken ct)
     {
         if (await LinkFieldAsync(request, ct) is not { } found) return NotFound();

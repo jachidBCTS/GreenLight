@@ -327,11 +327,15 @@ public sealed class BuilderController : ControllerBase
     /// (unsaved) form that picking one of its requests would fill in.
     /// </summary>
     [HttpPost("{id:int}/link-sources")]
+    [RequestSizeLimit(MaxDefinitionBytes)]
     public async Task<IActionResult> LinkSources(int id, [FromBody] FormDefinition? form, CancellationToken ct)
     {
-        if (await ManagedAsync(id, tracked: false, ct) is null) return NotFound();
+        // PR #29 review: only people who may change a form's questions see the other forms' names and field keys.
+        if (!AccessService.CanEditForm(User) || await ManagedAsync(id, tracked: false, ct) is null) return NotFound();
         form ??= new FormDefinition();
         form.Fields ??= new List<FieldDef>();
+        if (form.Fields.Count > DefinitionValidator.MaxFields)
+            return BadRequest(new { error = $"A form can have at most {DefinitionValidator.MaxFields} fields." });
         form.Fields.RemoveAll(f => f is null);
         var published = await _db.Workflows.AsNoTracking().Where(w => w.PublishedJson != null && w.TriggerType == TriggerTypes.Form)
             .OrderBy(w => w.Name).Select(w => new { w.Name, w.PublishedJson }).ToListAsync(ct);
