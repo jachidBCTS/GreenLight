@@ -7,7 +7,7 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- #110 Remove the form's icon from the form header (Start, Revise, builder preview); keep it on the Home tiles (owner, Dec 10).
 
 ## Done
 
