@@ -7,7 +7,6 @@
 <div class="form-shell tone-@Model.Workflow.Color@(Model.LetterheadUrl is null ? "" : " has-letterhead")">
     @if (Model.LetterheadUrl is string letterhead) { <img class="letterhead" src="@letterhead" alt="@Model.Workflow.Name letterhead" /> }
     <header class="form-head">
-        <span class="wf-dot big"><partial name="_Icons" model="Ui.WorkflowIcon(Model.Workflow.Name, Model.Workflow.Category)" /></span>
         <div>
             <h1>@Model.Workflow.Name</h1>
             @if (Model.Workflow.Description.Length > 0) { <p class="sub">@Model.Workflow.Description</p> }

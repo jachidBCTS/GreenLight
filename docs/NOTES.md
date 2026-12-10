@@ -464,6 +464,12 @@ The full design notes moved out of CLAUDE.md (Nov 22, 2026) to keep every sessio
   `.page-head` so the browser test's `.page-head .pill` / `.sub` checks still apply. Form colours
   (`tone-*`, chosen per form in the builder) are unchanged; form icons are now solid tiles of that colour.
 
+## Dec 10, 2026 batch (queue #110)
+
+- **#110 No icon in the form header** (owner Dec 10): `Start.cshtml` no longer shows the `wf-dot big` icon tile in
+  `.form-head` (Revise and the builder preview never had one); the unused `.wf-dot.big` CSS is gone. Form icons
+  (`Ui.WorkflowIcon`) still show on the Home/list tiles.
+
 ## Not verified against real systems
 
 Everything below works against simulators/fakes only. Treat first contact as a test, not a formality.

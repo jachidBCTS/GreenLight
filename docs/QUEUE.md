@@ -7,12 +7,13 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-- #110 Remove the form's icon from the form header (Start, Revise, builder preview); keep it on the Home tiles (owner, Dec 10).
+(none)
 
 ## Done
 
 One line per item; details are in `docs/NOTES.md` (search for the number).
 
+- #110 Form header has no icon any more; the icon stays on the Home tiles (Dec 10).
 - #109 Sidebar fold-outs (Dec 9): My Settings, Build, and under Admin: School Setup, People & Access, System; one icon per link.
 - #108 Split `builder.js` (Form tab, Flow canvas, step settings into their own files) and `RunService.cs` (by area) (Dec 9).
 - #106–#107 (Dec 8): audit fixes (per diem years, formula length, unclosed `{{`, upload clean-up, building fill, "Cost"
