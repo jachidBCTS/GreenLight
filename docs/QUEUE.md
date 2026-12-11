@@ -10,6 +10,8 @@ Ask clarifying questions for unclear items in ONE message before starting.
 - #116 Version on System check (Dec 11): show the Greenlight build (commit, build date, CI run number — stamped
   into the package by CI) and the .NET version the site is running on, so the owner can confirm an update went in
   without logging on to the server.
+- #117 Departments and Schools: an option to import schools from the staff list (instead of departments), and a way
+  to delete entries that aren't needed so the list stays short (Dec 11).
 
 ## Done
 
