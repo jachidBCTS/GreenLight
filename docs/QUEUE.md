@@ -13,6 +13,16 @@ Ask clarifying questions for unclear items in ONE message before starting.
   from #111), kept 30 days, no student details (Dec 11).
 - #113 Error alert email: email Technology when server errors happen, at most once an hour, like the
   database-down alert (Dec 11).
+- #114 Security package updates (Dec 11 CVE audit), in `src/SchoolFlow.Web/SchoolFlow.Web.csproj`:
+  `Microsoft.Identity.Web` 3.14.1 → 3.16.0 (GHSA-699m-v2jh-245p); `Microsoft.EntityFrameworkCore.*` 8.0.11 → 8.0.34
+  (last 8.0.x); pin `SQLitePCLRaw.bundle_e_sqlite3` 2.1.14, `System.Security.Cryptography.Pkcs` 8.0.2,
+  `System.Security.Cryptography.Xml` 8.0.5. Tried in a scratch copy on Dec 11: the version updates alone still leave
+  Pkcs 8.0.1 and Xml 8.0.4 vulnerable, so the pins are needed. With the pins, `dotnet list ... package --vulnerable
+  --include-transitive` shows none and the build passes. Still to check: unit and browser tests, and sign-in on the server.
+- #115 Move to .NET 10 LTS (.NET 8 support ended Nov 10, 2026): `net10.0` in all three projects, 10.0.x packages
+  (EF Core, Identity.Web 4.x), CI SDK, the deploy guide and checks for the IIS Hosting Bundle 10, and migrations
+  checked on both database engines. **Big change: plan it with the owner before starting** (server needs the new
+  Hosting Bundle installed first).
 
 ## Done
 
