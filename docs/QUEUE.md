@@ -7,7 +7,9 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- #116 Version on System check (Dec 11): show the Greenlight build (commit, build date, CI run number — stamped
+  into the package by CI) and the .NET version the site is running on, so the owner can confirm an update went in
+  without logging on to the server.
 
 ## Done
 
