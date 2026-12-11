@@ -7,7 +7,12 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- #111 Error page reference code: the "Something went wrong" page shows a short reference code and the time; the
+  same code goes into the Windows event log entry, so a staff complaint can be matched to the log (Dec 11).
+- #112 Recent errors for admins: a list on Admin → System check (time, page, person, first line of the error, code
+  from #111), kept 30 days, no student details (Dec 11).
+- #113 Error alert email: email Technology when server errors happen, at most once an hour, like the
+  database-down alert (Dec 11).
 
 ## Done
 
