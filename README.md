@@ -130,7 +130,7 @@ or in environment variables.
 | `Email:BaseUrl` | Public address of this site, used for links in emails, e.g. `https://flow.yourschool.org` |
 | `Attachments:Path` | Folder for uploaded files. Default: `App_Data/uploads` inside the site folder |
 | `Attachments:MaxFileMb` | Largest single file, in MB (default 10, at most 25) |
-| `Alerts:DatabaseDownEmail` | Address(es), separated by `;`, emailed when the database cannot be reached (at most once an hour) and when it is back. Needs email switched on. Set it only in the server's settings file |
+| `Alerts:DatabaseDownEmail` | Address(es), separated by `;`, emailed when the database cannot be reached (at most once an hour) and when it is back, and when a page has a server error (at most once an hour; later ones are counted in the next email). Needs email switched on. Set it only in the server's settings file |
 | `Retention:Years` | Years a finished request and its files are kept after its last activity (default 7; `0` keeps everything). The audit log is always kept |
 | `Freshservice:Domain` | e.g. `yourschool` or `yourschool.freshservice.com` |
 | `Freshservice:ApiKey` | API key of the Freshservice agent account SchoolFlow acts as |

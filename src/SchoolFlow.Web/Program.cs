@@ -111,6 +111,10 @@ builder.Services.AddScoped<SchoolCalendar>();
 builder.Services.AddSingleton<StaffLookup>();
 builder.Services.AddSingleton<DatabaseOutageAlert>();
 builder.Services.AddSingleton<DatabaseHealth>();
+// Queue #111–#113: reference code on the error page, Recent errors on System check, error alert email.
+builder.Services.AddSingleton<ServerErrorAlert>();
+builder.Services.AddSingleton<ServerErrorLog>();
+builder.Services.AddExceptionHandler<ServerErrorHandler>();
 builder.Services.AddHostedService<DatabaseStartupWorker>();
 builder.Services.AddSingleton<JobHeartbeats>();
 builder.Services.AddSingleton<ViewAsService>();

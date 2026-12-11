@@ -34,11 +34,25 @@ public class SystemCheckModel : PageModel
     /// <summary>Queue #93: reminders for the new school year (and #88's staff-list check after "Run the checks").</summary>
     public List<Light> Year { get; private set; } = new();
 
+    /// <summary>Queue #112: unexpected errors of the last 30 days, newest first (at most 200 shown).</summary>
+    public List<ServerError> RecentErrors { get; private set; } = new();
+    public int RecentErrorTotal { get; private set; }
+
     public async Task OnGetAsync(CancellationToken ct)
     {
         Connections = Settings();
         LoadJobs();
         Year = await YearAsync(checkStaff: false, ct);
+        await LoadErrorsAsync(ct);
+    }
+
+    private async Task LoadErrorsAsync(CancellationToken ct)
+    {
+        var db = _services.GetRequiredService<AppDbContext>();
+        var since = DateTime.UtcNow - ServerErrorLog.KeepFor;
+        RecentErrorTotal = await db.ServerErrors.CountAsync(e => e.AtUtc >= since, ct);
+        RecentErrors = await db.ServerErrors.AsNoTracking().Where(e => e.AtUtc >= since)
+            .OrderByDescending(e => e.AtUtc).Take(200).ToListAsync(ct);
     }
 
     public async Task OnPostAsync(CancellationToken ct)
@@ -60,6 +74,7 @@ public class SystemCheckModel : PageModel
         Connections.AddRange(Settings().Where(l => l.Name is "Sign-in (Microsoft Entra)" or "Database alert email" or "Ticket events (webhook)"));
         LoadJobs();
         Year = await YearAsync(checkStaff: true, ct);
+        await LoadErrorsAsync(ct);
     }
 
     /// <summary>
@@ -196,10 +211,10 @@ public class SystemCheckModel : PageModel
             ? new Light("Sign-in (Microsoft Entra)", "warn", "Test sign-in (Auth:Mode = Dev): only allowed on a development copy.")
             : new Light("Sign-in (Microsoft Entra)", "ok", "Microsoft Entra sign-in is set up. You are signed in with it, so it works."));
         lights.Add(alert.CanSend
-            ? new Light("Database alert email", "ok", $"If the database goes down, {alert.RecipientCount} address{(alert.RecipientCount == 1 ? "" : "es")} will be emailed (at most once an hour).")
+            ? new Light("Database alert email", "ok", $"If the database goes down or a page has a server error, {alert.RecipientCount} address{(alert.RecipientCount == 1 ? "" : "es")} will be emailed (at most once an hour for each).")
             : new Light("Database alert email", "off", alert.RecipientCount == 0
-                ? "No address set (Alerts:DatabaseDownEmail): an outage is only written to the Windows event log."
-                : "An address is set, but email is off, so outages are only written to the Windows event log."));
+                ? "No address set (Alerts:DatabaseDownEmail): outages and server errors are only written to the Windows event log (and errors to Recent errors below)."
+                : "An address is set, but email is off, so outages and server errors are only written to the Windows event log (and errors to Recent errors below)."));
         lights.Add(string.IsNullOrWhiteSpace(_config["Freshservice:WebhookSecret"]) || (_config["Freshservice:WebhookSecret"] ?? "").Length < 16
             ? new Light("Ticket events (webhook)", "off", "Not set up (Freshservice:WebhookSecret): “Wait for ticket” steps rely on the 15-minute ticket check.")
             : new Light("Ticket events (webhook)", "ok", "Set up. Admin → Settings shows the most recent events received."));
