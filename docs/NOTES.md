@@ -1440,3 +1440,19 @@ Newest first. Short list in `docs/QUEUE.md`.
 - Checked: unit tests (525), browser test, Windows publish (runtimeconfig says net10.0). Not checked: Entra sign-in
   with Identity.Web 4 on the server (tests use the pretend sign-in); the CI run under real IIS (owner checks it).
 
+
+## Dec 11, 2026 batch (queue #116, #117)
+
+- **Version on System check (#116):** CI publishes with `-p:BuildRunNumber=<run number> -p:BuildCommit=<sha>`; the
+  csproj turns those (plus the UTC build time) into `AssemblyMetadata` only when `BuildRunNumber` is given.
+  `Services/BuildInfo.cs` reads them and `RuntimeInformation.FrameworkDescription`; System check shows a "Version"
+  panel (`#version`) at the top: "Greenlight build N" (= the `Greenlight-update-run-N` package), short commit, build
+  date, ".NET 10.0.x". Local builds say "Built on this computer". Not checked: the stamped values from a real CI run.
+- **Schools from the staff list + deleting (#117):** Departments and Schools has "Add schools from the staff list"
+  next to the departments button: the staff list's distinct Locations (`IStaffDirectory.PlacesAsync`), added
+  **switched off** like departments, district = the staff district turned into its code (`DistrictAliases`; a name
+  in both districts = Both). Deleting: "Delete" in each card and a "Delete entries you don't need" fold-out
+  (`data-fold="dept-delete"`) with tick boxes, "Delete ticked" and "Delete every switched-off one"; only entries no
+  request refers to (`Runs.DepartmentId`) can be deleted, used ones are skipped (switch them off instead). Audited
+  (`department.deleted`). A draft that had picked a deleted one gets "not found" on sending. Not checked against
+  the real staff list (dev uses the made-up one).

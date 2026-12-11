@@ -18,6 +18,13 @@
          Remove once Identity.Web ships with a safe version itself (check with the "list package, vulnerable, include transitive" command in NOTES #114). -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
+  <!-- Queue #116: CI stamps the package (commit, run number, build time) so Admin → System check can show which
+       build is running. Local builds carry none of these and show "built on this computer". -->
+  <ItemGroup Condition="'$(BuildRunNumber)' != ''">
+    <AssemblyMetadata Include="BuildRunNumber" Value="$(BuildRunNumber)" />
+    <AssemblyMetadata Include="BuildCommit" Value="$(BuildCommit)" />
+    <AssemblyMetadata Include="BuildDate" Value="$([System.DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\SchoolFlow.Core\SchoolFlow.Core.csproj" />
   </ItemGroup>
