@@ -58,6 +58,69 @@ public class DepartmentsModel : PageModel
         return RedirectToPage();
     }
 
+    /// <summary>
+    /// Queue #117: adds every school (the staff list's Location) that is not here yet, switched off, with its district
+    /// (the staff list's district turned into its code; a name found in both districts = Both).
+    /// </summary>
+    public async Task<IActionResult> OnPostSchoolsFromStaffAsync(CancellationToken ct)
+    {
+        if (!_staff.IsConfigured) return Fail("The staff list is not connected (Staff:ConnectionString in the settings file).");
+        IReadOnlyList<(string District, string Location)> places;
+        try { places = await _staff.PlacesAsync(ct); }
+        catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException)
+        {
+            return Fail("Could not read the staff list: " + ex.Message);
+        }
+        var aliases = SchoolFlow.Web.Services.SchoolCalendar.DistrictAliases(_config);
+        string? Code(string? district)
+        {
+            var d = (district ?? "").Trim();
+            if (d.Length == 0) return null;
+            return aliases.TryGetValue(d, out var code) ? code : d.Length <= 40 ? d : null;
+        }
+        var schools = places
+            .Select(p => (Name: (p.Location ?? "").Trim(), District: Code(p.District)))
+            .Where(p => p.Name.Length is > 0 and <= 200)
+            .GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(g => (Name: g.First().Name, District: g.Select(p => p.District ?? "").Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1 ? g.First().District : null))
+            .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        var existing = new HashSet<string>(await _db.Departments.Select(d => d.Name).ToListAsync(ct), StringComparer.OrdinalIgnoreCase);
+        var added = schools.Where(p => existing.Add(p.Name)).ToList();
+        foreach (var school in added) _db.Departments.Add(new Department { Name = school.Name, District = school.District, IsActive = false });
+        if (added.Count > 0)
+        {
+            _audit.Record(User, "department.created", "staff list", $"Added {added.Count} school(s) from the staff list, switched off: {string.Join(", ", added.Select(a => a.Name))}.");
+            await _db.SaveChangesAsync(ct);
+        }
+        TempData["Flash"] = added.Count == 0
+            ? "Every school on the staff list is already here."
+            : $"Added {added.Count} school{(added.Count == 1 ? "" : "s")} from the staff list. They are switched off: open each one you need, add its final approver and tick Active. Delete the ones you don't need.";
+        return RedirectToPage();
+    }
+
+    /// <summary>
+    /// Queue #117: deletes entries no request refers to (one, the ticked ones, or every switched-off one).
+    /// Ones with requests are skipped: they can only be switched off.
+    /// </summary>
+    public async Task<IActionResult> OnPostDeleteAsync(int[]? ids, bool allOff, CancellationToken ct)
+    {
+        var used = (await _db.Runs.Where(r => r.DepartmentId != null).Select(r => r.DepartmentId!.Value).Distinct().ToListAsync(ct)).ToHashSet();
+        var wanted = allOff
+            ? await _db.Departments.Where(d => !d.IsActive).ToListAsync(ct)
+            : await _db.Departments.Where(d => (ids ?? Array.Empty<int>()).Contains(d.Id)).ToListAsync(ct);
+        var gone = wanted.Where(d => !used.Contains(d.Id)).ToList();
+        var kept = wanted.Count - gone.Count;
+        if (gone.Count == 0)
+            return Fail(wanted.Count == 0 ? "Nothing was chosen to delete." : "Those are used by requests, so they can only be switched off.");
+        _db.Departments.RemoveRange(gone);
+        _audit.Record(User, "department.deleted", gone.Count == 1 ? gone[0].Name : "several",
+            $"Deleted {gone.Count} department(s)/school(s): {string.Join(", ", gone.Select(d => d.Name))}.");
+        await _db.SaveChangesAsync(ct);
+        TempData["Flash"] = $"Deleted {(gone.Count == 1 ? gone[0].Name : $"{gone.Count} entries")}."
+            + (kept > 0 ? $" {kept} used by requests {(kept == 1 ? "was" : "were")} kept (switch {(kept == 1 ? "it" : "them")} off instead)." : "");
+        return RedirectToPage();
+    }
+
     public List<Department> Departments { get; private set; } = new();
     public Dictionary<int, int> RunCounts { get; private set; } = new();
 

@@ -34,7 +34,7 @@ jobs:
         run: dotnet test -c Release --nologo
 
       - name: Publish for Windows / IIS
-        run: dotnet publish src/SchoolFlow.Web -c Release -r win-x64 --self-contained false -o publish --nologo
+        run: dotnet publish src/SchoolFlow.Web -c Release -r win-x64 --self-contained false -o publish --nologo -p:BuildRunNumber=${{ github.run_number }} -p:BuildCommit=${{ github.sha }}
 
       - name: Check the package contents
         shell: pwsh

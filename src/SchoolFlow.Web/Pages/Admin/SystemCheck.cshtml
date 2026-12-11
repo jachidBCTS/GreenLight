@@ -9,6 +9,26 @@
     <form method="post"><button class="btn primary">Run the checks</button></form>
 </div>
 
+@* Queue #116: which build is running, so an update can be confirmed without logging on to the server. *@
+@{ var build = SchoolFlow.Web.Services.BuildInfo.Get(); }
+<h2 class="section-title">Version</h2>
+<div class="panel check-list" id="version">
+    <div class="check-row"><div class="grow">
+        @if (build.RunNumber is not null)
+        {
+            <strong>Greenlight build @build.RunNumber</strong>
+            <span class="muted small">(GitHub Actions run #@build.RunNumber@if (build.Commit is not null) {<text>, commit <code title="@build.Commit">@SchoolFlow.Web.Services.BuildInfo.ShortCommit(build.Commit)</code></text>})</span>
+            @if (build.BuiltUtc is DateTime built) { <div class="small">Built @Ui.Local(built).ToString("ddd MMM d, yyyy, h:mm tt") (@Ui.When(built)).</div> }
+            <div class="small muted" data-tip>The run number matches the “Greenlight-update-run-…” package name on GitHub Actions: if it is the one you installed, the update went in.</div>
+        }
+        else
+        {
+            <strong>Built on this computer</strong> <span class="muted small">(not a GitHub Actions package, so it has no build number)</span>
+        }
+        <div class="small">Running on @build.DotNet.</div>
+    </div></div>
+</div>
+
 <h2 class="section-title">Connections @if (!Model.Ran) { <span class="muted small">(settings only: run the checks to try each one)</span> }</h2>
 <div class="panel check-list">
 @foreach (var light in Model.Connections)

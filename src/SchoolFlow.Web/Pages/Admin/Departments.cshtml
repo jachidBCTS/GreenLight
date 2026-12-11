@@ -26,7 +26,10 @@
     <div><h1>Departments and Schools</h1><p class="sub" data-tip>Requests are categorised by department or school. The people you set here always give the final approval, whatever chain the requester builds. The district decides which ones a Department box limited to a district offers; “Both” is offered in either district. If a shared office has a different approver in each district, add it twice, e.g. “Business Office (BCTS)” and “Business Office (BCSS)”.</p></div>
     @if (Model.HasStaffList)
     {
-        <form method="post" asp-page-handler="FromStaff"><button class="btn">Add departments from the staff list</button></form>
+        <div class="actions">
+            <form method="post" asp-page-handler="FromStaff"><button class="btn">Add departments from the staff list</button></form>
+            <form method="post" asp-page-handler="SchoolsFromStaff"><button class="btn">Add schools from the staff list</button></form>
+        </div>
     }
 </div>
 
@@ -79,8 +82,38 @@
                 <button class="btn">Save</button>
             </div>
         </form>
+        @if (Model.RunCounts.GetValueOrDefault(d.Id) == 0)
+        {
+            <form method="post" asp-page-handler="Delete" class="actions" data-confirm="Delete “@d.Name”?"><input type="hidden" name="ids" value="@d.Id" /><button class="btn small ghost-danger">Delete</button></form>
+        }
         </div>
     </details>
 }
 </div>
-<p class="muted small" data-tip="page">Departments and schools cannot be deleted once requests refer to them; untick <em>Active</em> to stop offering one on forms. Requests already in progress keep the approvers they started with.</p>
+@{ var unused = Model.Departments.Where(d => Model.RunCounts.GetValueOrDefault(d.Id) == 0).ToList(); var offCount = unused.Count(d => !d.IsActive); }
+@if (unused.Count > 0)
+{
+    @* Queue #117: clear out entries nobody needs (e.g. after adding from the staff list). *@
+    <details class="panel team-card" data-fold="dept-delete">
+        <summary><span class="team-head"><span class="team-name">Delete entries you don't need</span><span class="team-use muted small">@unused.Count not used by any request</span></span></summary>
+        <div class="team-body">
+            <form method="post" asp-page-handler="Delete" data-confirm="Delete the ticked entries?">
+                <div class="dept-picks">
+                @foreach (var d in unused)
+                {
+                    <label class="b-toggle"><input type="checkbox" name="ids" value="@d.Id" /> <span>@d.Name <span class="muted small">@(string.IsNullOrEmpty(d.District) ? "Both" : d.District)@(d.IsActive ? "" : " · off")</span></span></label>
+                }
+                </div>
+                <div class="actions">
+                    <button class="btn ghost-danger">Delete ticked</button>
+                    @if (offCount > 0) { <button class="btn ghost-danger" form="dept-delete-off">Delete every switched-off one (@offCount)</button> }
+                </div>
+            </form>
+            @if (offCount > 0)
+            {
+                <form method="post" asp-page-handler="Delete" id="dept-delete-off" data-confirm="Delete all @offCount switched-off entries that no request uses?"><input type="hidden" name="allOff" value="true" /></form>
+            }
+        </div>
+    </details>
+}
+<p class="muted small" data-tip="page">Only entries no request uses can be deleted (Delete in the card, or the “Delete entries you don't need” list); once requests refer to one, untick <em>Active</em> to stop offering one on forms. Requests already in progress keep the approvers they started with.</p>
