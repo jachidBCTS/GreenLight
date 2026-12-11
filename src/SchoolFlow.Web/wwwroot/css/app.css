@@ -149,6 +149,8 @@ body.has-sidebar { display: grid; grid-template-columns: 236px minmax(0, 1fr); m
 .empty { text-align: center; padding: 48px 20px; color: var(--muted); background: var(--panel); border: 1px dashed var(--line-2); border-radius: var(--radius); }
 .empty.small { padding: 22px; }
 .empty h1 { color: var(--ink); margin-bottom: 8px; font-size: 22px; }
+.empty .error-ref { color: var(--ink); margin: 6px 0 14px; }
+.empty .error-ref strong { font-family: ui-monospace, Consolas, monospace; letter-spacing: .06em; }
 .empty-art { width: 56px; height: 56px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; margin: 0 auto 14px; }
 .empty-art .icon { width: 28px; height: 28px; }
 

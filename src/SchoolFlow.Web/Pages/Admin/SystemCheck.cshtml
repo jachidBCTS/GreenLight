@@ -56,3 +56,33 @@
     </div>
 }
 </div>
+
+@* Queue #112: unexpected server errors of the last 30 days. The code matches the error page and the Windows event log (EventId 2210). *@
+@{ var dayAgo = DateTime.UtcNow.AddDays(-1); var lastDay = Model.RecentErrors.Count(e => e.AtUtc >= dayAgo); }
+<details class="panel team-card" id="errors" open="@(lastDay > 0 ? "open" : null)">
+    <summary><span class="team-head">
+        <span class="team-name">Recent errors</span>
+        <span class="pill tiny @(lastDay > 0 ? "bad" : Model.RecentErrorTotal > 0 ? "warn" : "ok")">@(Model.RecentErrorTotal == 0 ? "None in 30 days" : lastDay > 0 ? $"{lastDay} in the last day" : $"{Model.RecentErrorTotal} in 30 days")</span>
+    </span></summary>
+    <p class="muted small" data-tip>Pages that failed with “Something went wrong”, kept 30 days. The reference code is the one the person saw; search the Windows Application event log on the web server for it to see the full error (event ID 2210). Numbers of 5 or more digits and email addresses are blanked out of the error text.</p>
+    @if (Model.RecentErrors.Count == 0) { <div class="empty small"><p>No errors in the last 30 days.</p></div> }
+    else
+    {
+        <div class="table-wrap"><table class="table stack">
+            <thead><tr><th>When</th><th>Reference</th><th>Page</th><th>Person</th><th>Error</th></tr></thead>
+            <tbody>
+            @foreach (var e in Model.RecentErrors)
+            {
+                <tr>
+                    <td data-label="When" class="small">@Ui.Local(e.AtUtc).ToString("MMM d, h:mm tt")</td>
+                    <td data-label="Reference"><code>@e.Code</code></td>
+                    <td data-label="Page" class="small">@e.Method @e.Path</td>
+                    <td data-label="Person" class="small">@(e.Person ?? "Signed out")</td>
+                    <td data-label="Error" class="small">@e.Summary</td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+        @if (Model.RecentErrorTotal > Model.RecentErrors.Count) { <p class="muted small">Showing the newest @Model.RecentErrors.Count of @Model.RecentErrorTotal.</p> }
+    }
+</details>

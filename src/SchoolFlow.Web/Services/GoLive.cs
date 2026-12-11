@@ -69,7 +69,8 @@ public sealed class GoLiveService
             var drafts = await _db.FormDrafts.ExecuteDeleteAsync(ct);
             var notifications = await _db.Notifications.ExecuteDeleteAsync(ct);
             await _db.WebhookLogs.ExecuteDeleteAsync(ct);
-            done.Add($"{deleted.Requests} request(s) with their history, approvals and discussion, {drafts} draft(s), {deleted.Files + leftover.Count} file(s), {notifications} notification(s) and the webhook log");
+            await _db.ServerErrors.ExecuteDeleteAsync(ct);
+            done.Add($"{deleted.Requests} request(s) with their history, approvals and discussion, {drafts} draft(s), {deleted.Files + leftover.Count} file(s), {notifications} notification(s), the webhook log and the recent errors list");
         }
         if (choices.ClearSignatures)
         {

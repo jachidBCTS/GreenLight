@@ -7,12 +7,22 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
+- #115 Move to .NET 10 LTS (.NET 8 support ended Nov 10, 2026). **Planned with the owner Dec 11, 2026**: its own
+  batch, nothing else in it; owner installed the .NET 10 Hosting Bundle on the server first (keeps .NET 8 beside it
+  for going back). Do: `net10.0` in all three projects; EF Core 10.0.x (+ `dotnet-ef` tool); Identity.Web 4.x;
+  remove the three #114 pins if 10.0.x brings safe versions (check `--vulnerable --include-transitive`); CI SDK 10 +
+  Hosting Bundle 10 URL; Install script checks for 10.*; **Update script refuses to run without the .NET 10
+  Hosting Bundle** (else HTTP 500.31); README / DEPLOY-IIS / GO-LIVE-CHECKLIST / CLAUDE.md wording; no entity
+  changes, and `migrations has-pending-model-changes` clean for both engines. Report: owner signs in once on the
+  server (Entra with Identity.Web 4 can't be tested here); rollback = previous package.
 
 ## Done
 
 One line per item; details are in `docs/NOTES.md` (search for the number).
 
+- #111–#114 (Dec 11): reference code on the error page (also in the event log), Recent errors on System check
+  (30 days, no student details), error alert email (once an hour), security package updates (Identity.Web, EF Core
+  8.0.34, three pinned packages; no vulnerable packages left).
 - #110 Form header has no icon any more; the icon stays on the Home tiles (Dec 10).
 - #109 Sidebar fold-outs (Dec 9): My Settings, Build, and under Admin: School Setup, People & Access, System; one icon per link.
 - #108 Split `builder.js` (Form tab, Flow canvas, step settings into their own files) and `RunService.cs` (by area) (Dec 9).

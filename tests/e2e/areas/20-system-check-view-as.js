@@ -25,6 +25,8 @@ module.exports = async (c) => {
   const dbRow = page.locator('.check-row:has(strong:text-is("Database"))').first();
   check(await dbRow.locator('.light.ok').count() === 1, 'system check: database is green');
   check((await page.locator('body').textContent()).includes('Simulation mode'), 'system check: simulated Freshservice is grey, not red');
+  // #112 Recent errors (a development site shows the developer error page, so none are recorded here)
+  check((await page.locator('#errors summary').textContent()).includes('None in 30 days'), 'system check: Recent errors fold-out shows none');
   await page.screenshot({ path: S + '/shots/80-system-check.png', fullPage: true });
 
   // #28 Test requests

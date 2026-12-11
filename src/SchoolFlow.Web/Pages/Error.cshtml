@@ -2,10 +2,17 @@
 @attribute [Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryToken]
 @{
     ViewData["Title"] = "Something went wrong";
+    // Queue #111: the reference code also goes into the Windows event log and Admin → System check → Recent errors.
+    var code = HttpContext.Items[ServerErrorLog.ItemKey] as string;
+    var at = HttpContext.Items[ServerErrorLog.ItemKey + ".At"] as DateTime?;
 }
 <div class="empty">
     <div class="empty-art"><partial name="_Icons" model='"alert"' /></div>
     <h1>Something went wrong</h1>
     <p>The problem has been logged. Go back and try again; if it keeps happening, contact the help desk.</p>
+    @if (code is not null)
+    {
+        <p class="error-ref">Reference <strong>@code</strong> · @Ui.Local(at ?? DateTime.UtcNow).ToString("MMM d, h:mm tt")<br /><span class="muted small">Give this to the help desk so they can find the problem.</span></p>
+    }
     <a class="btn primary" href="/">Back to home</a>
 </div>

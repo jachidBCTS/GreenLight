@@ -1395,3 +1395,29 @@ Newest first. Short list in `docs/QUEUE.md`.
   (reminders, escalation, missed ticket events, Freshservice webhook), `.Admin.cs` (retry, cancel, hand over, stand-ins,
   building fill-in, request groups), `.Corrections.cs` (as before).
 
+## Dec 11, 2026 batch (queue #111–#113 server errors, #114 security package updates)
+
+- **#111 Reference code**: `Services/ServerErrors.cs`. `ServerErrorHandler` (an `IExceptionHandler`, runs inside
+  `UseExceptionHandler("/Error")`, so only on a real server, not in Development) gives each error a code like
+  `K7Q-4MD` (no 0/O/1/I/L), logs the full error with it (EventId **2210**, Windows Application log) and puts it in
+  `HttpContext.Items` for `Pages/Error.cshtml`, which shows "Reference K7Q-4MD · time". The failing page comes from
+  `IExceptionHandlerPathFeature.Path` (the request already points at /Error). ASP.NET's own "unhandled exception"
+  log line still appears next to it, without the code.
+- **#112 Recent errors**: table `ServerErrors` (migration `AddServerErrors`, both engines). Fold-out "Recent errors"
+  at the bottom of Admin → System check (`#errors`; open when there was one in the last day): time, code, method +
+  path, person's email, type + first line of the message. Runs of 5+ digits and email addresses are blanked
+  (`ServerErrorLog.Redact`), so no student IDs are stored. Kept 30 days (old rows deleted on each new error); at
+  most 60 rows an hour (the event log still gets every one). Go live → clear requests also clears it. Saving never
+  stops the error page from showing.
+- **#113 Error alert email**: `ServerErrorAlert`, same address as the database alert (`Alerts:DatabaseDownEmail`),
+  sent straight through Graph, at most once an hour; errors in between are counted in the next email. System
+  check's "Database alert email" light text now mentions both.
+- **#114 Security packages** (Dec 11 audit): Identity.Web 3.14.1 → 3.16.0, EF Core 8.0.11 → 8.0.34 (and the
+  `dotnet-ef` tool), pins `SQLitePCLRaw.bundle_e_sqlite3` 2.1.14, `System.Security.Cryptography.Pkcs` 8.0.2,
+  `System.Security.Cryptography.Xml` 8.0.5 (the version bumps alone left Pkcs/Xml vulnerable). `dotnet list ...
+  package --vulnerable --include-transitive` shows none. Remove the pins when the .NET 10 move (#115) brings
+  newer ones in.
+- Checked: unit tests (525), browser test, and in a throwaway copy with the error page switched on, a page that
+  throws (code on the page = event log = Recent errors row; student number blanked). Not checked: Entra sign-in
+  with Identity.Web 3.16.0 on the server, the alert email reaching a real mailbox.
+

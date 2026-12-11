@@ -670,6 +670,18 @@ public class WebhookLog
     public string Outcome { get; set; } = "";
 }
 
+/// <summary>Queue #112: one unexpected server error, for Admin → System check → Recent errors (kept 30 days).</summary>
+public class ServerError
+{
+    public int Id { get; set; }
+    public DateTime AtUtc { get; set; }
+    public string Code { get; set; } = "";
+    public string Method { get; set; } = "";
+    public string Path { get; set; } = "";
+    public string? Person { get; set; }
+    public string Summary { get; set; } = "";
+}
+
 public class AppDbContext : DbContext
 {
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
@@ -703,6 +715,7 @@ public class AppDbContext : DbContext
     public DbSet<ApprovalTask> ApprovalTasks => Set<ApprovalTask>();
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<WebhookLog> WebhookLogs => Set<WebhookLog>();
+    public DbSet<ServerError> ServerErrors => Set<ServerError>();
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<ApprovalChainTemplate> ApprovalChains => Set<ApprovalChainTemplate>();
     public DbSet<Notification> Notifications => Set<Notification>();
@@ -710,6 +723,15 @@ public class AppDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder b)
     {
+        b.Entity<ServerError>(e =>
+        {
+            e.HasIndex(x => x.AtUtc);
+            e.Property(x => x.Code).HasMaxLength(10);
+            e.Property(x => x.Method).HasMaxLength(10);
+            e.Property(x => x.Path).HasMaxLength(200);
+            e.Property(x => x.Person).HasMaxLength(320);
+            e.Property(x => x.Summary).HasMaxLength(310);
+        });
         b.Entity<Workflow>(e =>
         {
             e.Property(x => x.Name).HasMaxLength(200);
