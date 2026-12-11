@@ -63,6 +63,8 @@ deploy/                Install/Update scripts, SQL, templates      docs/DEPLOY-I
   Project rules here still win (tests, security, owner's UI taste). Off: set it to false there.
 - **Claude Docs** (owner, Nov 24, 2026): `.claude/settings.json` allows every Claude Docs tool without asking
   (`mcp__Claude_Docs`), so docs can be read and updated freely. Remove that line to ask again.
+- GitHub repo: **`jachidBCTS/GreenLight`** (renamed from `legendary-octo-umbrella`, Dec 11, 2026; old URLs redirect, but
+  `gh api` calls must use the new name — attach it with `add_repo` if a session only has the old one).
 - Develop on `claude/school-agentic-workflow-5wdvee`. PR #1 was merged into `main` on Nov 29, 2026, so
   `main` holds everything. CI builds only for pull requests and pushes to `main`: a push to the work
   branch alone makes no update package. **Each batch: push, then open a new PR from
