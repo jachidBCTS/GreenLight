@@ -19,6 +19,11 @@ $source = Join-Path $PSScriptRoot 'site'
 if (-not (Test-Path (Join-Path $source 'SchoolFlow.Web.exe'))) { throw "Run this from the unzipped folder: 'site\SchoolFlow.Web.exe' was not found next to the script." }
 if (-not (Test-Path (Join-Path $SitePath 'SchoolFlow.Web.exe'))) { throw "$SitePath does not look like the SchoolFlow site folder (no SchoolFlow.Web.exe in it)." }
 if (-not (Test-Path (Join-Path $SitePath 'appsettings.Production.json'))) { throw "$SitePath has no appsettings.Production.json. This script is for updating a site that is already set up." }
+# Queue #115 (Dec 11, 2026): the site runs on .NET 10. Without its Hosting Bundle the site would stop with HTTP 500.31,
+# so check before touching anything (the site keeps running on the old files).
+if (-not (Get-ChildItem "$env:ProgramFiles\dotnet\shared\Microsoft.AspNetCore.App" -Filter '10.*' -ErrorAction SilentlyContinue)) {
+  throw 'This update needs the .NET 10 Hosting Bundle, which is not installed on this server. Install it (https://dotnet.microsoft.com/download/dotnet/10.0, "Hosting Bundle"), run iisreset, then run this again. Nothing was changed.'
+}
 
 $offline = Join-Path $SitePath 'app_offline.htm'
 $keepSettings = Test-Path (Join-Path $SitePath 'appsettings.json')

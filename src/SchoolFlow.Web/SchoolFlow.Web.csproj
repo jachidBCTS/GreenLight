@@ -1,24 +1,22 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>schoolflow-web</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.34">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.34" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.34" />
-    <PackageReference Include="Microsoft.Identity.Web" Version="3.16.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Identity.Web" Version="4.19.0" />
     <PackageReference Include="PDFsharp" Version="6.2.0" />
-    <!-- Queue #114 (Dec 11, 2026 security audit): pinned past known High-severity advisories in packages the
-         ones above bring in. Remove a pin once the package that brings it in ships a safe version itself. -->
-    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" />
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="8.0.2" />
-    <PackageReference Include="System.Security.Cryptography.Xml" Version="8.0.5" />
+    <!-- Pinned past a High-severity advisory (GHSA-jhxf-6qff-p2jg) in the version Identity.Web brings in.
+         Remove once Identity.Web ships with a safe version itself (check with the "list package, vulnerable, include transitive" command in NOTES #114). -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\SchoolFlow.Core\SchoolFlow.Core.csproj" />

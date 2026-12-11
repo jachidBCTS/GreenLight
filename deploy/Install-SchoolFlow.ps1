@@ -7,7 +7,7 @@
 
   It creates the folder, app pool and site, and sets folder permissions. It does NOT touch any
   existing site, and stops if a site or app pool named SchoolFlow already exists.
-  Needs: IIS installed, and the .NET 8 Hosting Bundle installed after IIS.
+  Needs: IIS installed, and the .NET 10 Hosting Bundle installed after IIS.
 #>
 param(
   [Parameter(Mandatory = $true)][string]$HostName,
@@ -20,8 +20,8 @@ Import-Module WebAdministration
 if (-not (Test-Path "$PSScriptRoot\site\SchoolFlow.Web.exe")) { throw "Run this from the unzipped folder: 'site\SchoolFlow.Web.exe' was not found next to the script." }
 if (Test-Path 'IIS:\AppPools\SchoolFlow') { throw 'An app pool named SchoolFlow already exists. For an upgrade, follow section 8 of DEPLOY-IIS.md instead.' }
 if (Get-Website -Name 'SchoolFlow') { throw 'A site named SchoolFlow already exists. For an upgrade, follow section 8 of DEPLOY-IIS.md instead.' }
-if (-not (Get-ChildItem "$env:ProgramFiles\dotnet\shared\Microsoft.AspNetCore.App" -Filter '8.*' -ErrorAction SilentlyContinue)) {
-  Write-Warning 'The .NET 8 Hosting Bundle does not appear to be installed. Install it (https://dotnet.microsoft.com/download/dotnet/8.0, "Hosting Bundle"), run iisreset, then run this again.'
+if (-not (Get-ChildItem "$env:ProgramFiles\dotnet\shared\Microsoft.AspNetCore.App" -Filter '10.*' -ErrorAction SilentlyContinue)) {
+  Write-Warning 'The .NET 10 Hosting Bundle does not appear to be installed. Install it (https://dotnet.microsoft.com/download/dotnet/10.0, "Hosting Bundle"), run iisreset, then run this again.'
   return
 }
 

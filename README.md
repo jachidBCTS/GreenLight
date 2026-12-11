@@ -96,7 +96,7 @@ form, people then get a "Start from a previous request" button with a searchable
 
 ## Run it locally
 
-Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
+Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 
 ```
 dotnet run --project src/SchoolFlow.Web
@@ -301,7 +301,7 @@ The database schema is managed with Entity Framework migrations, one set per eng
 (IIS site, SQL Server with Windows sign-in, Entra app registration, settings file, first-start
 checks), upgrades and troubleshooting. In short:
 
-1. Install the [.NET 8 Hosting Bundle](https://dotnet.microsoft.com/download/dotnet/8.0) on the server.
+1. Install the [.NET 10 Hosting Bundle](https://dotnet.microsoft.com/download/dotnet/10.0) on the server.
 2. `dotnet publish src/SchoolFlow.Web -c Release -o publish` and copy `publish` to the server.
 3. Create an IIS site (HTTPS binding) pointing at that folder; app pool "No Managed Code".
 4. Put the configuration values above in `appsettings.Production.json` in the site folder (or set them as
