@@ -20,7 +20,7 @@ Replace `schoolflow.yourschool.org`, `YOUR-SQL-SERVER` and `YOURDOMAIN` with you
 | Item | Notes |
 | --- | --- |
 | Windows Server 2016 or later with IIS | The Web Server (IIS) role installed |
-| **.NET 8 Hosting Bundle** | Download "Hosting Bundle" from <https://dotnet.microsoft.com/download/dotnet/8.0> and install it **after** IIS. Then run `iisreset` (or restart the server). This is what lets IIS run the site |
+| **.NET 10 Hosting Bundle** | Download "Hosting Bundle" from <https://dotnet.microsoft.com/download/dotnet/10.0> and install it **after** IIS. Then run `iisreset` (or restart the server). This is what lets IIS run the site |
 | A host name and DNS record | `schoolflow.yourschool.org` pointing at the server |
 | A TLS certificate for that host name | **Required.** Microsoft sign-in will not work over plain http |
 | An empty SQL Server database | Created by your DBA (section 3) |
@@ -35,7 +35,7 @@ The simplest way, with nothing to install: open the repository on GitHub → **A
 successful **Build, test and package** run → download the **SchoolFlow-windows** artifact. It is a zip
 of exactly the files to put on the server.
 
-Or build it yourself on any machine with the .NET 8 SDK:
+Or build it yourself on any machine with the .NET 10 SDK:
 
 ```
 dotnet publish src/SchoolFlow.Web -c Release -r win-x64 --self-contained false -o publish
@@ -280,6 +280,11 @@ and tries again), so the document repository holds student names: limit who can 
 
 ## 8. Upgrading to a new version
 
+> **Moving from .NET 8 to .NET 10 (Dec 2026):** install the .NET 10 Hosting Bundle (section 1) and run `iisreset`
+> *before* the first update built for .NET 10. The update script stops, without changing anything, if it is
+> missing. Keep the .NET 8 Hosting Bundle installed for a few weeks so an older package can be put back if
+> needed; after that it can be removed in Settings → Apps.
+
 The repository's `deploy/` folder has `Update-SchoolFlow.ps1`, which does the steps below for you
 (put it next to a `site` folder holding the new package and run it as administrator with
 `-SitePath`). It keeps `App_Data`, `appsettings.Production.json` and any existing
@@ -311,7 +316,7 @@ and give the app pool account Modify on it, restart the site, read the file, the
 | What you see | Likely cause |
 | --- | --- |
 | **HTTP 500.19** | The Hosting Bundle is not installed, or was installed before IIS. Install/repair it and run `iisreset` |
-| **HTTP 500.31 / 500.32** | The .NET 8 runtime is missing or the wrong bitness. Install the Hosting Bundle |
+| **HTTP 500.31 / 500.32** | The .NET 10 runtime is missing or the wrong bitness. Install the Hosting Bundle |
 | **HTTP 500.30** (app failed to start) | Read the Event Viewer entry — it names the cause. The usual ones are the next three rows |
 | "Microsoft Entra ID sign-in is not configured" | `appsettings.Production.json` is missing, misnamed (check for `.json.txt`) or has no tenant/client ID |
 | "Login failed for user …" | The app pool account has no SQL login/user. The name in the message is the account to grant (section 3) |

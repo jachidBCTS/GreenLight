@@ -1421,3 +1421,22 @@ Newest first. Short list in `docs/QUEUE.md`.
   throws (code on the page = event log = Recent errors row; student number blanked). Not checked: Entra sign-in
   with Identity.Web 3.16.0 on the server, the alert email reaching a real mailbox.
 
+## Dec 11, 2026 batch (queue #115: .NET 10 LTS)
+
+- Owner's decisions (Dec 11): own batch with nothing else in it; owner installed the .NET 10 Hosting Bundle on the
+  server first and keeps .NET 8 beside it for a few weeks (going back = reinstall the previous package; this batch
+  has no database changes, so that is safe).
+- `net10.0` in Core, Web and Tests. EF Core 10.0.16 (and the `dotnet-ef` tool), Identity.Web 4.19.0. No code
+  changes were needed; the build has no warnings. `migrations has-pending-model-changes` says nothing changed for
+  both engines.
+- The #114 pins are gone (10.0.x brings safe versions). New pin: `Microsoft.Bcl.Cryptography` 10.0.16 (High
+  GHSA-jhxf-6qff-p2jg in 10.0.2, brought in by `Microsoft.IdentityModel.Tokens` via Identity.Web). Remove it once
+  Identity.Web brings a safe one. `--vulnerable --include-transitive` shows none.
+- CI: SDK 10.0.x, Hosting Bundle `aka.ms/dotnet/10.0/dotnet-hosting-win.exe`. `Install-SchoolFlow.ps1` checks for
+  `Microsoft.AspNetCore.App` 10.*; **`Update-SchoolFlow.ps1` now refuses to run (changing nothing) when the .NET 10
+  Hosting Bundle is missing**, so a missed bundle cannot cause HTTP 500.31. DEPLOY-IIS section 8 has a note.
+- Dev machines need the .NET 10 SDK (cloud sessions: `apt-get install dotnet-sdk-10.0`; Microsoft's download hosts
+  are blocked there).
+- Checked: unit tests (525), browser test, Windows publish (runtimeconfig says net10.0). Not checked: Entra sign-in
+  with Identity.Web 4 on the server (tests use the pretend sign-in); the CI run under real IIS (owner checks it).
+

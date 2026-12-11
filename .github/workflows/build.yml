@@ -28,7 +28,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
 
       - name: Test
         run: dotnet test -c Release --nologo
@@ -72,12 +72,12 @@ jobs:
           name: SchoolFlow-windows
           path: C:\inetpub\SchoolFlow
 
-      - name: Install IIS and the .NET 8 Hosting Bundle
+      - name: Install IIS and the .NET 10 Hosting Bundle
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           Enable-WindowsOptionalFeature -Online -All -NoRestart -FeatureName IIS-WebServerRole, IIS-WebServer, IIS-ApplicationInit, IIS-ManagementScriptingTools | Out-Null
-          Invoke-WebRequest https://aka.ms/dotnet/8.0/dotnet-hosting-win.exe -OutFile "$env:RUNNER_TEMP\hosting.exe"
+          Invoke-WebRequest https://aka.ms/dotnet/10.0/dotnet-hosting-win.exe -OutFile "$env:RUNNER_TEMP\hosting.exe"
           $p = Start-Process "$env:RUNNER_TEMP\hosting.exe" -ArgumentList '/install', '/quiet', '/norestart' -Wait -PassThru
           if ($p.ExitCode -notin 0, 3010) { throw "Hosting Bundle install failed with exit code $($p.ExitCode)" }
           net stop was /y | Out-Null

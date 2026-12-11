@@ -1,7 +1,7 @@
 # Greenlight (code name SchoolFlow) — start here
 
 School workflow app: staff fill in forms, requests go through approvals/tasks, some go to the
-Freshservice help desk. ASP.NET Core 8 Razor Pages, EF Core (SQL Server in production, SQLite in
+Freshservice help desk. ASP.NET Core 10 (LTS) Razor Pages, EF Core (SQL Server in production, SQLite in
 dev/tests), Entra sign-in, Graph email. Rule-based only — **no AI in workflows** (owner's choice).
 Shown to people as **Greenlight**; code, namespaces, IIS site/app pool/folder stay "SchoolFlow".
 
