@@ -352,7 +352,9 @@ The full design notes moved out of CLAUDE.md (Nov 22, 2026) to keep every sessio
   `SqlServerStaffDirectory` over `ThingsOfBergen.dbo.ActiveStaff` — StaffID, FirstName, LastName, Title,
   DistrictShort, Location, Department, WorkEmail; `Staff:ConnectionString` defaults to the roster's;
   `SampleStaffDirectory` in Development). Staff and student place names differ, so
-  `Students:Match:Districts`/`Locations` map staff values to roster values (unmapped = as is). The
+  `Students:Match:Districts`/`Locations` map staff values to roster values (unmapped = as is). Queue #119 (owner,
+  Dec 14, 2026): the Districts entry is code → full name (also used by district questions on forms), so the
+  "district" scope matches every name of the district (`RosterDistricts`: code, full name, staff value). The
   district's full list (52 locations; BCTS students use codes 20/300/301/302/70/75) is in
   `deploy/student-location-match.json` and goes into the owner's settings file.
   `StudentScopeService.FilterForAsync(email)` → `StudentFilter` (null = no access; empty = not on the
