@@ -79,6 +79,7 @@ public class CategoriesModel : PageModel
             all.RemoveAt(index);
             all.Insert(target, item);
             for (var i = 0; i < all.Count; i++) all[i].SortOrder = (i + 1) * 10;
+            _audit.Record(User, "category.moved", item.Name, by < 0 ? "Moved up." : "Moved down.");
             await _db.SaveChangesAsync();
         }
         return RedirectToPage();

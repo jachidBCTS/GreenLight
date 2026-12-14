@@ -136,6 +136,8 @@ public sealed class ChainsController : ControllerBase
         var error = Apply(chain, request, HttpContext.RequestServices.GetRequiredService<DomainPolicy>().Domains);
         if (error is not null) return BadRequest(new { error });
         _db.ApprovalChains.Add(chain);
+        if (request.Shared)
+            HttpContext.RequestServices.GetRequiredService<AuditService>().Record(User, "chain.created", chain.Name, Truncate("Steps: " + chain.StepsJson));
         await _db.SaveChangesAsync(ct);
         return Ok(Shape(chain, true));
     }

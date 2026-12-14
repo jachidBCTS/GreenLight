@@ -84,22 +84,52 @@ public static class ResubmitGuard
             foreach (var edge in flow.Edges.Where(e => e.To == id))
                 if (earlier.Add(edge.From)) queue.Enqueue(edge.From);
         }
+        Collect(flow, earlier, currentNodeId, names);
+        return names;
+    }
+
+    /// <summary>
+    /// Security review #118 (Dec 14, 2026): the names read by the steps still to come after <paramref name="currentNodeId"/>
+    /// (conditions, calculated steps, and who later approval, chain and task steps ask). A correction made at the
+    /// current step must not change them, or it could skip a later approval or pick a different approver.
+    /// </summary>
+    public static HashSet<string> LaterRoutingNames(FlowDefinition flow, string? currentNodeId)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (currentNodeId is null) return names;
+        var later = new HashSet<string>();
+        var queue = new Queue<string>(new[] { currentNodeId });
+        while (queue.Count > 0)
+        {
+            var id = queue.Dequeue();
+            foreach (var edge in flow.Edges.Where(e => e.From == id))
+                if (edge.To != currentNodeId && later.Add(edge.To)) queue.Enqueue(edge.To);
+        }
+        Collect(flow, later, null, names, includeTasks: true);
+        return names;
+    }
+
+    private static void Collect(FlowDefinition flow, HashSet<string> nodeIds, string? skipStepOf, HashSet<string> names, bool includeTasks = false)
+    {
+        // Calculated steps anywhere in the flow: a condition may read one set elsewhere.
         var variables = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var node in flow.Nodes.Where(n => earlier.Contains(n.Id)))
+        foreach (var node in flow.Nodes.Where(n => n.Type == NodeTypes.SetVariable))
+            variables[node.Get("name").Trim()] = node.Get("expression");
+        foreach (var node in flow.Nodes.Where(n => nodeIds.Contains(n.Id)))
         {
             switch (node.Type)
             {
                 case NodeTypes.Condition:
                     AddFormula(names, node.Get("expression"));
                     break;
-                case NodeTypes.SetVariable:
-                    variables[node.Get("name").Trim()] = node.Get("expression");
-                    break;
                 case NodeTypes.Approval:
                 case NodeTypes.ApprovalChain:
                     // The step being returned to works out its approvers again on its own (a chain keeps
                     // approvals only for steps that are unchanged), so only the steps before it count here.
-                    if (node.Id == currentNodeId) break;
+                    if (node.Id == skipStepOf) break;
+                    names.UnionWith(StepNames(node));
+                    break;
+                case NodeTypes.Task when includeTasks:
                     names.UnionWith(StepNames(node));
                     break;
             }
@@ -114,7 +144,6 @@ public static class ResubmitGuard
                         added |= names.Add(read);
             if (!added) break;
         }
-        return names;
     }
 
     /// <summary>

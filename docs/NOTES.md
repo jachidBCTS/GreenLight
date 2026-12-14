@@ -1456,3 +1456,50 @@ Newest first. Short list in `docs/QUEUE.md`.
   request refers to (`Runs.DepartmentId`) can be deleted, used ones are skipped (switch them off instead). Audited
   (`department.deleted`). A draft that had picked a deleted one gets "not found" on sending. Not checked against
   the real staff list (dev uses the made-up one).
+
+## Dec 14, 2026 batch (queue #118: security review)
+
+Three independent reviewers read everything changed since the Nov 30 review (#34): signed-in staff trying to reach
+requests they shouldn't, admin/builder pages and uploads/emails, and everything reachable without signing in (plus
+outbound calls, browser code, overload, secrets). **No High findings.** Each finding below was checked against the
+code before fixing.
+
+Fixed:
+- **Medium: "Correct answers" could change what later steps read.** `AnswerCorrections.Blocks` checked only the
+  current step and steps before it, so an approver allowed to correct `total` could lower it below a later
+  `total > 1000` condition (skipping the next approval), or change `{{ boss }}` used by a later step to pick its
+  approver. Now `ResubmitGuard.LaterRoutingNames` adds what later conditions, calculated steps, approval/chain steps
+  and task steps read; those answers must go through Send back. The department can still be corrected (#104),
+  unless a later step picks approvers from it.
+- **Low: private messages were emailed to people who can no longer read them** (an approver who passed the step on,
+  a stand-in whose time is over, someone who only wrote earlier). `CommentAsync` now emails a private message only
+  to people `IsReviewerAsync` accepts (checked by email, so someone who reads it only through the admin role sees it
+  on the page but gets no email).
+- **Low: the Memo page opened replaced memos by number.** It now answers "not found" for them, like the request page.
+- **Low: a workflow owner could send a very large "Save workflow" request** (about 30 MB). It now has a size limit
+  like Import.
+- **Low: REPLACE in a formula could build a huge text** (10,000 characters each replaced by 10,000). It now refuses
+  results over 100,000 characters (`Functions.MaxTextResult`).
+- **Low: some admin changes were not in the audit log**: locations (save, add, sync), department rename and switch
+  on/off, new shared approval chain, category move. All recorded now, with plain-word names on the Audit page.
+- **Low: Replace person accepted `"`, `\`, `<`, `>` in addresses**, which could break a shared chain's saved
+  steps. Refused now.
+
+Left as is (owner may decide):
+- The short-lived PDF pass is in the web address, so IIS access logs record it. It lasts 3 minutes, is cancelled
+  as soon as the PDF is made, and opens only that one request's printout.
+- "Save PDFs to a folder" accepts any `\\server\share`. Only admins can set it; a stolen admin session could point it
+  at an outside server. An allowed-servers setting could be added if wanted.
+- The webhook's per-address limit assumes nothing sits in front of IIS; a proxy in front would need its address
+  added to the forwarded-headers settings.
+
+Checked and sound (summary): every request/task/memo/group/link ID goes through `AccessService` (404 otherwise);
+building viewers, request links, groups, View As, PDF pass, send back/resubmit, student data in printouts/exports/
+errors; all Admin pages admin-only, form tokens on every change, owners cannot change form/audience/PDF folder;
+uploads checked by content; emails and pages encode all text; no `innerHTML`; outbound hosts come from settings only;
+formula limits; no secrets or real people in the repository.
+
+Not checked: nothing was attacked on the real server; Entra settings (MFA, "Assignment required") are the owner's.
+Seen once while testing: the email-format check in `FormEvaluator` (100 ms limit) timed out once on a busy test
+machine and passed on every rerun; if CI ever fails on it, raise that limit.
+

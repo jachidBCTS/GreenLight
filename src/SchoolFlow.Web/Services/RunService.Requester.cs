@@ -233,6 +233,19 @@ public sealed partial class RunService
             .Where(p => p.Length > 0 && p != email)
             .Where(p => !isPrivate || !string.Equals(p, run.SubmitterEmail, StringComparison.OrdinalIgnoreCase))
             .Distinct().ToList();
+        if (isPrivate)
+        {
+            // Security review #118 (Dec 14, 2026): a private message is emailed only to people who can still read private
+            // messages on the page (not an approver who passed the step on, a stand-in whose time is over, or someone
+            // who only wrote earlier). Checked by email; someone who reads it only because of the admin role still sees it on the page.
+            var access = new AccessService(_db, _roster);
+            var reviewers = new List<string>();
+            foreach (var person in people)
+                if (await access.IsReviewerAsync(new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
+                        new[] { new System.Security.Claims.Claim("preferred_username", person) }, "email")), run, ct))
+                    reviewers.Add(person);
+            people = reviewers;
+        }
         var excerpt = body.Length > 600 ? body[..600] + "…" : body;
         await NotifyAsync(run, people, $"New {(isPrivate ? "private " : "")}message: {run.Label}",
             $"{name} wrote:\n\n{excerpt}", $"/Requests/Detail/{run.Id}", ct,

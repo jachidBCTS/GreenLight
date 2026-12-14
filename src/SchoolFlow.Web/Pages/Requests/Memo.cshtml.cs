@@ -38,7 +38,8 @@ public class MemoModel : DetailModel
     private async Task<bool> LoadMemoAsync(int id)
     {
         var memo = await _db.RunMemos.AsNoTracking().FirstOrDefaultAsync(m => m.Id == id);
-        if (memo is null || !await LoadAsync(memo.RunId)) return false;
+        // #118: a memo replaced by a newer one is not shown (the request page lists only the current ones).
+        if (memo is null || memo.Status == RunMemoStatus.Replaced || !await LoadAsync(memo.RunId)) return false;
         Memo = memo;
         View = MemoView.Build(memo, LoadedContext, SeesStudents, RosterProblem);
         // The memo step's own letterhead from the library (queue #72), else the form's.
