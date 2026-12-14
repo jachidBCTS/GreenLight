@@ -6,6 +6,13 @@ When the owner says **"start making the changes"**, do every open item in one ba
 Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
+- **#118 District student access accepts code or full name** (owner, Dec 14, 2026): `Students:Match:Districts`
+  (e.g. BCTS → "Bergen County Technical Schools") is needed so district questions with full names match
+  Staff/Student lookups, but `StudentScopeService.RosterDistrict` also uses it to translate the staff list's
+  district into the roster's — the roster writes the code, so "district"-scope people would see no students.
+  Make the district filter (`FilterForAsync` → `StudentFilter.Districts`, SQL `IN` and `Allows`) match every
+  name of the district (code + full name, as the Student field's `inDistrict` does). Then tell the owner to add
+  both districts to the server's settings file; update `appsettings.Production.example.json` / notes to match.
 
 (none)
 
