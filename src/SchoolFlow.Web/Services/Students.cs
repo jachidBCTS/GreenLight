@@ -352,6 +352,7 @@ public sealed class StudentScopeService
     private readonly IMemoryCache _cache;
     private readonly Dictionary<string, string> _locations;
     private readonly Dictionary<string, string> _districts;
+    private readonly Dictionary<string, string> _aliases;
 
     public StudentScopeService(AppDbContext db, IStaffDirectory staff, IMemoryCache cache, IConfiguration config)
     {
@@ -363,10 +364,26 @@ public sealed class StudentScopeService
             .ToDictionary(c => c.Key.Trim(), c => c.Value!.Trim(), StringComparer.OrdinalIgnoreCase);
         _locations = Map("Students:Match:Locations");
         _districts = Map("Students:Match:Districts");
+        _aliases = SchoolCalendar.DistrictAliases(config);
     }
 
     public string RosterLocation(string staffLocation) => _locations.TryGetValue(staffLocation.Trim(), out var v) ? v : staffLocation.Trim();
     public string RosterDistrict(string staffDistrict) => _districts.TryGetValue(staffDistrict.Trim(), out var v) ? v : staffDistrict.Trim();
+
+    /// <summary>
+    /// Every name the roster may use for the staff list's district (queue #119): the staff value, its match,
+    /// and the district's code and full name from <c>Students:Match:Districts</c> — the same entry also lets
+    /// form questions use full names, so the roster may write either. Never another district.
+    /// </summary>
+    public IEnumerable<string> RosterDistricts(string staffDistrict)
+    {
+        var d = staffDistrict.Trim();
+        if (d.Length == 0) yield break;
+        yield return d;
+        yield return RosterDistrict(d);
+        var code = _aliases.TryGetValue(d, out var c) ? c : d;
+        foreach (var a in _aliases.Where(a => string.Equals(a.Value, code, StringComparison.OrdinalIgnoreCase))) yield return a.Key;
+    }
 
     /// <summary>Where the staff list says this person works (cached for 10 minutes).</summary>
     public async Task<IReadOnlyList<StaffMember>> PlacesAsync(string email, CancellationToken ct = default)
@@ -389,7 +406,7 @@ public sealed class StudentScopeService
         if (scope == StudentScopes.All) return StudentFilter.Everyone;
         var places = await PlacesAsync(email, ct);
         return scope == StudentScopes.District
-            ? new StudentFilter(false, Array.Empty<string>(), places.Select(p => RosterDistrict(p.District)).Where(d => d.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList())
+            ? new StudentFilter(false, Array.Empty<string>(), places.SelectMany(p => RosterDistricts(p.District)).Where(d => d.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList())
             : new StudentFilter(false, places.Select(p => RosterLocation(p.Location)).Where(l => l.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList(), Array.Empty<string>());
     }
 }

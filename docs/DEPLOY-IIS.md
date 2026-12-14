@@ -147,7 +147,9 @@ On the server, copy `appsettings.Production.example.json` (in the package) to
   access to that view and nothing else. Requests store only the student number. `Students:Columns:District`
   and `Staff` (the staff list, `dbo.ActiveStaff`, same connection unless `Staff:ConnectionString` is set)
   decide who sees which students; `Students:Match:Districts`/`Locations` translate the staff list's
-  place names into the roster's where they differ.
+  place names into the roster's where they differ. `Districts` maps each district code to its full name,
+  e.g. `{ "BCTS": "Bergen County Technical Schools", "BCSS": "Bergen County Special Services" }`, so form
+  questions that use full names still match Staff/Student lookups; the roster may write either.
   `Students:SchoolNames` (next to `Match`) shows a name instead of a school code wherever a student's school
   appears, e.g. `{ "20": "BCA", "300": "ATHS" }`; it never changes who may see a student. The full list is in
   `deploy/student-location-match.json`. Recycle the app pool after changing it.
