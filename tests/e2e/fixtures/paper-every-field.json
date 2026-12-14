@@ -1,0 +1,49 @@
+{
+  "_about": "Queue #120: a paper-look form with one field of every type, used by tests/e2e/areas/28-paper-labels.js to check that each label stays level with its box. FieldTypeCoverageTests fails when a field type is missing here, so a new field type gets checked too.",
+  "trigger": { "type": "form" },
+  "form": { "style": "paper", "fields": [
+    { "key": "f_text", "label": "Text", "type": "text", "width": "half" },
+    { "key": "f_email", "label": "Email", "type": "email", "width": "half" },
+    { "key": "f_number", "label": "Number", "type": "number", "width": "half" },
+    { "key": "f_currency", "label": "Currency", "type": "currency", "width": "half" },
+    { "key": "f_date", "label": "Date", "type": "date", "width": "half" },
+    { "key": "f_time", "label": "Time", "type": "time", "width": "half" },
+    { "key": "f_phone", "label": "Phone", "type": "phone", "width": "half" },
+    { "key": "f_select", "label": "Choice", "type": "select", "options": ["One", "Two"], "width": "half" },
+    { "key": "f_checkbox", "label": "Tick box", "type": "checkbox", "width": "half" },
+    { "key": "f_lookup", "label": "Group", "type": "lookup", "source": "groups", "width": "half" },
+    { "key": "f_department", "label": "Department", "type": "department", "width": "half" },
+    { "key": "f_location", "label": "Building", "type": "location", "width": "half" },
+    { "key": "f_staff", "label": "Employee Name", "type": "staff", "default": "submitter.email", "width": "half" },
+    { "key": "f_staff2", "label": "Supervisor", "type": "staff", "width": "half" },
+    { "key": "f_student", "label": "Student", "type": "student", "width": "half" },
+    { "key": "f_request", "label": "Earlier request", "type": "request", "link": { "workflows": ["Technology Purchase Request"], "status": "any" }, "width": "half" },
+    { "key": "f_calc", "label": "Worked out", "type": "calculated", "formula": "f_number * 2", "width": "half" },
+    { "key": "f_signature", "label": "Signature", "type": "signature", "width": "half" },
+    { "key": "f_zip", "label": "ZIP", "type": "text", "width": "half" },
+    { "key": "f_from", "label": "From", "type": "date", "width": "half" },
+    { "key": "f_to", "label": "To", "type": "date", "width": "half" },
+    { "key": "f_perdiem", "label": "Per diem", "type": "perdiem", "perDiem": { "zip": "f_zip", "from": "f_from", "to": "f_to" } },
+    { "key": "f_break", "label": "Break", "type": "break" },
+    { "key": "f_section", "label": "Section", "type": "section" },
+    { "key": "f_instructions", "label": "Instructions", "type": "instructions", "help": "Read this first." },
+    { "key": "f_task", "label": "Filled in later", "type": "task_answer", "source": "t_note" },
+    { "key": "f_textarea", "label": "Long text", "type": "textarea" },
+    { "key": "f_radio", "label": "Radio", "type": "radio", "options": ["Yes", "No"] },
+    { "key": "f_multi", "label": "Several", "type": "multiselect", "options": ["A", "B"] },
+    { "key": "f_chain", "label": "Approvers", "type": "approval_chain" },
+    { "key": "f_files", "label": "Files", "type": "attachments" },
+    { "key": "f_table", "label": "Table", "type": "table", "columns": [{ "key": "c1", "label": "Item", "type": "text" }] },
+    { "key": "f_ws", "label": "Worksheet", "type": "worksheet", "rows": [{ "number": "1", "item": "Item", "description": "f_text", "cost": "f_currency" }] },
+    { "key": "f_page", "label": "Page two", "type": "page" },
+    { "key": "f_last", "label": "Last", "type": "text" }
+  ] },
+  "flow": {
+    "nodes": [
+      { "id": "start", "type": "start", "label": "Form submitted", "x": 0, "y": 0, "config": {} },
+      { "id": "t", "type": "task", "label": "Note", "x": 0, "y": 120, "config": { "assignees": "{{submitter.email}}" }, "fields": [{ "key": "t_note", "label": "Note", "type": "text" }] },
+      { "id": "done", "type": "end", "label": "Done", "x": 0, "y": 240, "config": {} }
+    ],
+    "edges": [{ "from": "start", "to": "t", "port": "next" }, { "from": "t", "to": "done", "port": "next" }]
+  }
+}
