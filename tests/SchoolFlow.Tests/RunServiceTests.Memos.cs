@@ -171,6 +171,15 @@ public sealed partial class RunServiceTests
         Assert.Equal(before + 1, await db.Notifications.CountAsync(n => n.UserEmail == "nurse@school.org"));
         Assert.True((await Service(db).CommentAsync(run, "nurse@school.org", "N Nurse", "Thanks", default, isPrivate: true)).Ok);
         Assert.Equal(new[] { true, false, false }, await db.RunComments.Where(c => c.RunId == runId).OrderBy(c => c.Id).Select(c => c.Private).ToListAsync());
+
+        // #118: someone who only wrote earlier (no longer asked on the request) is not emailed private messages,
+        // because they cannot read them on the page; public ones still reach them.
+        db.RunComments.Add(new RunComment { RunId = runId, AuthorEmail = "former@school.org", AuthorName = "Former Helper", Body = "Earlier", CreatedAt = DateTime.UtcNow });
+        await db.SaveChangesAsync();
+        Assert.True((await Service(db).CommentAsync(run, "boss@school.org", "Andrea Boss", "Approvers only again", default, isPrivate: true)).Ok);
+        Assert.Equal(0, await db.Notifications.CountAsync(n => n.UserEmail == "former@school.org"));
+        Assert.True((await Service(db).CommentAsync(run, "boss@school.org", "Andrea Boss", "Everyone again", default, isPrivate: false)).Ok);
+        Assert.Equal(1, await db.Notifications.CountAsync(n => n.UserEmail == "former@school.org"));
     }
 
     [Fact]

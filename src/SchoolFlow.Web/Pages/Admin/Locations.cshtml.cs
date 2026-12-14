@@ -72,6 +72,11 @@ public class LocationsModel : PageModel
         var clash = renamed.FirstOrDefault(r => all.Any(l => l != r && string.Equals(l.Name, r.Name, StringComparison.OrdinalIgnoreCase)));
         if (clash is not null) return Flash($"There is already a location called “{clash.Name}”. Nothing was saved.", false);
         if (changed == 0) return Flash("Nothing had changed.", true);
+        // #118: locations decide which building a request belongs to (building viewers), so changes are recorded.
+        Audit.Record(User, "location.changed", $"{changed} location(s)", string.Join("; ", _db.ChangeTracker.Entries<Location>()
+            .Where(e => e.State == EntityState.Modified)
+            .Select(e => $"{e.Entity.Name}: " + string.Join(", ", e.Properties.Where(p => p.IsModified && p.Metadata.Name != nameof(Location.UpdatedAt))
+                .Select(p => $"{p.Metadata.Name} {p.OriginalValue ?? "none"} → {p.CurrentValue ?? "none"}")))));
         await _db.SaveChangesAsync(ct);
         return Flash($"Saved {changed} location{(changed == 1 ? "" : "s")}.", true);
     }
@@ -92,6 +97,8 @@ public class LocationsModel : PageModel
         try
         {
             var result = await LocationSync.RunAsync(_db, _freshservice, ct, _config["Freshservice:LocationField"]);
+            Audit.Record(User, "location.synced", "Freshservice", result.Describe());
+            await _db.SaveChangesAsync(ct);
             return Flash(result.Describe(), result.Skipped is null);
         }
         catch (Exception ex) when (ex is FreshserviceException or HttpRequestException or TaskCanceledException)
@@ -106,9 +113,12 @@ public class LocationsModel : PageModel
         if (name.Length == 0 || name.Length > 200) return Flash("Give the location a name (up to 200 characters).", false);
         if (await _db.Locations.AnyAsync(l => l.Name == name)) return Flash($"There is already a location called “{name}”.", false);
         _db.Locations.Add(new Location { Name = name, UpdatedAt = DateTime.UtcNow });
+        Audit.Record(User, "location.added", name, "Location added by hand.");
         await _db.SaveChangesAsync();
         return Flash($"Added {name}.", true);
     }
+
+    private AuditService Audit => HttpContext.RequestServices.GetRequiredService<AuditService>();
 
     private IActionResult Flash(string message, bool ok)
     {

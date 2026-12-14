@@ -77,6 +77,8 @@ public static class AnswerCorrections
                 if (named.Add(f.Key)) blocks.Add($"{Label(f)} went up after it was approved");
         var routing = ResubmitGuard.RoutingNames(flow, current.Id);
         routing.UnionWith(ResubmitGuard.StepNames(current));
+        // #118: and what the steps still to come read, so a correction cannot skip a later approval or pick its approver.
+        routing.UnionWith(ResubmitGuard.LaterRoutingNames(flow, current.Id));
         foreach (var field in list.Where(f => routing.Contains(f.Key)))
         {
             var changed = !ResubmitGuard.SameAnswer(field, before.TryGetValue(field.Key, out var o) ? o : null, after.TryGetValue(field.Key, out var n) ? n : null);

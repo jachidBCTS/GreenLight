@@ -7,6 +7,9 @@ public sealed record FunctionInfo(string Name, string Signature, string Descript
 /// <summary>Built-in formula functions. Names are case-insensitive.</summary>
 public static class Functions
 {
+    /// <summary>The longest text REPLACE may produce (#118).</summary>
+    public const int MaxTextResult = 100_000;
+
     private sealed record Def(int Min, int Max, Func<IReadOnlyList<Node>, Scope, object?> Impl, FunctionInfo Info);
 
     private static readonly Dictionary<string, Def> Table = new(StringComparer.OrdinalIgnoreCase);
@@ -280,8 +283,19 @@ public static class Functions
             (a, _) =>
             {
                 var find = Values.ToText(a[1]);
-                return find.Length == 0 ? Values.ToText(a[0])
-                    : Values.ToText(a[0]).Replace(find, Values.ToText(a[2]), StringComparison.OrdinalIgnoreCase);
+                var text = Values.ToText(a[0]);
+                if (find.Length == 0) return text;
+                var replacement = Values.ToText(a[2]);
+                // Security review #118: every other text function only joins what it is given, but REPLACE can multiply it
+                // (10,000 "x" each replaced by 10,000 characters). Refuse a result longer than MaxTextResult.
+                if (replacement.Length > find.Length)
+                {
+                    long count = 0;
+                    for (var at = text.IndexOf(find, StringComparison.OrdinalIgnoreCase); at >= 0; at = text.IndexOf(find, at + find.Length, StringComparison.OrdinalIgnoreCase)) count++;
+                    if (text.Length + count * (replacement.Length - find.Length) > MaxTextResult)
+                        throw new ExpressionException($"the result would be longer than {MaxTextResult:N0} characters");
+                }
+                return text.Replace(find, replacement, StringComparison.OrdinalIgnoreCase);
             });
         Eager("MATCHES", 2, 2, "MATCHES(text, pattern)", "True when the text matches a regular expression, e.g. MATCHES(id, \"^[0-9]{6}$\").", Text,
             (a, _) =>

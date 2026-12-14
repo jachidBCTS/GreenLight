@@ -156,6 +156,8 @@ public class DepartmentsModel : PageModel
             var found = await _db.Departments.FirstOrDefaultAsync(d => d.Id == existing);
             if (found is null) return NotFound();
             department = found;
+            if (department.IsActive != active)
+                _audit.Record(User, "department.switched", name, active ? "Switched on." : "Switched off.");
             department.IsActive = active;
         }
         else
@@ -174,6 +176,9 @@ public class DepartmentsModel : PageModel
         var newDistrict = district.Length == 0 ? null : district;
         if (id is not null && (department.District ?? "") != district)
             _audit.Record(User, "department.district", name, $"District changed from {(string.IsNullOrEmpty(department.District) ? "both" : department.District)} to {(newDistrict ?? "both")}.");
+        // #118: renaming or switching off a department changes where requests go, so it is recorded too.
+        if (id is not null && department.Name != name)
+            _audit.Record(User, "department.renamed", name, $"Renamed from “{department.Name}”.");
         department.District = newDistrict;
         department.Name = name;
         department.FinalApprovers = newApprovers;

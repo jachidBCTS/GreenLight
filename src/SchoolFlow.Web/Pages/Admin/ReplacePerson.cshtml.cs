@@ -43,7 +43,7 @@ public class ReplacePersonModel : PageModel
     {
         From = (From ?? "").Trim().ToLowerInvariant();
         To = (To ?? "").Trim().ToLowerInvariant();
-        static bool IsEmail(string s) => s.Length <= 254 && System.Text.RegularExpressions.Regex.IsMatch(s, @"^[^@\s;,]+@[^@\s;,]+\.[^@\s;,]+$");
+        static bool IsEmail(string s) => s.Length <= 254 && System.Text.RegularExpressions.Regex.IsMatch(s, @"^[^@\s;,""\\<>]+@[^@\s;,""\\<>]+\.[^@\s;,""\\<>]+$");
         if (!IsEmail(From)) Error = "Enter the email address of the person who left or changed role.";
         else if (handOver && !IsEmail(To)) Error = "Enter the email address of the person taking over.";
         else if (handOver && !_domains.IsAllowed(To)) Error = $"The person taking over must have a district address ({_domains.Describe()}).";

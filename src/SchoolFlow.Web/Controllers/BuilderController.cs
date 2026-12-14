@@ -223,6 +223,7 @@ public sealed class BuilderController : ControllerBase
     }
 
     [HttpPut("{id:int}")]
+    [RequestSizeLimit(MaxDefinitionBytes * 2)] // #118: the JSON around the definition; the definition itself is checked below
     public async Task<IActionResult> Save(int id, [FromBody] SaveWorkflowRequest request, CancellationToken ct)
     {
         var w = await ManagedAsync(id, tracked: true, ct);

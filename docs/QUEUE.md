@@ -7,10 +7,14 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
+(none)
+
 ## Done
 
 One line per item; details are in `docs/NOTES.md` (search for the number).
 
+- #118 Security review (Dec 14): no High findings; fixed one Medium (corrections could change what later steps read)
+  and six Low (private-message emails, replaced memos, save size, REPLACE size, audit gaps, Replace person check).
 - #116–#117 (Dec 11): Version panel on System check (build number, commit, date, .NET); Departments and Schools:
   "Add schools from the staff list", Delete per card and a delete list (ticked / every switched-off unused one).
 - #115 .NET 10 LTS (Dec 11): all projects on .NET 10, EF Core 10, Identity.Web 4; update script refuses to run
