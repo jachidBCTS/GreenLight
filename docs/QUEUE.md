@@ -7,6 +7,13 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
+- #118 Security review (owner, Dec 14): full read of the code as an attacker would, focused on what changed since the
+  Nov 30 review (#34): request links, building viewers, corrections, printouts/PDFs, recent errors, replace person,
+  stand-ins, groups, departments/schools import. Two angles: anyone signed in trying to see or change what they
+  shouldn't (other people's requests, student data, admin pages, IDs in URLs/API calls), and everything reachable
+  without signing in (sign-in pages, error page, webhook, /healthz). Use docs/REVIEW.md "Security rules"; fix what
+  is found, list each finding in plain words in NOTES.
+
 ## Done
 
 One line per item; details are in `docs/NOTES.md` (search for the number).
