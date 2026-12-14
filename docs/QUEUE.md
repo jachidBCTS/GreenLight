@@ -6,14 +6,14 @@ When the owner says **"start making the changes"**, do every open item in one ba
 Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
-- **#120 Label slips down next to Staff/Student lookups** (owner, Dec 14, 2026): on paper-style forms the label of a
+
+## Done
+- **#120 Label slips down next to Staff/Student lookups** (owner, Dec 14, 2026; done Dec 14): on paper-style forms the label of a
   staff lookup (and student lookup) sits level with the email · title · location line under the box instead of the box.
   Cause: the paper layout lines labels up with the bottom of the control (`align-items: end`, app.css ~780), and the
   lookup's control (`.sf-typeahead`, form-runtime.js `buildStaffLookup`/`buildStudentLookup`) includes that line.
-  Fix once in CSS for every such field (like #42 did for department hints), e.g. line the label up with the box's
-  text (`align-items: baseline` for fields holding `.sf-typeahead`) or move the detail line out under the box.
-
-## Done
+  Done: every paper-look field lines its label up with the box's text (`align-items: baseline`); browser area
+  `28-paper-labels.js` checks a form with every field type, and `PaperLabelCoverageTests` makes new types join it.
 - **#119 District student access accepts code or full name** (owner, Dec 14, 2026; done Dec 14): `Students:Match:Districts`
   (e.g. BCTS → "Bergen County Technical Schools") is needed so district questions with full names match
   Staff/Student lookups, but `StudentScopeService.RosterDistrict` also uses it to translate the staff list's

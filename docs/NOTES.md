@@ -1212,6 +1212,11 @@ Newest first. Short list in `docs/QUEUE.md`.
 - #41 International per diem (Dec 1): State Dept rates uploaded monthly on Admin → Rates (instructions on the page);
   "Outside the US" + city on the travel form. Official feed not testable from here (network) — see NOTES.
 - #42 Department label (Dec 1): the "Final approval" line sits under the box; label stays level (`.sf-listed`).
+- #120 Paper labels, for good (Dec 14, third time after #42/#48): paper-look labels line up with the TEXT in
+  the box (`align-items: baseline` in app.css), not the bottom of the field, so a line under the box (picked
+  person's email/title, final approver, anything new) can't pull the label down. Guarded by browser area
+  `28-paper-labels.js` (form with every field type, `tests/e2e/fixtures/paper-every-field.json`, plus made-up
+  lines under every box) and `PaperLabelCoverageTests` (fails when a new field type isn't on that form).
 - #43 Conference-hotel tick box (Dec 1): its own worksheet row under Additional Lodging (tick boxes now allowed in worksheets).
 - #44 Request title (Dec 1): optional box on every form; in email subjects, the email card, lists, request page, printout.
 - #37 Test requests (Dec 1): only the tester can open, decide or work on them (security review fix).

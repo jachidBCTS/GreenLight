@@ -777,7 +777,11 @@ body.wide .sim-banner { display: none; }
 .sf-paper .sf-section { border-top: 0; padding-top: 6px; }
 .sf-paper .sf-section h3, .sf-paper .sf-worksheet h3 { text-decoration: underline; text-underline-offset: 3px; }
 @media (min-width: 641px) {
-  .sf-paper .sf-field:not(.sf-stack):not(.sf-section):not(.sf-worksheet):not(.sf-instructions) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: end;
+  .sf-paper .sf-field:not(.sf-stack):not(.sf-section):not(.sf-worksheet):not(.sf-instructions) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px;
+    /* Queue #120 (third fix after #42 and #48): the label lines up with the text in the box, not with the bottom of
+       whatever the field shows (a picked person's email/title line, a final approver line, anything added later).
+       The browser test "paper labels" checks every field type with an extra line under the box. */
+    align-items: baseline;
     /* Rows pack at the top, so a neighbour of a field with a note under its box stays level with it (queue #48). */
     align-content: start; }
   .sf-paper .sf-field:not(.sf-stack) > .sf-label { margin-bottom: 3px; white-space: nowrap; }
