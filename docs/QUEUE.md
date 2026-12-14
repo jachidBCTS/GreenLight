@@ -6,6 +6,12 @@ When the owner says **"start making the changes"**, do every open item in one ba
 Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
+- **#120 Label slips down next to Staff/Student lookups** (owner, Dec 14, 2026): on paper-style forms the label of a
+  staff lookup (and student lookup) sits level with the email · title · location line under the box instead of the box.
+  Cause: the paper layout lines labels up with the bottom of the control (`align-items: end`, app.css ~780), and the
+  lookup's control (`.sf-typeahead`, form-runtime.js `buildStaffLookup`/`buildStudentLookup`) includes that line.
+  Fix once in CSS for every such field (like #42 did for department hints), e.g. line the label up with the box's
+  text (`align-items: baseline` for fields holding `.sf-typeahead`) or move the detail line out under the box.
 
 ## Done
 - **#119 District student access accepts code or full name** (owner, Dec 14, 2026; done Dec 14): `Students:Match:Districts`
