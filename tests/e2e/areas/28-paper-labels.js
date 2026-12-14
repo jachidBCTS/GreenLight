@@ -1,4 +1,4 @@
-// Browser test area: 13z. paper look: every label stays level with its box (queue #120, after #42 and #48)
+// Browser test area: 13aa. paper look: every label stays level with its box (queue #120, after #42 and #48)
 // Run through tests/e2e/run.js (see its header); this file is one part of the whole run.
 // The form has one field of every type (tests/e2e/fixtures/paper-every-field.json; a unit test makes sure a new
 // field type is added there). After real answers that add lines under boxes (a picked person, a department's final
@@ -9,7 +9,7 @@ const { S, base, note, check, login } = require('../helpers');
 
 module.exports = async (c) => {
   const { page } = c;
-  note('13z. paper look: every label stays level with its box');
+  note('13aa. paper look: every label stays level with its box');
   const definition = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'paper-every-field.json'), 'utf8'));
   delete definition._about;
   await login(page, 'admin@example.org');
