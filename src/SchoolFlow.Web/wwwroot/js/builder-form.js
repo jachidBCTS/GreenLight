@@ -178,6 +178,10 @@
             form.savePdfFolder ? row('PDF file name', textInput(form.savePdfName, (v) => { form.savePdfName = clean(v); }, { placeholder: '{form} - {id} - {requester} - {date}' }),
               'Use {form}, {id}, {title}, {requester}, {department} and {date} (the day it finished, 2026-12-02). An existing file is never replaced: “(2)” is added instead.') : null)
           : form.savePdfFolder ? h('p', { class: 'b-help' }, 'A PDF of each finished request is saved to ' + form.savePdfFolder + ' (set by an administrator).') : null,
+        // Queue #122: the request title made from the answers; the form then has no "Request title" box.
+        h('h4', { class: 'b-section' }, 'Request title'),
+        row('Automatic request title', textInput(form.titlePattern, (v) => { form.titlePattern = clean(v); }, { placeholder: 'Home Instruction – {{INITIALS(student_name)}} – {{campus}}', spellcheck: 'false' }),
+          'Leave blank to let people type an optional title. When filled in, the title is made from the answers each time the request is sent or resubmitted, and the form shows no title box. Put field keys and formulas inside {{ }}. The title shows in emails and lists, so a Student field can only be used as initials: {{INITIALS(student_name)}}.'),
         h('h4', { class: 'b-section' }, 'Start from a previous request'),
         row('Can people copy a previous request?', select(form.allowCopy || '', [
           ['', 'No — every request starts blank'],

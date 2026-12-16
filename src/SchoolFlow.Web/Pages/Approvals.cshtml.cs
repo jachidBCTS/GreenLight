@@ -65,6 +65,8 @@ public class ApprovalsModel : PageModel
 
     public List<(ApprovalTask Task, WorkflowRun Run)> Pending { get; private set; } = new();
     public List<ApprovalTask> Decided { get; private set; } = new();
+    /// <summary>Queue #121: the request behind each decision (title, form, requester), like the waiting list.</summary>
+    public Dictionary<int, WorkflowRun> DecidedRuns { get; private set; } = new();
     /// <summary>
     /// Queue #33 (owner, Nov 30, 2026): "Your recent decisions" shows the last 30 days unless ?older=true.
     /// Anything still waiting on the person always shows, however old (owner's choice).
@@ -92,5 +94,7 @@ public class ApprovalsModel : PageModel
         var since = DateTime.UtcNow.AddDays(-RecentDays);
         Decided = await _db.ApprovalTasks.AsNoTracking().Where(t => t.DecidedBy == email && (Older || t.DecidedAt >= since))
             .OrderByDescending(t => t.DecidedAt).Take(Older ? 200 : 50).ToListAsync();
+        var decidedIds = Decided.Select(t => t.RunId).Distinct().ToList();
+        DecidedRuns = await _db.Runs.AsNoTracking().Where(r => decidedIds.Contains(r.Id)).Select(WorkflowRun.ListColumns).ToDictionaryAsync(r => r.Id);
     }
 }

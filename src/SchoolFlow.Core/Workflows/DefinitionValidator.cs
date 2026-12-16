@@ -47,6 +47,7 @@ public static class DefinitionValidator
 
         var known = new HashSet<string>(Reserved, StringComparer.OrdinalIgnoreCase);
         if (isForm) ValidateForm(def.Form, known, issues);
+        if (isForm && !string.IsNullOrWhiteSpace(def.Form.TitlePattern)) ValidateTitlePattern(def, known, issues);
         ValidateFlow(def, known, isForm, issues);
         // Student information may only be seen by people given student access, so it is never written
         // into a message, instruction or ticket, which reach people regardless of that access.
@@ -606,6 +607,26 @@ public static class DefinitionValidator
         if (known is null) return;
         foreach (var name in formula!.References.Where(r => !known.Contains(r)))
             issues.Add(new Issue("warning", area, target, $"{what} mentions '{name}', which is not a field or known value. It will be treated as blank."));
+    }
+
+    /// <summary>Queue #122: the automatic request title. Student fields only inside INITIALS() (owner's choice, Dec 16, 2026).</summary>
+    private static void ValidateTitlePattern(WorkflowDefinition def, HashSet<string> known, List<Issue> issues)
+    {
+        const string what = "“Automatic request title”";
+        try
+        {
+            foreach (var source in Template.GetExpressions(def.Form.TitlePattern).ToList())
+                CheckFormula(source, "form", null, $"{what} placeholder {{{{{source.Trim()}}}}}", known, issues);
+        }
+        catch (ExpressionException ex)
+        {
+            issues.Add(new Issue("error", "form", null, $"{what}: {ex.Message}"));
+            return;
+        }
+        var leaked = Forms.StudentData.TitleLeaks(def).ToList();
+        if (leaked.Count > 0)
+            issues.Add(new Issue("error", "form", null,
+                $"{what}: student details can only be used as initials, because the title shows in emails and lists. Use INITIALS({leaked[0]}) instead of {string.Join(", ", leaked)} on its own."));
     }
 
     private static void CheckTemplate(string text, string? target, string what, HashSet<string> known, List<Issue> issues)

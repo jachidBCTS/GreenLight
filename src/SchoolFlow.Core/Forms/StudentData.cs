@@ -75,6 +75,35 @@ public static class StudentData
         }
     }
 
+    /// <summary>
+    /// Queue #122: student-data keys the form's automatic title reads outside INITIALS(). Initials are allowed in
+    /// the title (owner's choice, Dec 16, 2026); anything else about a student is not.
+    /// </summary>
+    public static IEnumerable<string> TitleLeaks(WorkflowDefinition def)
+    {
+        var tainted = KeysOf(def);
+        if (tainted.Count == 0) return Enumerable.Empty<string>();
+        var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var expression in Template.GetExpressionsLenient(def.Form.TitlePattern))
+            if (Formula.TryParse(expression, out var f, out _)) OutsideInitials(f!.Root, tainted, found);
+        return found;
+    }
+
+    private static void OutsideInitials(Node node, HashSet<string> tainted, HashSet<string> found)
+    {
+        switch (node)
+        {
+            case IdentifierNode id: if (tainted.Contains(id.Name)) found.Add(id.Name); break;
+            case MemberNode m: OutsideInitials(m.Target, tainted, found); break;
+            case UnaryNode u: OutsideInitials(u.Operand, tainted, found); break;
+            case BinaryNode b: OutsideInitials(b.Left, tainted, found); OutsideInitials(b.Right, tainted, found); break;
+            case ConditionalNode c: OutsideInitials(c.Test, tainted, found); OutsideInitials(c.WhenTrue, tainted, found); OutsideInitials(c.WhenFalse, tainted, found); break;
+            case ListNode l: foreach (var i in l.Items) OutsideInitials(i, tainted, found); break;
+            case CallNode call when string.Equals(call.Name, "INITIALS", StringComparison.OrdinalIgnoreCase): break;
+            case CallNode call: foreach (var a in call.Args) OutsideInitials(a, tainted, found); break;
+        }
+    }
+
     /// <summary>The steps whose shown text (messages, instructions, tickets) would contain student information.</summary>
     public static IEnumerable<(NodeDef Node, string Setting)> Leaks(WorkflowDefinition def, HashSet<string>? tainted = null)
     {

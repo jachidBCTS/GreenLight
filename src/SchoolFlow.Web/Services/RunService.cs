@@ -204,7 +204,8 @@ public sealed partial class RunService
             await Signatures.CurrentAsync(_db, email, ct)), ct);
 
         var run = NewRun(workflow, email, name, test);
-        run.Title = WorkflowRun.CleanTitle(input.GetValueOrDefault(WorkflowRun.TitleKey));
+        // Queue #122: a form with an automatic title ignores any typed title.
+        run.Title = WorkflowRun.CleanTitle(RequestTitle.From(def.Form, context) ?? input.GetValueOrDefault(WorkflowRun.TitleKey));
         run.LinksTo = RequestLinkService.LinksIn(def.Form, form.Values);   // queue #107
         // The first Department field on the form categorises the request.
         var departmentField = def.Form.Fields.FirstOrDefault(f => f.Type == FieldTypes.Department && form.Values.GetValueOrDefault(f.Key) is Dictionary<string, object?>);

@@ -7,7 +7,13 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
+(none)
+
 ## Done
+- **#121 Decisions list shows the request** (owner, Dec 16, 2026; done Dec 16): Approvals → "Your decisions" shows the request
+  title (or form name), #id, form name and requester, then the step. See NOTES "Dec 16, 2026 batch".
+- **#122 Automatic request title** (owner, Dec 16, 2026; done Dec 16): Form settings → "Automatic request title" with {{ }}
+  placeholders; the title box is hidden when set (owner's choice); Student fields only inside INITIALS() (owner's choice).
 - **#120 Label slips down next to Staff/Student lookups** (owner, Dec 14, 2026; done Dec 14): on paper-style forms the label of a
   staff lookup (and student lookup) sits level with the email · title · location line under the box instead of the box.
   Cause: the paper layout lines labels up with the bottom of the control (`align-items: end`, app.css ~780), and the

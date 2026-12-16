@@ -91,9 +91,11 @@ public sealed partial class RunService
         run.LinksTo = RequestLinkService.LinksIn(def.Form, form.Values);   // queue #107
         // Audit fix (Dec 7, 2026): also forget when each line was signed, as ApproverSignatures.Clear does elsewhere.
         if (restart) foreach (var node in def.Flow.Nodes) ApproverSignatures.Clear(state.Context, node);
-        if (input.ContainsKey(WorkflowRun.TitleKey))
+        // Queue #122: an automatic title is worked out again from the changed answers; a typed one only if sent.
+        var automatic = RequestTitle.From(def.Form, state.Context);
+        if (automatic is not null || input.ContainsKey(WorkflowRun.TitleKey))
         {
-            run.Title = WorkflowRun.CleanTitle(input[WorkflowRun.TitleKey]);
+            run.Title = WorkflowRun.CleanTitle(automatic ?? input[WorkflowRun.TitleKey]);
             // {{run.title}} in later steps, emails and tickets reads the new title.
             if (state.Context.GetValueOrDefault("run") is Dictionary<string, object?> runInfo) runInfo["title"] = run.Title;
         }

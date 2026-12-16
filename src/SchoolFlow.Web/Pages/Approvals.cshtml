@@ -56,12 +56,21 @@
         <a class="small" href="@(Model.Older ? "/Approvals" : "/Approvals?older=true")">@(Model.Older ? $"Last {ApprovalsModel.RecentDays} days only" : "Show older")</a></h2>
     <div class="panel table-wrap">
         <table class="table stack">
-            <thead><tr><th>Approval</th><th>Decision</th><th>Comment</th><th>When</th></tr></thead>
+            <thead><tr><th>Request</th><th>Step</th><th>Decision</th><th>Comment</th><th>When</th></tr></thead>
             <tbody>
             @foreach (var t in Model.Decided)
             {
                 <tr>
-                    <td><a href="/Requests/Detail/@t.RunId">@t.Title</a> <span class="muted">#@t.RunId</span></td>
+                    @if (Model.DecidedRuns.TryGetValue(t.RunId, out var dr))
+                    {
+                        <td><a href="/Requests/Detail/@t.RunId">@(dr.Title.Length > 0 ? dr.Title : dr.WorkflowName)</a> <span class="muted">#@t.RunId</span>
+                            <div class="muted small">@if (dr.Title.Length > 0) { @dr.WorkflowName<text> · </text> }from @dr.SubmitterName</div></td>
+                    }
+                    else
+                    {
+                        <td><a href="/Requests/Detail/@t.RunId">#@t.RunId</a></td>
+                    }
+                    <td data-label="Step">@t.Title @if (t.Position.Length > 0) { <span class="muted small">(@t.Position)</span> }</td>
                     <td data-label="Decision"><span class="pill @(t.Status is ApprovalStatus.Approved or ApprovalStatus.Done ? "ok" : "bad")">@t.Status</span></td>
                     <td data-label="Comment">@(string.IsNullOrEmpty(t.Comment) ? "—" : t.Comment)</td>
                     <td class="muted" data-label="When">@(t.DecidedAt is DateTime d ? Ui.When(d) : "")</td>
