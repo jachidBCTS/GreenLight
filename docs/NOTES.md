@@ -1526,3 +1526,8 @@ machine and passed on every rerun; if CI ever fails on it, raise that limit.
 - Checked: unit tests (532), browser test (all pass except the two PDF-download checks, which need `PdfExport:SiteUrl`,
   not set in that run), screenshots of the decisions list and the builder setting. Not checked: a real form with a
   Student field and INITIALS() end to end in the browser (unit-tested with the validator and a submitter's initials).
+- **Session start hook** (owner, Dec 16, 2026): a session had started on a two-week-old copy of the branch and read an
+  old queue. `.claude/hooks/session-start.sh` (registered in `.claude/settings.json`, cloud sessions only, synchronous,
+  never fails the session) points `origin` at `jachidBCTS/GreenLight`, fetches the work branch, switches to it / fast-
+  forwards it when the copy is clean, and prints one "Session start: …" line. It only runs once it is in the copy a
+  session starts from, so it must reach `main` (rides along with the open PR).

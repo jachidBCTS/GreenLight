@@ -52,6 +52,10 @@ deploy/                Install/Update scripts, SQL, templates      docs/DEPLOY-I
   changes"**, do all open items as one batch. **Show the queue** (owner, Dec 2, 2026): every "Added as #N"
   reply also lists all open items (number + short title, one line each); at the start of a session, list
   them too; when a batch is pushed, end with "Queue is clear" (or what is still open). Questions, quick answers and urgent fixes are done at once.
+- **Always start from the newest branch** (owner, Dec 16, 2026): `.claude/hooks/session-start.sh` fetches and
+  fast-forwards the work branch at session start and prints what it did. Before reading `docs/QUEUE.md`, check that
+  line; if it says it could not update, run `git fetch origin claude/school-agentic-workflow-5wdvee` and compare first.
+  The repository is now `jachidBCTS/GreenLight` (old name `legendary-octo-umbrella` redirects).
 - **Keep usage low** (owner, Nov 22, 2026): batch work; run the full unit + browser tests and
   screenshots **once per batch** before pushing (not after every small edit); read only the parts of
   files and notes you need; suggest a fresh session when the topic changes.
