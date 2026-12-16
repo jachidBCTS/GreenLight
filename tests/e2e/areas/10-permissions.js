@@ -184,8 +184,19 @@ module.exports = async (c) => {
   await page.waitForLoadState();
   check(!(await page.locator('.table tbody').textContent()).includes("Approved on someone's behalf"), 'the audit log can be searched');
 
+  await page.goto(base + '/Admin/People');
+  check((await page.locator('tr:has-text("builder@example.org")').textContent()).includes('Entra group “Workflow Builders”'), 'People and Roles shows where a role comes from');
+  // #124: the people list has a search box and stays on the search after a change
+  await page.fill('input[name=q]', 'builder@');
+  await page.click('.filters button');
+  await page.waitForLoadState();
+  check(await page.locator('main .table').first().locator('tbody tr').count() === 1 && (await page.locator('main').textContent()).includes('1 of '), 'People and Roles can be searched');
+  await page.screenshot({ path: S + '/shots/97-people-roles.png', fullPage: true });
+  check(await page.locator('nav a[href="/Admin/People"].active').count() === 1 && await page.locator('details[data-nav-group="access"][open]').count() === 1,
+    'People and Roles sits under People & Access');
   await page.goto(base + '/Admin/Settings');
-  check((await page.locator('tr:has-text("builder@example.org")').textContent()).includes('Entra group “Workflow Builders”'), 'settings show where a role comes from');
+  check(await page.locator('#groups').count() === 0 && await page.locator('main tr:has-text("builder@example.org")').count() === 0, 'Settings no longer holds people and groups');
+  await page.goto(base + '/Admin/People');
   await page.fill('#g-name', 'Bad');
   await page.fill('#g-id', 'not-a-guid');
   await page.click('button:has-text("Register group")');

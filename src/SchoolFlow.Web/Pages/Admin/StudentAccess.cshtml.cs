@@ -55,8 +55,11 @@ public class StudentAccessModel : PageModel
     public async Task<IActionResult> OnPostCheckAsync(CancellationToken ct)
     {
         await OnGetAsync();
-        RosterCheck = await _roster.TestAsync(ct);
-        StaffCheck = await _staff.TestAsync(ct);
+        var log = HttpContext.RequestServices.GetRequiredService<ILogger<StudentAccessModel>>();
+        try { RosterCheck = await _roster.TestAsync(ct); }
+        catch (Exception ex) when (!ct.IsCancellationRequested) { RosterCheck = "Could not read the roster. " + ConnectionProblem.LogAndDescribe(log, "Student roster", ex); }
+        try { StaffCheck = await _staff.TestAsync(ct); }
+        catch (Exception ex) when (!ct.IsCancellationRequested) { StaffCheck = "Could not read the staff list. " + ConnectionProblem.LogAndDescribe(log, "Staff list", ex); }
         return Page();
     }
 

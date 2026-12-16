@@ -1531,3 +1531,27 @@ machine and passed on every rerun; if CI ever fails on it, raise that limit.
   never fails the session) points `origin` at `jachidBCTS/GreenLight`, fetches the work branch, switches to it / fast-
   forwards it when the copy is clean, and prints one "Session start: …" line. It only runs once it is in the copy a
   session starts from, so it must reach `main` (rides along with the open PR).
+
+## Dec 16, 2026 batch 2 (queue #123–#126)
+- **#123 Clear unsent emails.** Admin → Settings → Email notifications → "Clear this list" (`OnPostClearFailedAsync`): every
+  `EmailStatus.Failed` notification becomes `EmailStatus.Cleared` (new value, no migration — the column is a string). The
+  notification stays in the person's Greenlight list; nothing is re-sent; System check stops counting them; audit action
+  `emails.cleared`. The list header shows the total (`FailedTotal`), the table still shows the newest 8.
+- **#124 Pagination.** Shared `Services/Pager.cs` + `Pages/Shared/_Pager.cshtml` ("Page 2 of 5", Previous/Next; `.pager-at`).
+  Used by People and Roles (25 a page, search box: every word must be in the name or email) and Approvals → "Your decisions"
+  (25 a page, Newer/Older, `#decisions`; replaces the old 50/200 cut-off). Requests and the audit log already had
+  Newer/Older paging and keep it. Not paged (small lists): Away stand-ins, Builder workflows, Notifications (read ones
+  are deleted after 7 days). Role changes post `q`/`p` back so the page stays on the same search/page.
+- **#125 People and Roles page.** `Pages/Admin/People.cshtml(.cs)` under People & Access (first link, `shield` icon). It holds
+  the people list *and* Microsoft Entra groups (groups grant roles, so they belong together); both were removed from
+  Settings (`OnPostRole`, `OnPostGroup`, `OnPostRemoveGroup` moved). README, DEPLOY-IIS and the builder's "no groups" hint
+  point to the new place.
+- **#126 Connection checks don't show addresses.** `Services/ConnectionProblem.cs`: `Plain(ex)` turns an error into a plain
+  reason (SQL error numbers → "refused the sign-in", "table or view not found", "could not reach the database server"…);
+  `LogAndDescribe` logs the full error (event 2301 `ConnectionCheckFailed`) and adds "Details are in the server's event log."
+  Changed: roster/staff `TestAsync` (success says only the count; errors now throw and the caller logs them — System check's
+  `Run`, Student Access "Check the connection"), Freshservice test messages ("Connected to Freshservice", no host), the
+  database light (no `LastError` on the page; the outage email still has it), email light (no sender address), PDF folders
+  (named by the forms that use them, not the network path), State Department check (network errors could show a proxy
+  address), Settings' "Could not reach …" messages. Not changed: Settings still shows the configured Freshservice domain,
+  sender mailbox and site address (that page is where they are set up); request-page PDF error notes still name the folder.

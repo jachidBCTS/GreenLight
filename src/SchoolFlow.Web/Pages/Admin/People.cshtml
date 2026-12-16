@@ -1,0 +1,105 @@
+@page
+@model SchoolFlow.Web.Pages.Admin.PeopleModel
+@{
+    ViewData["Title"] = "People and Roles";
+}
+<div class="page-head"><div><h1>People and Roles</h1><p class="sub" data-tip>Who is a builder or an admin, and the Entra groups that can grant those roles.</p></div></div>
+
+<section class="panel">
+    <h2>People</h2>
+    <p class="muted" data-tip>Everyone who signs in can submit the forms open to them and approve requests sent to them. <strong>Builders</strong> can also create workflows,
+        and see the requests on workflows they own. <strong>Admins</strong> see and manage everything. A person's role is the highest of: the one set here by hand,
+        any registered group they belong to, an Entra app role, and the server's admin list. People appear here after their first sign-in.
+        <a href="/Admin/Audit">See the audit log</a> for who changed what.</p>
+    <form method="get" class="filters">
+        <input type="search" name="q" value="@Model.Q" placeholder="Search by name or email…" aria-label="Search people" />
+        <button class="btn">Search</button>
+        @if (!string.IsNullOrEmpty(Model.Q)) { <a class="btn ghost" href="/Admin/People">Show everyone</a> }
+    </form>
+    @if (Model.People.Count == 0)
+    {
+        <div class="empty small"><p>@(string.IsNullOrEmpty(Model.Q) ? "Nobody has signed in yet." : "Nobody matches that search.")</p></div>
+    }
+    else
+    {
+    <p class="muted small">@(string.IsNullOrEmpty(Model.Q) ? $"{Model.Everyone} {(Model.Everyone == 1 ? "person" : "people")}" : $"{Model.Total} of {Model.Everyone} people match")</p>
+    <div class="table-wrap"><table class="table stack">
+        <thead><tr><th>Person</th><th>Last seen</th><th>Role now</th><th>Set by hand</th></tr></thead>
+        <tbody>
+        @foreach (var person in Model.People)
+        {
+            var u = person.User;
+            var locked = Model.ConfigAdmins.Contains(u.Email);
+            <tr>
+                <td><strong>@u.Name</strong><div class="muted small">@u.Email</div></td>
+                <td class="muted" data-label="Last seen">@Ui.When(u.LastSeenAt)</td>
+                <td data-label="Role now">
+                    <span class="pill @(person.EffectiveRole == "Admin" ? "info" : person.EffectiveRole == "Builder" ? "ok" : "muted")">@person.EffectiveRole</span>
+                    @if (person.Locked) { <div class="muted small">from @person.Source</div> }
+                </td>
+                <td data-label="Set by hand">
+                    @if (locked)
+                    {
+                        <span class="pill info">Admin</span> <span class="muted small">set in server configuration</span>
+                    }
+                    else
+                    {
+                        <form method="post" asp-page-handler="Role" class="inline-form">
+                            <input type="hidden" name="email" value="@u.Email" /><input type="hidden" name="q" value="@Model.Q" /><input type="hidden" name="p" value="@Model.PageNumber" />
+                            <select name="role" data-autosubmit aria-label="Role for @u.Name">
+                                @foreach (var r in Roles.All) { <option value="@r" selected="@(u.Role == r)">@r</option> }
+                            </select>
+                        </form>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table></div>
+    <partial name="_Pager" model="Model.Paging" />
+    }
+</section>
+
+<section class="panel" id="groups">
+    <h2>Microsoft Entra groups</h2>
+    <p class="muted" data-tip>Register the Entra security groups Greenlight should know about. A group can <strong>grant a role</strong> to its members,
+        and any registered group can be used to <strong>limit who may submit a form</strong> (set per workflow in the builder).
+        Membership is managed in Entra and picked up the next time each person signs in.</p>
+    @if (Model.Groups.Count > 0)
+    {
+        <div class="table-wrap"><table class="table stack">
+            <thead><tr><th>Group</th><th>Object ID</th><th>Grants role</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var g in Model.Groups)
+            {
+                <tr>
+                    <td><strong>@g.Name</strong></td>
+                    <td data-label="Object ID"><code>@g.ObjectId</code></td>
+                    <td data-label="Grants role">
+                        <form method="post" asp-page-handler="Group" class="inline-form">
+                            <input type="hidden" name="id" value="@g.Id" /><input type="hidden" name="name" value="@g.Name" /><input type="hidden" name="objectId" value="@g.ObjectId" />
+                            <select name="role" data-autosubmit aria-label="Role granted by @g.Name">
+                                <option value="" selected="@(g.Role == "")">No role (audience only)</option>
+                                <option value="Builder" selected="@(g.Role == "Builder")">Builder</option>
+                                <option value="Admin" selected="@(g.Role == "Admin")">Admin</option>
+                            </select>
+                        </form>
+                    </td>
+                    <td><form method="post" asp-page-handler="RemoveGroup" data-confirm="Remove “@g.Name”? Its members lose any role it grants the next time they open a page.">
+                        <input type="hidden" name="id" value="@g.Id" /><button class="btn small ghost-danger">Remove</button></form></td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+    }
+    <h3>Register a group</h3>
+    <form method="post" asp-page-handler="Group" class="dept-form">
+        <div><label class="lbl" for="g-name">Name</label><input id="g-name" name="name" required maxlength="200" placeholder="e.g. All Staff" /></div>
+        <div><label class="lbl" for="g-id">Object ID (from Entra)</label><input id="g-id" name="objectId" required placeholder="1a2b3c4d-1111-2222-3333-1a2b3c4d5e6f" spellcheck="false" /></div>
+        <div><label class="lbl" for="g-role">Grants role</label>
+            <select id="g-role" name="role"><option value="">No role (audience only)</option><option value="Builder">Builder</option><option value="Admin">Admin</option></select></div>
+        <div class="dept-save"><button class="btn primary">Register group</button></div>
+    </form>
+    <p class="muted small" data-tip>Find the Object ID in the Entra admin center: Groups → the group → Overview. Groups only reach Greenlight if the app registration's
+        <em>Token configuration</em> has the <em>groups</em> claim switched on (Security groups, Group ID) — see the deployment guide.</p>
+</section>

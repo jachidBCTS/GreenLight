@@ -687,7 +687,7 @@
       choice(false, 'Everyone who can sign in', 'The form appears on the home page for all staff.'),
       choice(true, 'Only members of these groups', groups.length
         ? 'People outside the chosen groups do not see the form at all.'
-        : 'No Entra groups have been registered yet. An admin adds them under Admin → Settings.'));
+        : 'No Entra groups have been registered yet. An admin adds them under Admin → People and Roles.'));
     if (limited) {
       const list = h('div', { class: 'b-checks' });
       for (const group of groups) {

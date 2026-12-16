@@ -6,17 +6,6 @@ When the owner says **"start making the changes"**, do every open item in one ba
 Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
-- **#123 Clear old unsent emails** (owner, Dec 16, 2026): email sending works now, but the admin side still lists old
-  emails that could not be sent. Add a way for the admin to clear them out.
-- **#124 Pagination for long lists** (owner, Dec 16, 2026): People and Roles (Admin settings) should be paged before it
-  becomes one long list. In general, "result" lists get pagination, with a small search box where it helps.
-- **#125 People and Roles as its own menu link under People & Access** (owner, Dec 16, 2026): move it out of the admin settings
-  page into its own link in the People & Access fold-out (owner first said System, then corrected it).
-- **#126 System check hides connection addresses** (owner, Dec 16, 2026): connection checks (e.g. student roster) show
-  the SQL server, database and table names. Show only OK / not OK plus a plain reason; keep the details in the
-  server log (event log) for troubleshooting. Check every connection check (roster, staff list, Freshservice, email, PDF folder).
-
-(none)
 
 ## Done
 - **#121 Decisions list shows the request** (owner, Dec 16, 2026; done Dec 16): Approvals → "Your decisions" shows the request
@@ -39,6 +28,9 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 One line per item; details are in `docs/NOTES.md` (search for the number).
 
+- #123–#126 (Dec 16): clear the list of unsent emails; People and Roles (with Entra groups) is its own page under
+  People & Access, searched and paged; Approvals "Your decisions" paged; connection checks show plain reasons, not
+  server/database/table/host/folder names (full errors in the event log).
 - #118 Security review (Dec 14): no High findings; fixed one Medium (corrections could change what later steps read)
   and six Low (private-message emails, replaced memos, save size, REPLACE size, audit gaps, Replace person check).
 - #116–#117 (Dec 11): Version panel on System check (build number, commit, date, .NET); Departments and Schools:

@@ -197,7 +197,7 @@ If the site cannot read the file, `icacls <file> /reset` puts the normal inherit
    Check that a ticket appears in Freshservice **and that the photo is on it** (this upload could
    only be tested against a simulator). If the photo is missing, the request's timeline in
    SchoolFlow says why; send me that message. Close or delete the ticket afterwards.
-7. **Groups and roles.** Admin → Settings → *Microsoft Entra groups*: register your groups (name and
+7. **Groups and roles.** Admin → People & Access → People and Roles → *Microsoft Entra groups*: register your groups (name and
    Object ID, from Entra → Groups → the group → Overview). Give your IT/admin group the Admin role and
    your workflow-builders group the Builder role. Sign out and in again, then check *People and
    roles* on the same page shows your role "from Entra group …". Once that works you can remove

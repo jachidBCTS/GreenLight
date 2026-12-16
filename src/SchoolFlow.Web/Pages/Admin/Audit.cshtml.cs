@@ -38,6 +38,7 @@ public class AuditModel : PageModel
         "task.override-completed" => "Task completed on someone's behalf",
         "rate.changed" => "Rate changed",
         "rate.added" => "Rate added",
+        "emails.cleared" => "Unsent emails cleared",
         "rate.removed" => "Rate removed",
         "retention.purged" => "Old requests deleted (retention)",
         "workflow.restored" => "Earlier version restored",

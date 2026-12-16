@@ -21,6 +21,7 @@ public interface IStaffDirectory
     Task<IReadOnlyList<StaffMember>> FindByEmailAsync(string email, CancellationToken ct);
     /// <summary>Staff whose first name, last name or email starts with every one of the words.</summary>
     Task<IReadOnlyList<StaffMember>> SearchAsync(IReadOnlyList<string> words, int max, CancellationToken ct);
+    /// <summary>A short check: how many staff rows the list offers. Throws when it cannot be read.</summary>
     Task<string> TestAsync(CancellationToken ct);
     /// <summary>The distinct, non-blank departments on the staff list (for Admin → Departments' starting list).</summary>
     Task<IReadOnlyList<string>> DepartmentsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
@@ -175,21 +176,15 @@ public sealed class SqlServerStaffDirectory : IStaffDirectory
         return await ReadAsync(command, ct);
     }
 
+    /// <summary>Counts the staff rows. Throws when the list cannot be read; callers log it (queue #126).</summary>
     public async Task<string> TestAsync(CancellationToken ct)
     {
-        try
-        {
-            await using var connection = new SqlConnection(_connectionString);
-            await connection.OpenAsync(ct);
-            await using var command = connection.CreateCommand();
-            command.CommandText = $"SELECT COUNT(*) FROM {_view}";
-            command.CommandTimeout = 15;
-            return $"Connected: {Convert.ToInt64(await command.ExecuteScalarAsync(ct)):N0} staff rows in {_view}.";
-        }
-        catch (Exception ex) when (ex is SqlException or InvalidOperationException)
-        {
-            return "Could not read the staff list: " + ex.Message;
-        }
+        await using var connection = new SqlConnection(_connectionString);
+        await connection.OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT COUNT(*) FROM {_view}";
+        command.CommandTimeout = 15;
+        return $"Connected: {Convert.ToInt64(await command.ExecuteScalarAsync(ct)):N0} staff rows.";
     }
 
     public async Task<IReadOnlyList<string>> DepartmentsAsync(CancellationToken ct)

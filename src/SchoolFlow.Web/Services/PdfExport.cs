@@ -462,20 +462,20 @@ public sealed class PdfExportService
         throw new IOException($"Could not find a free file name for {fileName} in {folder}.");
     }
 
-    /// <summary>System check: can the server write (and remove) a small file in this folder?</summary>
+    /// <summary>System check: can the server write (and remove) a small file in this folder? The reason never names the folder (queue #126).</summary>
     public async Task<string?> TryWriteAsync(string folder, CancellationToken ct)
     {
         var target = Destination(folder);
         try
         {
-            if (!Directory.Exists(target)) return $"{folder}: not found, or the app pool account cannot see it.";
+            if (!Directory.Exists(target)) return "not found, or the app pool account cannot see it.";
             var path = Path.Combine(target, $"greenlight-check-{Guid.NewGuid():N}.tmp");
             await File.WriteAllTextAsync(path, "Greenlight system check. Safe to delete.", ct);
             File.Delete(path);
             return null;
         }
-        catch (UnauthorizedAccessException) { return $"{folder}: no permission to write. Give the app pool account (the computer account, e.g. DOMAIN\\SERVER$) Modify rights."; }
-        catch (IOException ex) { return $"{folder}: {ex.Message}"; }
+        catch (UnauthorizedAccessException) { return "no permission to write. Give the app pool account (the computer account, e.g. DOMAIN\\SERVER$) Modify rights."; }
+        catch (IOException ex) { return ConnectionProblem.LogAndDescribe(_log, "PDF folder", ex); }
     }
 
     /// <summary>Puts a failed PDF back in the queue (an admin's "Save the PDF again").</summary>
