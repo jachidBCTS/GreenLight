@@ -7,6 +7,15 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
+- **#121 Decisions list shows the request** (owner, Dec 16, 2026): Approvals → "Your decisions" shows only the
+  step name + #id (e.g. "Special Ed Supervisor #17"). Show the request title (if any), form name and requester,
+  like the waiting list above it.
+- **#122 Automatic request title** (owner, Dec 16, 2026; changes the Dec 1 "no automatic title" choice in #44):
+  optional title pattern in Form settings using formulas, e.g.
+  `Home Instruction – {{INITIALS(student_name.name)}} – {{campus}}`. Worked out on the server when the request
+  is submitted/resubmitted. Open question: whether a title the person typed wins over the pattern, or the
+  box is hidden when a pattern is set. Suggest initials, not full student names (titles go into email subjects).
+
 ## Done
 - **#120 Label slips down next to Staff/Student lookups** (owner, Dec 14, 2026; done Dec 14): on paper-style forms the label of a
   staff lookup (and student lookup) sits level with the email · title · location line under the box instead of the box.
