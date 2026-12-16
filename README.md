@@ -160,11 +160,11 @@ application in Entra and assign the right groups (deployment guide, section 5). 
 | Admin | Everything, everywhere. **Only admins create, copy, import, delete or switch forms on and off, change a form's questions, name or audience, and choose its owners.** Admins also manage departments, teams, locations, groups, roles, rates, student access, settings and the audit log, and can approve on behalf of the assigned approvers |
 | Workflow owner (any staff member an admin names on a workflow) | Change that workflow's steps — approvals, tasks, notifications, due dates — on the Flow tab, and publish them; see, retry and cancel its requests. Owners cannot change the form, and cannot add help desk steps |
 
-A person's role is the **highest** of: the role set by hand under Admin → Settings; any registered
+A person's role is the **highest** of: the role set by hand under Admin → People & Access → People and Roles; any registered
 Entra group they belong to; an Entra app role named `Admin` or `Builder`; and the `Auth:Admins`
 list in the server settings (a safety net so the first admin can always get in).
 
-**Entra groups.** Under **Admin → Settings → Microsoft Entra groups**, register each security group
+**Entra groups.** Under **Admin → People & Access → People and Roles → Microsoft Entra groups**, register each security group
 SchoolFlow should know about (a name, and the group's Object ID from Entra). A registered group can
 grant Builder or Admin to its members, and can be used to limit who may submit a form. For groups
 to reach SchoolFlow, switch on the groups claim once in the app registration: **Token configuration →

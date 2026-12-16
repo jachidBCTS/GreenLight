@@ -72,7 +72,10 @@ public class ApprovalsModel : PageModel
     /// Anything still waiting on the person always shows, however old (owner's choice).
     /// </summary>
     [BindProperty(SupportsGet = true)] public bool Older { get; set; }
-    public const int RecentDays = 30;
+    [BindProperty(SupportsGet = true, Name = "p")] public int PageNumber { get; set; } = 1;
+    public const int RecentDays = 30, DecisionsPerPage = 25;
+    /// <summary>Queue #124: "Your decisions" in pages instead of one long list.</summary>
+    public Pager DecisionPages { get; private set; } = new(1, DecisionsPerPage, 0, false, _ => "");
 
     public async Task OnGetAsync()
     {
@@ -92,8 +95,13 @@ public class ApprovalsModel : PageModel
         Pending = Pending.Select((p, i) => (p, Key: p.Run.GroupId is int g ? firstAt[g] : i, i)).OrderBy(x => x.Key).ThenBy(x => x.i).Select(x => x.p).ToList();
         Stops = await Journey.CurrentStopsAsync(_db, _calendar, runs.Values.ToList());
         var since = DateTime.UtcNow.AddDays(-RecentDays);
-        Decided = await _db.ApprovalTasks.AsNoTracking().Where(t => t.DecidedBy == email && (Older || t.DecidedAt >= since))
-            .OrderByDescending(t => t.DecidedAt).Take(Older ? 200 : 50).ToListAsync();
+        var decided = _db.ApprovalTasks.AsNoTracking().Where(t => t.DecidedBy == email && email != "" && (Older || t.DecidedAt >= since));
+        var total = await decided.CountAsync();
+        PageNumber = Pager.Clamp(PageNumber, total, DecisionsPerPage);
+        Decided = await decided.OrderByDescending(t => t.DecidedAt).ThenByDescending(t => t.Id)
+            .Skip((PageNumber - 1) * DecisionsPerPage).Take(DecisionsPerPage).ToListAsync();
+        var older = Older;
+        DecisionPages = new(PageNumber, DecisionsPerPage, total, false, n => $"/Approvals?{(older ? "older=true&" : "")}p={n}#decisions", "Newer", "Older");
         var decidedIds = Decided.Select(t => t.RunId).Distinct().ToList();
         DecidedRuns = await _db.Runs.AsNoTracking().Where(r => decidedIds.Contains(r.Id)).Select(WorkflowRun.ListColumns).ToDictionaryAsync(r => r.Id);
     }

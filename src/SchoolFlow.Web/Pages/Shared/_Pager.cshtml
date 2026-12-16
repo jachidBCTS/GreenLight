@@ -1,0 +1,10 @@
+@model SchoolFlow.Web.Services.Pager
+@* Queue #124: Previous / Next under a long list, with "Page 2 of 5" when the total is known. *@
+@if (Model.Shown)
+{
+    <nav class="pager" aria-label="Pages">
+        @if (Model.Pages is int pages) { <span class="muted small pager-at">Page @Model.Page of @pages</span> }
+        @if (Model.HasPrevious) { <a class="btn" href="@Model.Url(Model.Page - 1)">@Model.Previous</a> }
+        @if (Model.HasNext) { <a class="btn" href="@Model.Url(Model.Page + 1)">@Model.Next</a> }
+    </nav>
+}

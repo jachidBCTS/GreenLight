@@ -633,6 +633,8 @@ public static class EmailStatus
     /// <summary>In-app only (email switched off, or the person opted out).</summary>
     public const string None = "None";
     public const string Pending = "Pending", Sent = "Sent", Failed = "Failed";
+    /// <summary>Failed, then cleared from Admin → Settings by an admin (queue #123): no longer listed or counted.</summary>
+    public const string Cleared = "Cleared";
     /// <summary>Waiting for the person's daily summary email.</summary>
     public const string Held = "Held";
 }

@@ -7,8 +7,6 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
-(none)
-
 ## Done
 - **#121 Decisions list shows the request** (owner, Dec 16, 2026; done Dec 16): Approvals → "Your decisions" shows the request
   title (or form name), #id, form name and requester, then the step. See NOTES "Dec 16, 2026 batch".
@@ -30,6 +28,9 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 One line per item; details are in `docs/NOTES.md` (search for the number).
 
+- #123–#126 (Dec 16): clear the list of unsent emails; People and Roles (with Entra groups) is its own page under
+  People & Access, searched and paged; Approvals "Your decisions" paged; connection checks show plain reasons, not
+  server/database/table/host/folder names (full errors in the event log).
 - #118 Security review (Dec 14): no High findings; fixed one Medium (corrections could change what later steps read)
   and six Low (private-message emails, replaced memos, save size, REPLACE size, audit gaps, Replace person check).
 - #116–#117 (Dec 11): Version panel on System check (build number, commit, date, .NET); Departments and Schools:

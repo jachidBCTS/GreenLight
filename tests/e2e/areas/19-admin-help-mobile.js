@@ -19,7 +19,7 @@ module.exports = async (c) => {
     const d = await r.json();
     return (d.ticketStatuses || []).some((s) => s.value === 6 && s.label === 'Pending client info');
   }), 'builder gets custom ticket statuses');
-  await page.goto(base + '/Admin/Settings');
+  await page.goto(base + '/Admin/People');
   await page.locator('tr:has-text("teacher@example.org") select').selectOption('Builder');
   await page.waitForSelector('.flash.ok');
   await page.goto(base + '/Help/Formulas');

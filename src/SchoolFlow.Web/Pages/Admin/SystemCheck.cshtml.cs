@@ -16,11 +16,13 @@ public class SystemCheckModel : PageModel
     private static readonly TimeSpan EachCheckTimeout = TimeSpan.FromSeconds(15);
     private readonly IServiceProvider _services;
     private readonly IConfiguration _config;
+    private readonly ILogger<SystemCheckModel> _log;
 
-    public SystemCheckModel(IServiceProvider services, IConfiguration config)
+    public SystemCheckModel(IServiceProvider services, IConfiguration config, ILogger<SystemCheckModel> log)
     {
         _services = services;
         _config = config;
+        _log = log;
     }
 
     /// <summary>ok = green, warn = amber, bad = red, off = grey (not set up, on purpose or not yet).</summary>
@@ -163,8 +165,11 @@ public class SystemCheckModel : PageModel
         }).ToList();
     }
 
-    /// <summary>Runs one check with a time limit; a check that throws is a red light with the message.</summary>
-    private static async Task<Light> Run(string name, Func<CancellationToken, Task<Light>> check, CancellationToken ct)
+    /// <summary>
+    /// Runs one check with a time limit; a check that throws is a red light with a plain reason. The error itself
+    /// (which often names the server, database or host) goes to the event log only (queue #126).
+    /// </summary>
+    private async Task<Light> Run(string name, Func<CancellationToken, Task<Light>> check, CancellationToken ct)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(EachCheckTimeout);
@@ -174,7 +179,8 @@ public class SystemCheckModel : PageModel
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            var message = ex is OperationCanceledException ? $"No answer within {EachCheckTimeout.TotalSeconds:0} seconds." : ex.Message;
+            if (ex is OperationCanceledException) return new Light(name, "bad", $"No answer within {EachCheckTimeout.TotalSeconds:0} seconds.");
+            var message = ConnectionProblem.LogAndDescribe(_log, name, ex);
             return new Light(name, "bad", message.Length > 400 ? message[..400] : message);
         }
     }
@@ -189,11 +195,11 @@ public class SystemCheckModel : PageModel
         var lights = new List<Light>
         {
             health.IsDown
-                ? new Light("Database", "bad", "Cannot reach the database: " + (health.LastError ?? "no answer."), "Check SQL Server and the app pool account's sign-in.")
+                ? new Light("Database", "bad", "Cannot reach the database. " + ConnectionProblem.SeeLog, "Check SQL Server and the app pool account's sign-in.")
                 : new Light("Database", "ok", $"Connected ({_config["Database:Provider"] ?? "Sqlite"})."),
             fs.IsLive ? new Light("Freshservice (help desk)", "ok", "Set up. Run the checks to try it.")
                 : new Light("Freshservice (help desk)", "off", "Simulation mode: Freshservice:Domain and Freshservice:ApiKey are not set, so tickets are pretend."),
-            email.IsEnabled ? new Light("Email (Microsoft 365)", "ok", $"Set up to send as {email.From}. Run the checks to try signing in.")
+            email.IsEnabled ? new Light("Email (Microsoft 365)", "ok", "Set up. Run the checks to try signing in.")
                 : new Light("Email (Microsoft 365)", "off", email.Mode.Equals("Graph", StringComparison.OrdinalIgnoreCase)
                     ? "Switched on but missing: " + string.Join(", ", email.MissingSettings) : "Off (Email:Mode). People still get notifications in the app."),
             _services.GetService<IPerDiemSource>() is { } gsa ? new Light("GSA per diem rates", "ok", gsa.Source == "gsa" ? "Set up. Run the checks to try it." : "Example rates (test site).")
@@ -224,7 +230,7 @@ public class SystemCheckModel : PageModel
     private async Task<Light> DatabaseAsync(CancellationToken ct)
     {
         var health = _services.GetRequiredService<DatabaseHealth>();
-        if (!await health.CheckAsync(ct)) return new Light("Database", "bad", "Cannot reach the database: " + health.LastError, "Check SQL Server and the app pool account's sign-in.");
+        if (!await health.CheckAsync(ct)) return new Light("Database", "bad", "Cannot reach the database. " + ConnectionProblem.SeeLog, "Check SQL Server and the app pool account's sign-in.");
         using var scope = _services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var pending = (await db.Database.GetPendingMigrationsAsync(ct)).Count();
@@ -314,8 +320,14 @@ public class SystemCheckModel : PageModel
         }
         catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or TaskCanceledException or InvalidDataException)
         {
-            var why = ex is TaskCanceledException ? "no answer in time." : ex.Message;
-            return new Light(StateName, stale ? "bad" : "warn", "Could not read the State Department's page: " + why + inUse, StateFix);
+            // Queue #126: network errors can name a proxy or server, so only the plain reason is shown (the rest is logged).
+            var why = ex switch
+            {
+                TaskCanceledException => "No answer in time.",
+                InvalidDataException => ex.Message,
+                _ => ConnectionProblem.LogAndDescribe(_log, StateName, ex),
+            };
+            return new Light(StateName, stale ? "bad" : "warn", "Could not read the State Department's page. " + why + inUse, StateFix);
         }
         if (stale)
             return new Light(StateName, "warn", read + inUse + " They are from before this month.",
@@ -337,16 +349,15 @@ public class SystemCheckModel : PageModel
     {
         var roster = _services.GetRequiredService<IStudentRoster>();
         if (!roster.IsConfigured) return new Light("Student roster", "off", "Not set up (Students:ConnectionString): nothing to try.");
-        var text = await roster.TestAsync(ct); // a count only: no student's details are read or shown
-        return new Light("Student roster", text.StartsWith("Could not", StringComparison.Ordinal) ? "bad" : "ok", text);
+        // A count only: no student's details are read or shown. Errors go to Run (plain reason on the page, details in the log).
+        return new Light("Student roster", "ok", await roster.TestAsync(ct));
     }
 
     private async Task<Light> StaffAsync(CancellationToken ct)
     {
         var staff = _services.GetRequiredService<IStaffDirectory>();
         if (!staff.IsConfigured) return new Light("Staff list", "off", "Not set up (Staff:ConnectionString): nothing to try.");
-        var text = await staff.TestAsync(ct);
-        return new Light("Staff list", text.StartsWith("Could not", StringComparison.Ordinal) ? "bad" : "ok", text);
+        return new Light("Staff list", "ok", await staff.TestAsync(ct));
     }
 
     /// <summary>Queue #51: can the server make a PDF with Edge, reach the site, and write to every form's folder?</summary>
@@ -356,9 +367,11 @@ public class SystemCheckModel : PageModel
         using var scope = _services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var pdf = scope.ServiceProvider.GetRequiredService<PdfExportService>();
-        var folders = (await db.Workflows.AsNoTracking().Where(w => w.PublishedJson != null).Select(w => w.PublishedJson!).ToListAsync(ct))
-            .Select(j => SchoolFlow.Core.Json.ParseDefinition(j).Form.SavePdfFolder?.Trim() ?? "").Where(f => f.Length > 0)
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        // Queue #126: folders are named by the forms that use them, never by their network path.
+        var folders = (await db.Workflows.AsNoTracking().Where(w => w.PublishedJson != null).Select(w => new { w.Name, Json = w.PublishedJson! }).ToListAsync(ct))
+            .Select(w => (w.Name, Folder: SchoolFlow.Core.Json.ParseDefinition(w.Json).Form.SavePdfFolder?.Trim() ?? "")).Where(w => w.Folder.Length > 0)
+            .GroupBy(w => w.Folder, StringComparer.OrdinalIgnoreCase)
+            .Select(g => (Folder: g.Key, Forms: string.Join(", ", g.Select(w => $"“{w.Name}”").OrderBy(n => n)))).ToList();
         if (folders.Count == 0) return new Light(name, "off", "No published form saves PDFs to a folder: nothing to try.");
         var maker = _services.GetRequiredService<PdfMaker>();
         if (maker.BrowserPath is null)
@@ -367,13 +380,14 @@ public class SystemCheckModel : PageModel
             return new Light(name, "bad", "The site's own address is not set, so Edge cannot open the printout.", "Set Email:BaseUrl (or PdfExport:SiteUrl) to the site's address, e.g. https://greenlight.district.org.");
         await maker.MakeAsync("data:text/html,<p>Greenlight system check</p>", ct);
         var problems = new List<string>();
-        foreach (var folder in folders) if (await pdf.TryWriteAsync(folder, ct) is string problem) problems.Add(problem);
+        foreach (var (folder, forms) in folders)
+            if (await pdf.TryWriteAsync(folder, ct) is string problem) problems.Add($"The folder for {forms}: {problem}");
         var failed = await db.PdfExports.CountAsync(x => x.Status == PdfExportStatus.Failed, ct);
         var waiting = await db.PdfExports.CountAsync(x => x.Status == PdfExportStatus.Pending, ct);
         var counts = $" {waiting} waiting, {failed} given up on.";
         return problems.Count > 0
             ? new Light(name, "bad", "Edge works, but: " + string.Join(" ", problems) + counts, "Give the app pool account Modify rights on the share (deploy guide, “Saving PDFs”).")
-            : new Light(name, failed > 0 ? "warn" : "ok", $"Edge made a test PDF and the server can write to {string.Join(", ", folders)}.{counts}",
+            : new Light(name, failed > 0 ? "warn" : "ok", $"Edge made a test PDF and the server can write to {(folders.Count == 1 ? "the folder" : $"all {folders.Count} folders")} forms save to.{counts}",
                 failed > 0 ? "Open those requests and use “Save the PDF again” once the cause is fixed." : null);
     }
 }

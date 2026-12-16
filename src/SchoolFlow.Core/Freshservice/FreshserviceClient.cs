@@ -255,29 +255,29 @@ public sealed class FreshserviceClient : IFreshserviceClient
     /// </summary>
     public async Task<string> TestConnectionAsync(CancellationToken ct = default)
     {
-        var host = _http.BaseAddress?.Host ?? "?";
+        // Queue #126: the messages say "Freshservice", not the account's address.
         try
         {
             using var _ = await SendAsync(HttpMethod.Get, "api/v2/tickets?per_page=1", null, ct);
         }
         catch (FreshserviceException ex) when (ex.StatusCode == 404)
         {
-            throw new FreshserviceException($"{host} answered \"not found\" for the Freshservice API, so the address is probably not your Freshservice account. "
+            throw new FreshserviceException("The Freshservice address answered \"not found\" for the API, so it is probably not your Freshservice account. "
                 + "Set Freshservice:Domain to the address you see when you sign in to Freshservice as an agent (for example bergen.freshservice.com) — "
                 + "not a custom web address, the self-service portal, or a link with a path after the name. Then restart the site.", 404, ex);
         }
         catch (FreshserviceException ex) when (ex.StatusCode is 401 or 403)
         {
-            throw new FreshserviceException($"{host} was reached, but it refused the API key: {ex.Message}", ex.StatusCode, ex);
+            throw new FreshserviceException($"Freshservice was reached, but it refused the API key: {ex.Message}", ex.StatusCode, ex);
         }
         try
         {
             var groups = await GroupsAsync(ct);
-            return $"Connected to {host}: tickets can be read, and {groups.Count}{(groups.Count >= 100 ? "+" : "")} agent group{(groups.Count == 1 ? "" : "s")} were found.";
+            return $"Connected to Freshservice: tickets can be read, and {groups.Count}{(groups.Count >= 100 ? "+" : "")} agent group{(groups.Count == 1 ? "" : "s")} were found.";
         }
         catch (FreshserviceException ex)
         {
-            return $"Connected to {host}: tickets can be read. The agent group list could not be read ({ex.Message}), so group lookups may not work — tickets themselves will.";
+            return $"Connected to Freshservice: tickets can be read. The agent group list could not be read ({ex.Message}), so group lookups may not work — tickets themselves will.";
         }
     }
 

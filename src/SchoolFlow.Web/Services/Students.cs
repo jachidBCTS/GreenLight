@@ -24,7 +24,7 @@ public interface IStudentRoster
     Task<IReadOnlyList<StudentInfo>> SearchAsync(IReadOnlyList<string> words, int max, StudentFilter filter, CancellationToken ct, IReadOnlyCollection<string>? inDistrict = null);
     /// <summary>The students with these IDs (unknown IDs are simply missing).</summary>
     Task<IReadOnlyDictionary<string, StudentInfo>> FindAsync(IReadOnlyCollection<string> ids, CancellationToken ct);
-    /// <summary>A short check for Admin → Student access: how many students the roster offers, or why it cannot be read.</summary>
+    /// <summary>A short check for Admin → Student access: how many students the roster offers. Throws when it cannot be read.</summary>
     Task<string> TestAsync(CancellationToken ct);
 }
 
@@ -136,22 +136,16 @@ public sealed class SqlServerStudentRoster : IStudentRoster
         return result;
     }
 
+    /// <summary>Counts the students. Throws when the roster cannot be read; callers log it (queue #126: no server or table names on pages).</summary>
     public async Task<string> TestAsync(CancellationToken ct)
     {
-        try
-        {
-            await using var connection = new SqlConnection(_connectionString);
-            await connection.OpenAsync(ct);
-            await using var command = connection.CreateCommand();
-            command.CommandText = $"SELECT COUNT(*) FROM {_view}";
-            command.CommandTimeout = 15;
-            var count = Convert.ToInt64(await command.ExecuteScalarAsync(ct));
-            return $"Connected: {count:N0} students in {_view} on {connection.DataSource} / {connection.Database}.";
-        }
-        catch (Exception ex) when (ex is SqlException or InvalidOperationException)
-        {
-            return "Could not read the roster: " + ex.Message;
-        }
+        await using var connection = new SqlConnection(_connectionString);
+        await connection.OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT COUNT(*) FROM {_view}";
+        command.CommandTimeout = 15;
+        var count = Convert.ToInt64(await command.ExecuteScalarAsync(ct));
+        return $"Connected: {count:N0} students.";
     }
 
     private static async Task<IReadOnlyList<StudentInfo>> ReadAsync(SqlCommand command, CancellationToken ct)
