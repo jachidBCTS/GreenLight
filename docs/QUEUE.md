@@ -12,6 +12,9 @@ Ask clarifying questions for unclear items in ONE message before starting.
   becomes one long list. In general, "result" lists get pagination, with a small search box where it helps.
 - **#125 People and Roles as its own menu link under People & Access** (owner, Dec 16, 2026): move it out of the admin settings
   page into its own link in the People & Access fold-out (owner first said System, then corrected it).
+- **#126 System check hides connection addresses** (owner, Dec 16, 2026): connection checks (e.g. student roster) show
+  the SQL server, database and table names. Show only OK / not OK plus a plain reason; keep the details in the
+  server log (event log) for troubleshooting. Check every connection check (roster, staff list, Freshservice, email, PDF folder).
 
 (none)
 
