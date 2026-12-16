@@ -1510,3 +1510,19 @@ Not checked: nothing was attacked on the real server; Entra settings (MFA, "Assi
 Seen once while testing: the email-format check in `FormEvaluator` (100 ms limit) timed out once on a busy test
 machine and passed on every rerun; if CI ever fails on it, raise that limit.
 
+
+## Dec 16, 2026 batch (queue #121, #122)
+
+- **#121** `Approvals.cshtml(.cs)`: "Your decisions" loads the runs (`DecidedRuns`, `WorkflowRun.ListColumns`) and shows
+  Request (title or form name, #id, then form name · from requester) and Step (task title + position) columns.
+- **#122 Automatic request title** (changes the Dec 1 "no automatic title" choice in #44). `FormDefinition.TitlePattern`,
+  builder Form settings → "Request title" section (`builder-form.js`). `Core/Forms/RequestTitle.From` renders it with the
+  answers + `submitter` (+ `run` on resubmit; `run.id` is not known yet at first submit); a failing placeholder gives a
+  blank title (form name shows). Set in `RunService.SubmitFormAsync` and on resubmit (`RunService.Requester`); a typed
+  `_title` is ignored. Owner's answers (Dec 16): **the title box is hidden** when a pattern is set (`start.js`, `revise.js`:
+  `requestTitle: !definition.titlePattern`); **student data only as initials** — the checker errors on a Student field
+  (or anything worked out from one) outside `INITIALS()` (`StudentData.TitleLeaks`, `DefinitionValidator.ValidateTitlePattern`).
+  Initials are stored in the title and show in emails and lists to everyone who sees the request (owner accepted this).
+- Checked: unit tests (532), browser test (all pass except the two PDF-download checks, which need `PdfExport:SiteUrl`,
+  not set in that run), screenshots of the decisions list and the builder setting. Not checked: a real form with a
+  Student field and INITIALS() end to end in the browser (unit-tested with the validator and a submitter's initials).

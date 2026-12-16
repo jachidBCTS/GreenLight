@@ -67,6 +67,13 @@ public sealed class FormDefinition
     /// personnel forms. The form's current published setting decides, also for requests sent before it was changed.
     /// </summary>
     public bool? HideFromBuildingViewers { get; set; }
+    /// <summary>
+    /// Queue #122 (owner, Dec 16, 2026): the request title made from the answers, with {{ formula }} placeholders, e.g.
+    /// "Home Instruction – {{INITIALS(student_name)}} – {{campus}}". Worked out on the server when the request is
+    /// submitted or resubmitted. When set, the form shows no "Request title" box (owner's choice). Student fields only
+    /// inside INITIALS() (owner's choice; the checker enforces it). Blank: the optional box, as before.
+    /// </summary>
+    public string? TitlePattern { get; set; }
     /// <summary>First day the form accepts requests ("yyyy-MM-dd"); blank means it is already open.</summary>
     public string? OpensOn { get; set; }
     /// <summary>Last day the form accepts requests ("yyyy-MM-dd", inclusive); blank means no closing date.</summary>

@@ -21,7 +21,7 @@
       definition,
       workflowId,
       test,
-      requestTitle: true,
+      requestTitle: !definition.titlePattern,   // queue #122: an automatic title replaces the box
       initialValues,
       draftAlreadySaved: draftId !== null,
       evaluate: (values, init) => api('POST', '/api/forms/evaluate', { workflowId, values, init, test }),

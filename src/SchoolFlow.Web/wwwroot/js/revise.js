@@ -12,7 +12,7 @@
     definition,
     runId,
     workflowId: Number(root.dataset.workflowId),
-    requestTitle: true,
+    requestTitle: !definition.titlePattern,   // queue #122: an automatic title replaces the box
     initialValues: Object.assign(JSON.parse(document.getElementById('form-values').textContent), { _title: root.dataset.title || '' }),
     previousDisplay: JSON.parse((document.getElementById('form-previous') || {}).textContent || '{}'),
     evaluate: (values, init) => api('POST', '/api/forms/evaluate', { runId, values, init }),
