@@ -6,12 +6,12 @@ When the owner says **"start making the changes"**, do every open item in one ba
 Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
-- **#121 Clear old unsent emails** (owner, Dec 16, 2026): email sending works now, but the admin side still lists old
+- **#123 Clear old unsent emails** (owner, Dec 16, 2026): email sending works now, but the admin side still lists old
   emails that could not be sent. Add a way for the admin to clear them out.
-- **#122 Pagination for long lists** (owner, Dec 16, 2026): People and Roles (Admin settings) should be paged before it
+- **#124 Pagination for long lists** (owner, Dec 16, 2026): People and Roles (Admin settings) should be paged before it
   becomes one long list. In general, "result" lists get pagination, with a small search box where it helps.
-- **#123 People and Roles as its own menu link under System** (owner, Dec 16, 2026): move it out of the admin settings
-  page into its own button in the System fold-out.
+- **#125 People and Roles as its own menu link under People & Access** (owner, Dec 16, 2026): move it out of the admin settings
+  page into its own link in the People & Access fold-out (owner first said System, then corrected it).
 
 (none)
 
