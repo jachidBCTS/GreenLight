@@ -263,7 +263,7 @@ The full design notes moved out of CLAUDE.md (Nov 22, 2026) to keep every sessio
   without email/phone/approval-chain answers; `Auth:AllowedDomains` (`DomainPolicy`) for
   requester-typed approvers and stand-ins; Freshservice list lookups cached 15 min; per-person
   limit of 1200 `/api` calls a minute (limiter runs **after** authentication — school networks share
-  one address); 1 MB cap on answer bodies; 250-field cap; sign-out is a POST page; `/Builder` refused
+  one address); 1 MB cap on answer bodies; 275-field cap (raised from 250, Dec 17, 2026); sign-out is a POST page; `/Builder` refused
   to people who neither build nor own a workflow. Not done, by decision: limiting builders'
   notification recipients to district domains (outside notifications were requested). Follow-up:
   people who must sign in to act (approvers, task assignees, escalation) must be district addresses

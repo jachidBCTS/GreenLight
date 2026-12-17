@@ -869,6 +869,7 @@
         file = { name: chosen.name, text: await chosen.text() };
         show(await send(false));
       } catch (e) { result.append(h('p', { class: 'flash bad' }, e.message)); }
+      result.scrollIntoView({ block: 'nearest' });   // Queue #132: show the whole confirm box or message
     });
     return h('div', { class: 'import-into' },
       h('p', { class: 'b-help' }, 'Import a file into this workflow to replace its draft with the file’s form and steps, for example an updated template. You see what changes before anything is replaced.'),
