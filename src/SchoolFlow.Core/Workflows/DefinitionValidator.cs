@@ -31,7 +31,7 @@ public static class DefinitionValidator
         "true", "false", "null", "blank", "and", "or", "not",
     };
 
-    public const int MaxFields = 250;
+    public const int MaxFields = 275;
 
     public static bool IsValidKey(string? key) => key is not null && KeyPattern.IsMatch(key);
 

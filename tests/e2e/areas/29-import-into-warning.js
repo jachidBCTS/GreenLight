@@ -97,6 +97,9 @@ module.exports = async (c) => {
   await page.setInputFiles('#import-into-file', file);
   await page.waitForSelector('.import-into-result .flash.warn', { timeout: 5000 }).catch(() => {});
   const preview = (await page.locator('.import-into-result').textContent()) || '';
+  // Queue #132: the hidden file input used to push the whole page down, cutting the builder off after a file was chosen.
+  const layout = await page.evaluate(() => ({ doc: document.scrollingElement.scrollHeight - innerHeight, box: document.querySelector('.import-into-result').getBoundingClientRect().bottom - innerHeight }));
+  check(layout.doc <= 1 && layout.box <= 1, 'the page does not shift and the whole confirm box is on screen (' + JSON.stringify(layout) + ')');
   check(preview.includes('Old note') && preview.includes('old_note') && preview.includes('own_request') === false,
     'before replacing, it lists the fields that disappear (' + preview.slice(0, 160).replace(/\s+/g, ' ') + '…)');
   check(/saved draft/.test(preview) || draft !== 'ok', 'it says the saved draft loses those answers');

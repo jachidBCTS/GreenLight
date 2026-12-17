@@ -292,7 +292,7 @@ html.a11y .toast { font-size: 17px; }
 .sf-instructions { background: var(--brand-soft); border-left: 3px solid var(--brand); border-radius: 6px; padding: 8px 12px; }
 .sf-instructions-title { display: block; margin-bottom: 2px; }
 .sf-instructions-text { margin: 0; white-space: pre-line; font-size: 14px; }
-.import-into { margin-top: 8px; }
+.import-into { margin-top: 8px; position: relative; }   /* Queue #132: keeps the hidden file input inside the scroll area */
 .import-into-result:not(:empty) { margin-top: 8px; }
 .sf-instructions.sf-warning-block { background: var(--bad-soft); border-left-color: var(--bad); color: var(--bad); }
 /* A later task's answer (queue #61): greyed on the form. */
@@ -420,7 +420,7 @@ body.wide .sim-banner { display: none; }
 .bld-issues { background: #fffaf0; border-bottom: 1px solid #f0dfb6; padding: 10px 16px; max-height: 190px; overflow: auto; display: grid; gap: 4px; }
 .issue { display: flex; gap: 10px; align-items: flex-start; text-align: left; border: 0; background: none; font: inherit; color: inherit; padding: 5px 6px; border-radius: 7px; cursor: pointer; }
 .issue:hover { background: rgba(0, 0, 0, .05); }
-.bld-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 228px minmax(0, 1fr) 360px; }
+.bld-body { flex: 1; min-height: 0; position: relative; display: grid; grid-template-columns: 228px minmax(0, 1fr) 360px; }
 .bld-body.tab-preview, .bld-body.tab-settings { display: block; overflow: auto; padding: 24px; }
 .bld-palette, .bld-inspector { background: var(--panel); overflow: auto; padding: 16px; }
 .bld-palette { border-right: 1px solid var(--line); }

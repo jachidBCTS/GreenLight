@@ -26,7 +26,7 @@ One JSON object. Unknown properties are ignored; leave out anything you do not n
 
 | Property | Meaning |
 |---|---|
-| `fields` | The questions, in order (below). At most 250. |
+| `fields` | The questions, in order (below). At most 275. |
 | `submitLabel` | Text on the submit button (default "Submit"). |
 | `intro` | Text shown above the form. |
 | `style` | `""` standard, or `"paper"` (labels beside underlined answers, like a printed form). |
