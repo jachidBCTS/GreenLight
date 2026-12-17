@@ -10,6 +10,9 @@ Ask clarifying questions for unclear items in ONE message before starting.
 - #131 Raise the form field limit to 275 (Dec 17): `DefinitionValidator.MaxFields` is 250; the redesigned travel form
   (staff + student cost sheets, up to 10 other staff with alternates) reached 260 and was trimmed to 249 to fit. Raise to
   275 (used by the checker, builder save and form submit); update the skill's format notes if they mention the limit.
+- #132 Page cut off after "Import a file into this workflow" (Dec 17): builder Settings → "Move or back up" — after choosing
+  a file, the "Replace the draft with …?" box appears but the page is cut off right there (blank area below, sidebar cut
+  too); the owner must scroll all the way up and back down to continue. Show the confirm box in full (desktop width).
 
 ## Done
 - **#121 Decisions list shows the request** (owner, Dec 16, 2026; done Dec 16): Approvals → "Your decisions" shows the request
