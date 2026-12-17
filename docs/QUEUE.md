@@ -7,6 +7,10 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
+- #131 Raise the form field limit to 275 (Dec 17): `DefinitionValidator.MaxFields` is 250; the redesigned travel form
+  (staff + student cost sheets, up to 10 other staff with alternates) reached 260 and was trimmed to 249 to fit. Raise to
+  275 (used by the checker, builder save and form submit); update the skill's format notes if they mention the limit.
+
 ## Done
 - **#121 Decisions list shows the request** (owner, Dec 16, 2026; done Dec 16): Approvals → "Your decisions" shows the request
   title (or form name), #id, form name and requester, then the step. See NOTES "Dec 16, 2026 batch".
