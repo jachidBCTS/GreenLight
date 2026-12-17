@@ -89,7 +89,7 @@ Field types:
 | `table` | Rows the person adds | `columns`: `[{key,label,type,required,options,formula,decimals,format}]`, column types `text number currency date select checkbox calculated`; `minRows`, `maxRows`. Column formulas use other column keys; outside, `SUM(items.line_total)`, `COUNT(items)`. |
 | `lookup` | Freshservice list (admin-only) | `source`: `departments`, `locations`, `requesters`, `my_assets`, `groups`. Prefer `department`/`location`/`staff` fields. |
 | `section` | Heading | `label`; holds no answer. |
-| `instructions` | Always-visible text block | Text in `help`, optional bold title in `label`; `visibleWhen` allowed. |
+| `instructions` | Always-visible text block | Text in `help`, optional bold title in `label`; `visibleWhen` allowed. `format: "warning"` draws it in red as a warning that does **not** block sending (e.g. with `visibleWhen` for "this case needs its own request"); left off the printout. A rule blocks instead. |
 | `break` | Next field starts on a new line | `format: "line"` draws a thin line. |
 | `page` | Starts a new page of the form | `label` = page title. Do not end the form with one. |
 | `worksheet` | Arranges other fields as a cost table | `rows: [{number, item, description, cost}]`; `description` can hold other fields as `{field_key}`, `cost` is a field key. Only `text number currency calculated date time select checkbox` fields can go inside; each field in one place only. Max 60 rows. See the travel example. |

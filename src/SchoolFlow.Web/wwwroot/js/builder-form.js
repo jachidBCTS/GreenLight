@@ -280,7 +280,9 @@
         row('Key', keyInput, 'Internal name for this ' + (isText ? 'block.' : 'spot.')));
       if (isText) {
         panel.append(row('Text', textArea(field.help, (v) => { field.help = clean(v); refresh(); }, 5),
-          'Shown on the form as written, always visible (not behind an ⓘ). Line breaks are kept.'));
+          'Shown on the form as written, always visible (not behind an ⓘ). Line breaks are kept.'),
+          row('Look', select(field.format || '', [['', 'Instructions (blue)'], ['warning', 'Warning (red)']], (v) => { field.format = clean(v); refresh(); }),
+            'A red warning still lets the form be sent — use “Show this only when” below to show it only for certain answers. It is left off the printout. To stop the form being sent, use a rule on a field instead.'));
       } else {
         const choices = [['', 'Choose a task answer…']];
         state.def.flow.nodes.filter((n) => n.type === 'task').forEach((n) =>

@@ -398,7 +398,7 @@ The full design notes moved out of CLAUDE.md (Nov 22, 2026) to keep every sessio
 - **Version history**: `WorkflowVersions` gets a row on every publish (latest 50 kept);
   `POST api/builder/{id}/versions/{n}/restore` copies it into `DraftJson` only. Export/import are
   page handlers on `Pages/Builder/Index` (`?handler=Export`, `Import`); an import is always a new
-  draft owned by the importer, never published.
+  draft owned by the importer, never published. Importing into an existing workflow (#129): see "Dec 17, 2026 batch".
 - **Retention** (owner's decision: requests and files 7 years, audit log forever):
   `RetentionService.PurgeAsync`, run daily by `RetentionWorker`. Deletes runs that are
   Completed/Rejected/Cancelled/Failed and untouched (`UpdatedAt`) for `Retention:Years` (default 7,
@@ -1566,3 +1566,29 @@ machine and passed on every rerun; if CI ever fails on it, raise that limit.
   `run.Title` and `run.title` in the context, before the "Answers corrected" email is built. A typed title (no pattern)
   is left alone.
 - Verified: unit tests (536) and the browser test pass. No screens changed.
+
+## Dec 17, 2026 batch (queue #129, #130)
+
+- **#129 Import into an existing workflow** (owner, Dec 17): builder → Settings → "Move or back up" → "Import a file
+  into this workflow" (admins only; `POST api/builder/{id}/import`, `confirm: false` = only say what changes). Reading
+  the file is shared with Workflows → Import (`Services/WorkflowImport.Read`). Replaces the **draft only** (staff keep the
+  live version until Publish; earlier published versions stay in Version history). Kept: id/link, saved drafts, requests
+  (each keeps its own version), and what is not in the definition: name, description, category, colour, owners, who
+  can submit, letterhead (Claude's choice: name/description/colour would otherwise change at once, before Publish).
+  `WorkflowImport.Merge` also keeps this site's "When finished, also email", PDF folder and PDF file name, and a step's
+  chain template (`chainId`) / fixed department (`departmentId`) for a step with the same id and type, **only when the
+  file leaves them blank** (a value in the file wins). Before replacing, the browser shows: answer fields (form +
+  Task step fields) of the current draft or the live version that the file does not have, how many saved drafts lose
+  those answers, whether unpublished draft changes are lost, what was kept, and how many checker errors the new draft
+  has. A file that starts differently (form vs ticket) is refused: import it as a new workflow instead. Audit:
+  `workflow.imported-into` (file name + removed keys).
+- **#130 Red warning that does not block** (owner, Dec 14/17): an Instructions block with "Look: Warning (red)"
+  (`format: "warning"`, `FieldTypes.IsWarningBlock`; reuses `Format`, so the file format gained no new property). It
+  never blocks sending; with "Show this only when" it appears for certain answers (e.g. `same_costs == "No"` → "Staff
+  with different costs need their own request"). Left off the printout (Claude's choice: advice for whoever fills in
+  the form). Rules still block. The owner's travel form has no "same costs" question in the repo template, so the
+  owner adds the warning in the builder.
+- Verified: unit tests (`Dec17BatchTests`), browser area `29-import-into-warning.js` (warning red and only for "No", form
+  sends, printout leaves it out; import check lists removed fields and the saved draft, replace keeps id and name, live
+  form unchanged until Publish, a teacher's call refused). Not verified: on the real server; a file with a chain
+  template on the owner's site.

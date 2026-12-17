@@ -135,24 +135,13 @@ public class IndexModel : PageModel
         IActionResult Bad(string message) { TempData["Flash"] = message; TempData["FlashKind"] = "bad"; return RedirectToPage(); }
         if (!AccessService.CanEditForm(User)) return AdminsOnly();
         if (file is null || file.Length == 0) return Bad("Choose a workflow file to import.");
-        if (file.Length > 600_000) return Bad("That file is too large to be a workflow.");
-        WorkflowDefinition def;
-        string name, description, category, color;
-        try
-        {
-            using var doc = await System.Text.Json.JsonDocument.ParseAsync(file.OpenReadStream());
-            var root = doc.RootElement;
-            if (root.ValueKind != System.Text.Json.JsonValueKind.Object || !root.TryGetProperty("schoolflow", out _)
-                || !root.TryGetProperty("definition", out var definition) || definition.ValueKind != System.Text.Json.JsonValueKind.Object)
-                return Bad("That is not a Greenlight workflow file.");
-            string Text(string property) => root.TryGetProperty(property, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString()!.Trim() : "";
-            (name, description, category, color) = (Text("name"), Text("description"), Text("category"), Text("color"));
-            def = Json.ParseDefinition(definition.GetRawText());
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            return Bad("That file could not be read as a workflow.");
-        }
+        if (file.Length > WorkflowImport.MaxFileBytes) return Bad("That file is too large to be a workflow.");
+        string text;
+        using (var reader = new StreamReader(file.OpenReadStream())) text = await reader.ReadToEndAsync();
+        var read = WorkflowImport.Read(text, out var readError);
+        if (read is null) return Bad(readError!);
+        var def = read.Definition;
+        var (name, description, category, color) = (read.Name, read.Description, read.Category, read.Color);
         if (!User.IsAdmin() && def.UsesHelpDesk()) return Bad(SchoolFlow.Web.Controllers.BuilderController.HelpDeskMessage);
         if (name.Length == 0) name = "Imported workflow";
         string Clip(string s, int max) => s.Length > max ? s[..max] : s;

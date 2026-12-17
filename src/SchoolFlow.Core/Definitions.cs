@@ -138,6 +138,9 @@ public static class FieldTypes
     public static readonly string[] InWorksheet = { Text, Number, Currency, Calculated, Date, Time, Select, Checkbox };
 
     /// <summary>Headings, page and line breaks, worksheets: they arrange the form and never hold an answer.</summary>
+    /// <summary>Queue #130: an instructions block drawn in red as a warning (it never blocks sending).</summary>
+    public static bool IsWarningBlock(FieldDef f) => f.Type == Instructions && f.Format == "warning";
+
     public static bool IsLayout(string type) => type is Section or Page or Worksheet or Break or Instructions or TaskAnswer;
 
     public static readonly string[] Column = { Text, Number, Currency, Date, Select, Checkbox, Calculated };
@@ -170,7 +173,8 @@ public sealed class FieldDef
     public decimal? Min { get; set; }
     public decimal? Max { get; set; }
     public int? Decimals { get; set; }
-    /// <summary>For calculated fields: "currency", "number" or empty for automatic.</summary>
+    /// <summary>For calculated fields: "currency", "number" or empty for automatic. Instructions blocks: "warning" draws
+    /// the block in red as a warning that does not stop the form being sent (queue #130); empty for the usual blue.</summary>
     public string? Format { get; set; }
     /// <summary>For lookup fields: departments, groups, locations, requesters or my_assets.
     /// For task-answer fields: the key of the Task step field whose answer is shown here.</summary>

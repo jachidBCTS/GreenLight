@@ -801,7 +801,8 @@
       list,
       h('h3', null, 'Move or back up'),
       h('p', { class: 'b-help' }, 'Export downloads this workflow (the current saved draft) as a file. Import it from the Workflows page, here or on another Greenlight site.'),
-      h('a', { class: 'btn small', href: '/Builder?handler=Export&id=' + workflowId, download: '' }, 'Export this workflow'));
+      h('a', { class: 'btn small', href: '/Builder?handler=Export&id=' + workflowId, download: '' }, 'Export this workflow'),
+      state.canEditForm ? importIntoPanel() : null);
     api('GET', '/api/builder/' + workflowId + '/versions').then((data) => {
       list.textContent = '';
       list.className = '';
@@ -820,6 +821,58 @@
           } }, 'Restore as draft')))));
     }).catch((e) => { list.textContent = e.message; });
     return panel;
+  }
+
+  /**
+   * Queue #129: replace this workflow's draft with a workflow file. The server first says what would change (fields that
+   * disappear, saved drafts, this site's settings it keeps); "Replace the draft" then saves it. Nothing goes live until Publish.
+   */
+  function importIntoPanel() {
+    const result = h('div', { class: 'import-into-result', 'aria-live': 'polite' });
+    const input = h('input', { type: 'file', id: 'import-into-file', class: 'visually-hidden', accept: '.json,application/json', 'aria-label': 'Import a workflow file into this workflow' });
+    let file = null;
+    const send = (confirm) => api('POST', '/api/builder/' + workflowId + '/import', { file: file.text, fileName: file.name, confirm });
+    const show = (data) => {
+      result.textContent = '';
+      if (data.sameAsDraft) { result.append(h('p', { class: 'flash' }, 'That file is the same as the draft — nothing to change.')); return; }
+      const box = h('div', { class: 'flash warn' }, h('strong', null, 'Replace the draft with “' + (data.fileName || file.name) + '”?'));
+      const points = [];
+      points.push(!data.isPublished ? 'This workflow has not been published yet, so the draft as it is now is replaced for good.'
+        : data.unpublishedChanges ? 'The draft has changes that were never published; they are replaced for good. Published versions stay in the history above.'
+          : 'Staff keep using the live version until you publish. You can go back with the version history above.');
+      if (state.dirty) points.push('Your unsaved changes on this page are lost.');
+      if (data.gone.length) {
+        points.push(h('span', null, 'These fields are not in the file, so they disappear' + (data.savedDrafts ? ' and the ' + data.savedDrafts + ' saved draft' + (data.savedDrafts === 1 ? '' : 's') + ' (“Save for later”) lose those answers' : '') + ': ',
+          data.gone.map((g, i) => h('span', null, i ? ', ' : '', h('strong', null, g.label), ' ', h('code', null, g.key)))));
+      } else points.push('Every field of the draft is still in the file' + (data.savedDrafts ? ', so the ' + data.savedDrafts + ' saved draft' + (data.savedDrafts === 1 ? '' : 's') + ' keep their answers.' : '.'));
+      if (data.kept.length) points.push('Kept from this site because the file leaves it blank: ' + data.kept.join('; ') + '.');
+      points.push('Kept as it is: the name, description, colour, owners, who can submit, the letterhead, the link and every request already sent (they keep their own version).');
+      if (data.problems) points.push(data.problems + ' thing' + (data.problems === 1 ? '' : 's') + ' to fix before it can be published — often an approval chain, department or group that does not exist on this site.');
+      box.append(h('ul', null, points.map((p) => h('li', null, p))),
+        h('div', { class: 'actions' },
+          h('button', { type: 'button', class: 'btn small primary', onclick: async () => {
+            try {
+              await send(true);
+              state.dirty = false;
+              window.location.reload();
+            } catch (e) { toast(e.message, 'bad'); }
+          } }, 'Replace the draft'),
+          h('button', { type: 'button', class: 'btn small', onclick: () => { result.textContent = ''; } }, 'Cancel')));
+      result.append(box);
+    };
+    input.addEventListener('change', async () => {
+      const chosen = input.files && input.files[0];
+      input.value = '';
+      if (!chosen) return;
+      result.textContent = '';
+      try {
+        file = { name: chosen.name, text: await chosen.text() };
+        show(await send(false));
+      } catch (e) { result.append(h('p', { class: 'flash bad' }, e.message)); }
+    });
+    return h('div', { class: 'import-into' },
+      h('p', { class: 'b-help' }, 'Import a file into this workflow to replace its draft with the file’s form and steps, for example an updated template. You see what changes before anything is replaced.'),
+      h('label', { class: 'btn small', for: 'import-into-file' }, 'Import a file into this workflow'), input, result);
   }
 
   root.textContent = '';
