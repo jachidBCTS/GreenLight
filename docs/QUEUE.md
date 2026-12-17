@@ -28,6 +28,8 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 One line per item; details are in `docs/NOTES.md` (search for the number).
 
+- #129–#130 (Dec 17): import a file into an existing workflow (replaces the draft only; lists the fields that disappear;
+  keeps this site's settings the file leaves blank); an Instructions block can be a red warning that does not block.
 - #127–#128 (Dec 17, review): the automatic title check lets only a student's name into INITIALS() (no other student
   details or IF/MID tricks); correcting answers also updates the automatic request title.
 - #123–#126 (Dec 16): clear the list of unsent emails; People and Roles (with Entra groups) is its own page under

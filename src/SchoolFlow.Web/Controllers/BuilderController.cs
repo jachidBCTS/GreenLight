@@ -23,6 +23,16 @@ public sealed class SaveWorkflowRequest
     public List<string>? AudienceGroups { get; set; }
 }
 
+/// <summary>Queue #129: a workflow file to put into an existing workflow's draft.</summary>
+public sealed class ImportIntoRequest
+{
+    /// <summary>The file's text, as read by the browser.</summary>
+    public string? File { get; set; }
+    public string? FileName { get; set; }
+    /// <summary>False: only say what would change. True: replace the draft.</summary>
+    public bool Confirm { get; set; }
+}
+
 public sealed class CheckFormulaRequest
 {
     public string? Source { get; set; }
@@ -321,6 +331,67 @@ public sealed class BuilderController : ControllerBase
             : $"The flow of version {version} was put back into the draft.");
         await _db.SaveChangesAsync(ct);
         return Ok(new { ok = true });
+    }
+
+    /// <summary>
+    /// Queue #129: replaces the draft of this workflow with a workflow file (admins). Without <c>confirm</c> it only says
+    /// what would change. Nothing goes live until the draft is published; the workflow keeps its link, saved drafts,
+    /// requests, and the settings that are not in the file (see <see cref="WorkflowImport.Merge"/>).
+    /// </summary>
+    [HttpPost("{id:int}/import")]
+    [RequestSizeLimit(WorkflowImport.MaxFileBytes * 3)] // the file as a JSON string (quotes and line breaks escaped)
+    public async Task<IActionResult> ImportInto(int id, [FromBody] ImportIntoRequest request, CancellationToken ct)
+    {
+        var w = await ManagedAsync(id, tracked: true, ct);
+        if (w is null) return NotFound();
+        if (!AccessService.CanEditForm(User)) return BadRequest(new { error = "Only an administrator can import a file into a workflow." });
+        var text = request.File ?? "";
+        if (text.Trim().Length == 0) return BadRequest(new { error = "Choose a workflow file to import." });
+        if (text.Length > WorkflowImport.MaxFileBytes) return BadRequest(new { error = "That file is too large to be a workflow." });
+        var file = WorkflowImport.Read(text, out var readError);
+        if (file is null) return BadRequest(new { error = readError });
+
+        var current = Json.ParseDefinition(w.DraftJson);
+        var fileStarts = file.Definition.Trigger.Type == TriggerTypes.Ticket ? TriggerTypes.Ticket : TriggerTypes.Form;
+        if (fileStarts != (current.Trigger.Type == TriggerTypes.Ticket ? TriggerTypes.Ticket : TriggerTypes.Form))
+            return BadRequest(new { error = fileStarts == TriggerTypes.Ticket
+                ? "That file starts from a Freshservice ticket event, but this workflow starts from a form. Import it on the Workflows page as a new workflow instead."
+                : "That file starts from a form, but this workflow starts from a Freshservice ticket event. Import it on the Workflows page as a new workflow instead." });
+        if (HelpDeskRule(file.Definition) is string helpDesk) return BadRequest(new { error = helpDesk });
+
+        var outcome = WorkflowImport.Merge(current, w.PublishedJson is null ? null : Json.ParseDefinition(w.PublishedJson), file.Definition);
+        var json = Json.Serialize(outcome.Definition);
+        if (json.Length > MaxDefinitionBytes) return BadRequest(new { error = "This workflow is too large to save." });
+        var issues = DefinitionValidator.Validate(outcome.Definition);
+        issues.AddRange(await TeamCheck.IssuesAsync(_db, outcome.Definition, ct));
+        issues.AddRange(await LinkCheck.IssuesAsync(_db, outcome.Definition, ct));
+        issues.AddRange(await ChainCheck.IssuesAsync(_db, outcome.Definition, ct));
+        var savedDrafts = await _db.FormDrafts.CountAsync(d => d.WorkflowId == id, ct);
+
+        if (request.Confirm && json != w.DraftJson)
+        {
+            w.DraftJson = json;
+            w.UpdatedAt = DateTime.UtcNow;
+            w.UpdatedBy = User.Email();
+            var fileName = Clip(Path.GetFileName(request.FileName ?? ""), 100);
+            _audit.Record(User, "workflow.imported-into", w.Name,
+                $"The draft was replaced from {(fileName.Length > 0 ? $"the file “{fileName}”" : "a file")}."
+                + (outcome.Gone.Count > 0 ? $" Fields no longer on it: {string.Join(", ", outcome.Gone.Select(g => g.Key))}." : ""));
+            await _db.SaveChangesAsync(ct);
+        }
+        return Ok(new
+        {
+            ok = true,
+            replaced = request.Confirm,
+            sameAsDraft = json == w.DraftJson && !request.Confirm,
+            fileName = file.Name,
+            isPublished = w.PublishedJson is not null,
+            unpublishedChanges = !request.Confirm && w.DraftJson != (w.PublishedJson ?? ""),
+            savedDrafts,
+            gone = outcome.Gone.Select(g => new { key = g.Key, label = g.Label }),
+            kept = outcome.Kept,
+            problems = issues.Count(i => i.IsError),
+        });
     }
 
     /// <summary>

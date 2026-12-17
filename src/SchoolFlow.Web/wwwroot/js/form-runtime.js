@@ -369,8 +369,9 @@
         return { wrap, error };
       }
       if (field.type === 'instructions') {
-        // Always shown as text, never folded into an ⓘ tip (queue #60).
-        const wrap = h('div', { class: 'sf-field sf-instructions' },
+        // Always shown as text, never folded into an ⓘ tip (queue #60). "warning": red, and it never blocks sending (#130).
+        const warn = field.format === 'warning';
+        const wrap = h('div', { class: 'sf-field sf-instructions' + (warn ? ' sf-warning-block' : ''), role: warn ? 'status' : null },
           field.label ? h('strong', { class: 'sf-instructions-title' }, field.label) : null,
           h('p', { class: 'sf-instructions-text' }, field.help || ''), error);
         return { wrap, error };

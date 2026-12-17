@@ -292,6 +292,9 @@ html.a11y .toast { font-size: 17px; }
 .sf-instructions { background: var(--brand-soft); border-left: 3px solid var(--brand); border-radius: 6px; padding: 8px 12px; }
 .sf-instructions-title { display: block; margin-bottom: 2px; }
 .sf-instructions-text { margin: 0; white-space: pre-line; font-size: 14px; }
+.import-into { margin-top: 8px; }
+.import-into-result:not(:empty) { margin-top: 8px; }
+.sf-instructions.sf-warning-block { background: var(--bad-soft); border-left-color: var(--bad); color: var(--bad); }
 /* A later task's answer (queue #61): greyed on the form. */
 .sf-later { color: var(--muted); font-style: italic; padding: 6px 0; border-bottom: 1px dashed var(--line); }
 /* Line break: ends the row, so the next field starts on a new line. */

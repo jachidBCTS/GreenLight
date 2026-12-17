@@ -358,7 +358,9 @@ public class DetailModel : PageModel
                         Fields.Add(new Answer("", "") { Kind = "break" });
                         continue;
                     case FieldTypes.Instructions:
-                        Fields.Add(new Answer(listed.Label, listed.Help ?? "") { Kind = "instructions" });
+                        // Queue #130: a red warning is advice for whoever fills in the form, not part of the printout.
+                        if (!FieldTypes.IsWarningBlock(listed))
+                            Fields.Add(new Answer(listed.Label, listed.Help ?? "") { Kind = "instructions" });
                         continue;
                     case FieldTypes.Worksheet:
                         // A page break just above with the same title already names it (as on the form).

@@ -7,7 +7,8 @@ description: Designs Greenlight (SchoolFlow) workflows — a form plus its appro
 
 Greenlight is a school workflow app: staff fill in a form, the request goes through approvals and tasks, and
 some steps open Freshservice help desk tickets. An admin imports a workflow from a `.json` file on
-**Workflows → Import**. The import always becomes a new **draft** (nothing goes live), the builder's **Check**
+**Workflows → Import** (or, for an updated version of a form the site already has, builder → Settings → **Import a
+file into this workflow**, which replaces that workflow's draft and keeps its link and site settings). The import always becomes a **draft** (nothing goes live), the builder's **Check**
 button lists anything to fix, and the admin publishes it when happy. This skill writes that file.
 
 ## How to work
