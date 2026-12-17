@@ -28,6 +28,8 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 One line per item; details are in `docs/NOTES.md` (search for the number).
 
+- #127–#128 (Dec 17, review): the automatic title check lets only a student's name into INITIALS() (no other student
+  details or IF/MID tricks); correcting answers also updates the automatic request title.
 - #123–#126 (Dec 16): clear the list of unsent emails; People and Roles (with Entra groups) is its own page under
   People & Access, searched and paged; Approvals "Your decisions" paged; connection checks show plain reasons, not
   server/database/table/host/folder names (full errors in the event log).
