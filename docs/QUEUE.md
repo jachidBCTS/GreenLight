@@ -7,6 +7,15 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
 
+- #129 Import into an existing form (Dec 17): on an existing workflow, import a `.json` file that replaces its
+  **draft** only (nothing goes live until published; version history allows going back). Keeps the workflow's id/link,
+  saved drafts ("Save for later"), request history and site-only settings not in the file (letterhead, chain
+  templates, PDF folder, "when finished, also email", owners). Warn which field keys disappear (saved drafts lose
+  those answers). Submitted requests keep their own version as today.
+- #130 Red warning that does not block (Dec 14, re-added Dec 17 — it was missing from the queue): an Instructions block
+  (or rule) can be shown in red as a warning while the form can still be submitted — e.g. travel form "same costs?
+  No" → "Staff with different costs need their own request". Today the only red text is a rule error, which blocks.
+
 ## Done
 - **#121 Decisions list shows the request** (owner, Dec 16, 2026; done Dec 16): Approvals → "Your decisions" shows the request
   title (or form name), #id, form name and requester, then the step. See NOTES "Dec 16, 2026 batch".
