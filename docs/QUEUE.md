@@ -6,18 +6,6 @@ When the owner says **"start making the changes"**, do every open item in one ba
 Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
-- **#127 Request title check: student details inside INITIALS(...)** (review, Dec 16, 2026): `StudentData.OutsideInitials`
-  (Core/Forms/StudentData.cs ~92-105) stops at any `INITIALS(...)` without looking inside, so a title pattern like
-  `{{INITIALS(student.school)}}`, `{{INITIALS(tainted_calc)}}` or `{{INITIALS(IF(student.grade == "12", "Senior", "Junior"))}}`
-  passes `DefinitionValidator.ValidateTitlePattern` and puts student details in titles that people without Student Access see.
-  Fix: pass the direct Student field keys (form + task fields of type Student); inside INITIALS allow only untainted
-  arguments, a bare Student field (`student`) or `student.name`; anything else recurses so tainted parts are reported.
-  Unit tests for the three examples above.
-- **#128 Corrected answers update the automatic request title** (review, Dec 16, 2026): `RunService.CorrectAnswersAsync`
-  (Web/Services/RunService.Corrections.cs ~136) applies corrections but never recomputes `run.Title` from the
-  TitlePattern, so the "Answers corrected" email, lists, `{{run.title}}` and PDF file names keep the old title.
-  Fix: after applying `after` to `state.Context`, `RequestTitle.From(def.Form, state.Context)` → `WorkflowRun.CleanTitle`,
-  also set `Context["run"]["title"]`. Unit test: correcting a field used in the title updates both.
 
 ## Done
 - **#121 Decisions list shows the request** (owner, Dec 16, 2026; done Dec 16): Approvals → "Your decisions" shows the request
@@ -40,6 +28,8 @@ Ask clarifying questions for unclear items in ONE message before starting.
 
 One line per item; details are in `docs/NOTES.md` (search for the number).
 
+- #127–#128 (Dec 17, review): the automatic title check lets only a student's name into INITIALS() (no other student
+  details or IF/MID tricks); correcting answers also updates the automatic request title.
 - #123–#126 (Dec 16): clear the list of unsent emails; People and Roles (with Entra groups) is its own page under
   People & Access, searched and paged; Approvals "Your decisions" paged; connection checks show plain reasons, not
   server/database/table/host/folder names (full errors in the event log).

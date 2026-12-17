@@ -83,26 +83,42 @@ public static class StudentData
     {
         var tainted = KeysOf(def);
         if (tainted.Count == 0) return Enumerable.Empty<string>();
+        var studentFields = def.Form.Fields
+            .Concat(def.Flow.Nodes.Where(n => n.Type == NodeTypes.Task).SelectMany(n => n.Fields ?? new List<FieldDef>()))
+            .Where(f => f.Type == FieldTypes.Student && !string.IsNullOrWhiteSpace(f.Key))
+            .Select(f => f.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var expression in Template.GetExpressionsLenient(def.Form.TitlePattern))
-            if (Formula.TryParse(expression, out var f, out _)) OutsideInitials(f!.Root, tainted, found);
+            if (Formula.TryParse(expression, out var f, out _)) OutsideInitials(f!.Root, tainted, studentFields, found);
         return found;
     }
 
-    private static void OutsideInitials(Node node, HashSet<string> tainted, HashSet<string> found)
+    private static void OutsideInitials(Node node, HashSet<string> tainted, HashSet<string> studentFields, HashSet<string> found)
     {
+        void Walk(Node n) => OutsideInitials(n, tainted, studentFields, found);
         switch (node)
         {
             case IdentifierNode id: if (tainted.Contains(id.Name)) found.Add(id.Name); break;
-            case MemberNode m: OutsideInitials(m.Target, tainted, found); break;
-            case UnaryNode u: OutsideInitials(u.Operand, tainted, found); break;
-            case BinaryNode b: OutsideInitials(b.Left, tainted, found); OutsideInitials(b.Right, tainted, found); break;
-            case ConditionalNode c: OutsideInitials(c.Test, tainted, found); OutsideInitials(c.WhenTrue, tainted, found); OutsideInitials(c.WhenFalse, tainted, found); break;
-            case ListNode l: foreach (var i in l.Items) OutsideInitials(i, tainted, found); break;
-            case CallNode call when string.Equals(call.Name, "INITIALS", StringComparison.OrdinalIgnoreCase): break;
-            case CallNode call: foreach (var a in call.Args) OutsideInitials(a, tainted, found); break;
+            case MemberNode m: Walk(m.Target); break;
+            case UnaryNode u: Walk(u.Operand); break;
+            case BinaryNode b: Walk(b.Left); Walk(b.Right); break;
+            case ConditionalNode c: Walk(c.Test); Walk(c.WhenTrue); Walk(c.WhenFalse); break;
+            case ListNode l: foreach (var i in l.Items) Walk(i); break;
+            case CallNode call when string.Equals(call.Name, "INITIALS", StringComparison.OrdinalIgnoreCase):
+                // Queue #127: only a Student field itself (or its .name) may go into INITIALS; anything else
+                // inside it (another student detail, a worked-out value, IF/MID tricks) counts as a leak.
+                foreach (var a in call.Args.Where(a => !IsStudentName(a, studentFields))) Walk(a);
+                break;
+            case CallNode call: foreach (var a in call.Args) Walk(a); break;
         }
     }
+
+    private static bool IsStudentName(Node node, HashSet<string> studentFields) => node switch
+    {
+        IdentifierNode id => studentFields.Contains(id.Name),
+        MemberNode { Target: IdentifierNode id } m => studentFields.Contains(id.Name) && string.Equals(m.Name, "name", StringComparison.OrdinalIgnoreCase),
+        _ => false,
+    };
 
     /// <summary>The steps whose shown text (messages, instructions, tickets) would contain student information.</summary>
     public static IEnumerable<(NodeDef Node, string Setting)> Leaks(WorkflowDefinition def, HashSet<string>? tainted = null)

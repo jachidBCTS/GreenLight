@@ -1555,3 +1555,14 @@ machine and passed on every rerun; if CI ever fails on it, raise that limit.
   (named by the forms that use them, not the network path), State Department check (network errors could show a proxy
   address), Settings' "Could not reach …" messages. Not changed: Settings still shows the configured Freshservice domain,
   sender mailbox and site address (that page is where they are set up); request-page PDF error notes still name the folder.
+
+## Dec 17, 2026 batch (queue #127, #128: review fixes)
+
+- **#127** `StudentData.TitleLeaks`: inside `INITIALS(...)` an argument passes only when it is a Student field itself
+  (`student`) or its `.name` (form or task Student fields); any other argument is checked like the rest of the title,
+  so `INITIALS(student.school)`, `INITIALS(<calculated from a student>)` or `INITIALS(IF(student.grade …))` are refused
+  ("only be used as initials"). Plain answers inside INITIALS (e.g. `campus`) are still fine.
+- **#128** `RunService.CorrectAnswersAsync` works the automatic title out again after a correction and writes it to
+  `run.Title` and `run.title` in the context, before the "Answers corrected" email is built. A typed title (no pattern)
+  is left alone.
+- Verified: unit tests (536) and the browser test pass. No screens changed.

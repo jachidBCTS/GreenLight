@@ -62,6 +62,7 @@ public sealed partial class RunServiceTests
                     {
                         new FieldDef { Key = "student_name", Label = "Student", Type = FieldTypes.Student },
                         new FieldDef { Key = "campus", Label = "Campus", Type = FieldTypes.Text },
+                        new FieldDef { Key = "student_school", Label = "School", Type = FieldTypes.Calculated, Formula = "student_name.school" },
                     },
                     TitlePattern = pattern,
                 },
@@ -78,6 +79,12 @@ public sealed partial class RunServiceTests
         Assert.Contains("only be used as initials", Errors("Home Instruction – {{student_name.name}}"));
         Assert.Contains("only be used as initials", Errors("{{ UPPER(student_name.name) }}"));
         Assert.Contains("Automatic request title", Errors("Broken {{ campus"));
+        // Queue #127: INITIALS only lets a student's name through, not other details or tricks.
+        Assert.Contains("only be used as initials", Errors("{{ INITIALS(student_name.school) }}"));
+        Assert.Contains("only be used as initials", Errors("{{ INITIALS(student_school) }}"));
+        Assert.Contains("only be used as initials", Errors("{{ INITIALS(IF(student_name.grade == \"12\", \"Senior\", \"Junior\")) }}"));
+        Assert.Contains("only be used as initials", Errors("{{ INITIALS(MID(student_name.name, 1, 1)) }}"));
+        Assert.Equal("", Errors("{{ INITIALS(student_name, campus) }}"));
 
         var form = Def("Trip – {{campus}}").Form;
         Assert.Equal("Trip – Main", RequestTitle.From(form, new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["campus"] = "Main" }));

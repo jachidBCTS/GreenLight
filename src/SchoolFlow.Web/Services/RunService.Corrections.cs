@@ -134,6 +134,12 @@ public sealed partial class RunService
             .Select(f => new EmailRow(string.IsNullOrWhiteSpace(f.Label) ? f.Key : f.Label.Trim(),
                 $"{Short(previous.GetValueOrDefault(f.Key) ?? "")} → {Short(Shown(f, after.GetValueOrDefault(f.Key)))}")).ToList();
         foreach (var (key, value) in after) state.Context[key] = value;
+        // Queue #128: an automatic title follows the corrected answers (lists, emails, {{run.title}}, PDF names).
+        if (RequestTitle.From(def.Form, state.Context) is string automatic)
+        {
+            run.Title = WorkflowRun.CleanTitle(automatic);
+            if (state.Context.GetValueOrDefault("run") is Dictionary<string, object?> runInfo) runInfo["title"] = run.Title;
+        }
         RememberPrevious(state.Context, def.Form.Fields, previous);
         var departmentFields = def.Form.Fields.Where(f => f.Type == FieldTypes.Department && editable.Contains(f.Key)).ToList();
         var department = departmentFields.Select(f => state.Context.GetValueOrDefault(f.Key)).OfType<Dictionary<string, object?>>().FirstOrDefault();

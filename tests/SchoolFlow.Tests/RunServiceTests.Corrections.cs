@@ -61,6 +61,31 @@ public sealed partial class RunServiceTests
     }
 
     [Fact]
+    public async Task Correction_UpdatesTheAutomaticTitle()
+    {
+        // Queue #128: a corrected answer used in the automatic title changes the title too.
+        var def = await PurchaseDefinitionAsync();
+        def.Flow.Nodes.Single(n => n.Id == "approval").Config[AnswerCorrections.ConfigKey] = "justification";
+        def.Form.TitlePattern = "{{title}}: {{justification}}";
+        var workflow = await AddWorkflowAsync("Titled purchase " + Guid.NewGuid().ToString("N")[..6], def);
+        int runId;
+        await using (var db = Db())
+        {
+            var (form, id) = await Service(db).SubmitFormAsync(workflow, PurchaseInput(600), "t@school.org", "T Teacher", default);
+            Assert.True(form.IsValid);
+            runId = id!.Value;
+        }
+        await using (var db = Db())
+            Assert.Equal("Projector: Old one broke", (await db.Runs.SingleAsync(r => r.Id == runId)).Title);
+
+        Assert.True((await CorrectAsync(runId, "boss@school.org", new Dictionary<string, object?> { ["justification"] = "Lamp failed" })).Ok);
+        await using var check = Db();
+        var run = await check.Runs.SingleAsync(r => r.Id == runId);
+        Assert.Equal("Projector: Lamp failed", run.Title);
+        Assert.Equal("Projector: Lamp failed", ((Dictionary<string, object?>)Json.ToValues(run.ContextJson)["run"]!)["title"]);
+    }
+
+    [Fact]
     public async Task Correction_OnlyByThePersonAtTheStep_AndOnlyWhenTheStepAllowsIt()
     {
         var runId = await SubmitCorrectablePurchaseAsync("justification");
