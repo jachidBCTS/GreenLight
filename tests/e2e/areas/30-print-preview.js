@@ -54,6 +54,12 @@ module.exports = async (c) => {
     'the print preview has one printed page per page break; the first page break at the top adds no empty page (' + pages + ')');
   check(await preview.locator('.pf-box.is-blank').count() === 5 && await preview.locator('.pf-field.half').count() === 2,
     'the print preview shows every question as an empty box, side-by-side fields side by side');
+  const look = await preview.evaluate(() => {
+    const label = getComputedStyle(document.querySelector('.pf-label'));
+    const blank = getComputedStyle(document.querySelector('.pf-box.is-blank'));
+    return { bold: Number(label.fontWeight) >= 700, top: blank.borderTopWidth, bottom: blank.borderBottomWidth };
+  });
+  check(look.bold && look.top === '0px' && look.bottom === '1px', 'field names are bold; a blank answer is a line, not a box (#134, ' + JSON.stringify(look) + ')');
   await preview.screenshot({ path: S + '/shots/133-print-preview.png', fullPage: true });
   const pdf = await preview.pdf({ format: 'Letter' });
   const sheets = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;

@@ -6,12 +6,10 @@ When the owner says **"start making the changes"**, do every open item in one ba
 Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
-- **#134 Printout: no borders around answers, bold field names** (owner, Dec 18, 2026): on the print page (and its
-  PDFs, builder print preview) drop the box border around each answer (`.pf-box`, app.css) and make the field labels
-  bold (`.pf-label`). Check: blank answers lose their only outline — keep a thin underline for blanks (`.is-blank`)
-  so there is still a line to write on; worksheet cells (`.pf-cell`) keep their underline.
 
 ## Done
+- **#134 Printout: no borders, bold field names** (owner, Dec 18, 2026; done Dec 18): answers without a box, labels bold;
+  blank answers keep a thin line to write on. See NOTES.
 - **#133 Print preview in the builder** (owner, Dec 18, 2026; done Dec 18): page breaks also start a new printed page
   (owner's choice: both); builder "Print preview" button opens the saved draft's printout with blank answers. See NOTES.
 - **#132 Import confirm box cut off in builder** (owner, Dec 17, 2026; done Dec 17): the hidden file input sat outside the

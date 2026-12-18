@@ -1606,3 +1606,7 @@ machine and passed on every rerun; if CI ever fails on it, raise that limit.
   `DetailModel.BuildWorksheetLines` is shared by both.
 - Browser test: `30-print-preview.js` (3 page breaks → 3 grids, 3 PDF sheets, teacher gets 404, shot 133); travel
   printout check in `13-travel.js`. Unverified: on paper from a real printer (the PDF page count was checked).
+- **#134 Printout look** (owner Dec 18): no border around answers (`.pf-box`), field names bold in ink colour
+  (`.pf-label`); a blank answer (`.is-blank`) keeps a thin bottom line to write on. Tables, worksheets and signatures
+  unchanged. Applies to the printout, its PDFs and the builder's print preview. Browser checks in `13-travel.js` and
+  `30-print-preview.js`.
