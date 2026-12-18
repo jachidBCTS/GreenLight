@@ -40,7 +40,7 @@
     { type: 'section', label: 'Section heading', hint: 'Group fields' },
     { type: 'instructions', label: 'Instructions', hint: 'Text that is always shown' },
     { type: 'task_answer', label: 'Answer from a task', hint: 'Filled in later by a Task step' },
-    { type: 'page', label: 'Page break', hint: 'Start a new page' },
+    { type: 'page', label: 'Page break', hint: 'Start a new page (on the form and on the printout)' },
     { type: 'break', label: 'Line break', hint: 'Next field starts on a new line' },
     { type: 'worksheet', label: 'Worksheet', hint: 'Table with fields inside its rows' },
   ];
@@ -570,6 +570,8 @@
         h('button', { type: 'button', class: 'btn small', disabled: state.saving, onclick: () => save(false) }, state.saving ? 'Saving…' : 'Save draft'),
         isFormTrigger() ? h('button', { type: 'button', class: 'btn small', disabled: state.saving, onclick: testDraft,
           title: 'Fill in the draft form and send a test request: every step comes to you, help desk steps are pretend' }, 'Test') : null,
+        isFormTrigger() ? h('button', { type: 'button', class: 'btn small', disabled: state.saving, onclick: printPreview,
+          title: 'Save the draft and open its printout with blank answers, to check where the printed pages break' }, 'Print preview') : null,
         h('button', { type: 'button', class: 'btn small primary', disabled: state.saving, onclick: () => save(true) }, 'Publish')));
   }
 
@@ -587,6 +589,16 @@
       return;
     }
     window.location.href = '/Start/' + encodeURIComponent(workflowId) + '?test=1';
+  }
+
+  // Queue #133: the saved draft's printout (blank answers) in a new tab, to place page breaks.
+  async function printPreview() {
+    if (state.dirty) {
+      await save(false);
+      if (state.dirty) return; // the save failed and said why
+    }
+    const url = '/Builder/PrintPreview/' + encodeURIComponent(workflowId);
+    if (!window.open(url, '_blank')) window.location.href = url;
   }
 
   function renderIssues() {

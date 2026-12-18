@@ -1,0 +1,44 @@
+@page "/Builder/PrintPreview/{id:int}"
+@model SchoolFlow.Web.Pages.Builder.PrintPreviewModel
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Print preview · @Model.Name</title>
+    <link rel="stylesheet" href="~/css/app.css" asp-append-version="true" />
+</head>
+<body>
+<div class="print-page">
+    <div class="actions no-print">
+        <button type="button" class="btn primary" data-print>Open print preview</button>
+        <a class="btn" href="/Builder/Edit/@Model.Id">Back to the builder</a>
+    </div>
+    <p class="print-preview-note no-print">The saved draft as its printout will look, with every answer left blank. Each page break
+        of the form starts a new printed page (dashed line). “Open print preview” opens the browser’s print window, which shows
+        the real pages. Save the draft and reload this page to see changes.</p>
+    @if (Model.LetterheadUrl is string letterhead) { <img class="letterhead print-letterhead" src="@letterhead" alt="@Model.Name letterhead" /> }
+    <div class="print-head">
+        <div><h1>@Model.Name</h1><div class="muted">Request # · Title</div></div>
+        <div><strong>Status</strong></div>
+    </div>
+    <dl class="print-meta">
+        <dt>Submitted by</dt><dd>Name (email)</dd>
+        <dt>Submitted</dt><dd>Date and time</dd>
+        <dt>Printed</dt><dd>Date and time by name</dd>
+    </dl>
+
+    <h2>Request</h2>
+    <partial name="_PrintForm" model="Model.Fields" />
+
+    @if (!Model.HasSignatureField)
+    {
+        <div class="print-sign"><div>Signature</div><div>Date</div></div>
+    }
+</div>
+<script src="~/js/print.js" asp-append-version="true"></script>
+</body>
+</html>

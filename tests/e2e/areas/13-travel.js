@@ -251,6 +251,8 @@ module.exports = async (c) => {
   check(await page.locator('.pf-section').count() > 0 && await page.locator('.pf-field.half').count() > 0 && sheetCells.some((c) => c.includes('$')),
     'the travel printout has the form\'s sections, side-by-side fields and the worksheet with its amounts (#103)');
   check(await page.locator('.answers').count() === 0, 'the printout no longer uses the plain answer list (#103)');
+  check(await page.locator('.pf-newpage:has(.pf-section h3:has-text("Estimated Cost Worksheet"))').count() === 1,
+    'the travel form\'s page break starts a new printed page on the printout (#133)');
   await page.screenshot({ path: S + '/shots/103-travel-print.png', fullPage: true });
   await page.emulateMedia({ media: 'print' });
   await page.screenshot({ path: S + '/shots/103b-travel-print-paper.png', fullPage: true });
