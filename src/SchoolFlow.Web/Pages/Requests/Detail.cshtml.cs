@@ -43,7 +43,7 @@ public class DetailModel : PageModel
     public sealed record Answer(string Label, string Value, List<string>? Columns = null, List<List<string>>? Rows = null, List<FileLink>? Files = null, bool Heading = false,
         string? PreviousValue = null, DateTime? SignedAt = null, string? SignatureUrl = null, bool Waiting = false)
     {
-        /// <summary>Printout only (queue #103): "section", "break", "instructions" or "worksheet" for the form's layout
+        /// <summary>Printout only (queue #103): "section", "page" (a new printed page, #133), "break", "instructions" or "worksheet" for the form's layout
         /// pieces; empty for an answer.</summary>
         public string Kind { get; init; } = "";
         /// <summary>Printout only: a "half" field, drawn next to its neighbour as on the form.</summary>
@@ -57,6 +57,30 @@ public class DetailModel : PageModel
     }
     /// <summary>One worksheet row on the printout: its description is text pieces and answers (IsValue).</summary>
     public sealed record WorksheetLine(string Number, string Item, List<(string Text, bool IsValue)> Description, string Cost, bool HasCost, bool IsSum);
+    /// <summary>A worksheet's rows for the printout; <paramref name="show"/> gives the answer drawn for a cell's field
+    /// ("" for an empty line). Also used by the builder's print preview (queue #133).</summary>
+    public static List<WorksheetLine> BuildWorksheetLines(FieldDef sheet, IReadOnlyDictionary<string, FieldDef> fieldsByKey, Func<FieldDef, string> show)
+    {
+        string Show(string key) => fieldsByKey.TryGetValue(key, out var cell) ? show(cell) : "";
+        var lines = new List<WorksheetLine>();
+        foreach (var row in sheet.Rows ?? new List<WorksheetRow>())
+        {
+            var text = row.Description ?? "";
+            var parts = new List<(string Text, bool IsValue)>();
+            var last = 0;
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, @"\{([A-Za-z_][A-Za-z0-9_]*)\}"))
+            {
+                if (m.Index > last && text[last..m.Index].Trim() is { Length: > 0 } before) parts.Add((before, false));
+                if (fieldsByKey.ContainsKey(m.Groups[1].Value)) parts.Add((Show(m.Groups[1].Value), true));
+                last = m.Index + m.Length;
+            }
+            if (last < text.Length && text[last..].Trim() is { Length: > 0 } after) parts.Add((after, false));
+            var costKey = (row.Cost ?? "").Trim();
+            lines.Add(new WorksheetLine(row.Number ?? "", row.Item ?? "", parts, costKey.Length > 0 ? Show(costKey) : "", costKey.Length > 0 && fieldsByKey.ContainsKey(costKey),
+                string.IsNullOrEmpty(row.Number) && string.IsNullOrEmpty(row.Item) && !text.Contains('{')));
+        }
+        return lines;
+    }
     /// <summary>Printout (queue #103): lay the answers out like the form — sections, side-by-side fields, worksheets,
     /// empty boxes for questions left blank; fields hidden by a "show only when" rule stay out. The request page keeps
     /// its compact list.</summary>
@@ -352,7 +376,8 @@ public class DetailModel : PageModel
                 switch (listed.Type)
                 {
                     case FieldTypes.Section or FieldTypes.Page:
-                        Fields.Add(new Answer(listed.Label, listed.Help ?? "") { Kind = "section" });
+                        // Queue #133: a page break on the form also starts a new printed page.
+                        Fields.Add(new Answer(listed.Label, listed.Help ?? "") { Kind = listed.Type == FieldTypes.Page ? "page" : "section" });
                         continue;
                     case FieldTypes.Break:
                         Fields.Add(new Answer("", "") { Kind = "break" });
@@ -457,29 +482,9 @@ public class DetailModel : PageModel
             catch (Exception) { return true; }
         }
 
-        List<WorksheetLine> WorksheetLines(FieldDef sheet, Dictionary<string, FieldDef> fieldsByKey)
-        {
-            string Show(string key) => fieldsByKey.TryGetValue(key, out var cell) && Shown(cell) && context.GetValueOrDefault(cell.Key) is { } v && !Values.IsBlank(v)
-                ? Ui.Display(v, cell.Type, cell.Format, cell.Decimals) : "";
-            var lines = new List<WorksheetLine>();
-            foreach (var row in sheet.Rows ?? new List<WorksheetRow>())
-            {
-                var text = row.Description ?? "";
-                var parts = new List<(string Text, bool IsValue)>();
-                var last = 0;
-                foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, @"\{([A-Za-z_][A-Za-z0-9_]*)\}"))
-                {
-                    if (m.Index > last && text[last..m.Index].Trim() is { Length: > 0 } before) parts.Add((before, false));
-                    if (fieldsByKey.ContainsKey(m.Groups[1].Value)) parts.Add((Show(m.Groups[1].Value), true));
-                    last = m.Index + m.Length;
-                }
-                if (last < text.Length && text[last..].Trim() is { Length: > 0 } after) parts.Add((after, false));
-                var costKey = (row.Cost ?? "").Trim();
-                lines.Add(new WorksheetLine(row.Number ?? "", row.Item ?? "", parts, costKey.Length > 0 ? Show(costKey) : "", costKey.Length > 0 && fieldsByKey.ContainsKey(costKey),
-                    string.IsNullOrEmpty(row.Number) && string.IsNullOrEmpty(row.Item) && !text.Contains('{')));
-            }
-            return lines;
-        }
+        List<WorksheetLine> WorksheetLines(FieldDef sheet, Dictionary<string, FieldDef> fieldsByKey) =>
+            BuildWorksheetLines(sheet, fieldsByKey, cell => Shown(cell) && context.GetValueOrDefault(cell.Key) is { } v && !Values.IsBlank(v)
+                ? Ui.Display(v, cell.Type, cell.Format, cell.Decimals) : "");
         }
     }
 

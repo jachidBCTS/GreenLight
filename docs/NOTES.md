@@ -1592,3 +1592,21 @@ machine and passed on every rerun; if CI ever fails on it, raise that limit.
   sends, printout leaves it out; import check lists removed fields and the saved draft, replace keeps id and name, live
   form unchanged until Publish, a teacher's call refused). Not verified: on the real server; a file with a chain
   template on the owner's site.
+
+## Dec 18, 2026 batch (queue #133 print preview in the builder)
+- **Page breaks print on a new page** (owner Dec 18: "both" — the form's "Page break" splits the online form and also
+  starts a new printed page; no separate print-only break). `AddAnswers` gives a page break `Kind = "page"`; the shared
+  partial `Pages/Shared/_PrintForm.cshtml` (now used by `Print.cshtml`) draws one `.pf` grid per printed page, and
+  every grid after the first is `.pf-newpage` (`break-before: page` in print; a dashed "New printed page" line on
+  screen). A page break at the very top adds no empty page. All PDFs made from the printout follow.
+- **Builder → Print preview** (top bar, form workflows only): saves the draft if needed, then opens
+  `/Builder/PrintPreview/{id}` in a new tab: the saved draft's printout with every answer blank (placeholder header),
+  fields with "show only when" rules all shown, task-step fields after the form under the step's name. Its button opens
+  the browser's print window, which shows the real sheets. Same access as the builder (`CanManage`, else 404).
+  `DetailModel.BuildWorksheetLines` is shared by both.
+- Browser test: `30-print-preview.js` (3 page breaks → 3 grids, 3 PDF sheets, teacher gets 404, shot 133); travel
+  printout check in `13-travel.js`. Unverified: on paper from a real printer (the PDF page count was checked).
+- **#134 Printout look** (owner Dec 18): no border around answers (`.pf-box`), field names bold in ink colour
+  (`.pf-label`); a blank answer (`.is-blank`) keeps a thin bottom line to write on. Tables, worksheets and signatures
+  unchanged. Applies to the printout, its PDFs and the builder's print preview. Browser checks in `13-travel.js` and
+  `30-print-preview.js`.

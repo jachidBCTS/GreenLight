@@ -8,6 +8,10 @@ Ask clarifying questions for unclear items in ONE message before starting.
 ## Open
 
 ## Done
+- **#134 Printout: no borders, bold field names** (owner, Dec 18, 2026; done Dec 18): answers without a box, labels bold;
+  blank answers keep a thin line to write on. See NOTES.
+- **#133 Print preview in the builder** (owner, Dec 18, 2026; done Dec 18): page breaks also start a new printed page
+  (owner's choice: both); builder "Print preview" button opens the saved draft's printout with blank answers. See NOTES.
 - **#132 Import confirm box cut off in builder** (owner, Dec 17, 2026; done Dec 17): the hidden file input sat outside the
   builder's scroll area, so choosing a file pushed the whole page down (blank area, sidebar cut). `.bld-body` and
   `.import-into` are now `position: relative`, and the confirm box (or message) is scrolled into view. Browser test checks it.
