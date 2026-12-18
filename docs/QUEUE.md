@@ -6,6 +6,11 @@ When the owner says **"start making the changes"**, do every open item in one ba
 Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
+- **#133 Print preview in the builder for setting page breaks** (owner, Dec 18, 2026): on the workflow (builder) page, a
+  "Print preview" that shows the form as the printout/PDF would lay it out, page by page, so the owner can place page
+  breaks where the paper should break. Ask at start: today "page break" fields split the online form into pages but do
+  not force a new printed page — should they also start a new printed page, or add a separate "printed page break"
+  piece? Preview with sample/blank answers (not a real request). Builds on #103 (`Print.cshtml` `.pf` layout).
 
 ## Done
 - **#132 Import confirm box cut off in builder** (owner, Dec 17, 2026; done Dec 17): the hidden file input sat outside the
