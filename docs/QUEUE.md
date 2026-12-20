@@ -6,6 +6,11 @@ When the owner says **"start making the changes"**, do every open item in one ba
 Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
+- **#135 Printout code: one copy of the layout rules** (owner, Dec 20, 2026, from a code review): the builder's print
+  preview (`Builder/PrintPreview.cshtml.cs`, `Add`) repeats the printout layout rules from `Requests/Detail.cshtml.cs`
+  (sections/page breaks, line breaks, red warnings left out, worksheet titles, which fields sit side by side, fields
+  shown inside a worksheet). Move them into one shared helper both use, so a later printout change cannot miss the
+  preview. No visible change.
 
 ## Done
 - **#134 Printout: no borders, bold field names** (owner, Dec 18, 2026; done Dec 18): answers without a box, labels bold;
