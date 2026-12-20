@@ -410,8 +410,8 @@ public sealed partial class RunService
         note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
         if (note?.Length > 1000) note = note[..1000];
         if (!EmailShape.IsMatch(to) || to.Length > 254) return ActionResult.Fail("Enter one email address to pass this on to.");
-        if (allowedDomains is { Count: > 0 } domains && !domains.Any(d => to.EndsWith("@" + d, StringComparison.OrdinalIgnoreCase)))
-            return ActionResult.Fail($"Only district addresses can be chosen ({string.Join(" or ", domains.Select(d => "@" + d))}).");
+        if (!Emails.DomainAllowed(to, allowedDomains))
+            return ActionResult.Fail($"Only district addresses can be chosen ({string.Join(" or ", allowedDomains!.Select(d => "@" + d))}).");
         if (to == run.SubmitterEmail.ToLowerInvariant()) return ActionResult.Fail("A request cannot be passed to the person who asked for it.");
         if (task.IsAssignedTo(to)) return ActionResult.Fail($"{to} is already being asked.");
 

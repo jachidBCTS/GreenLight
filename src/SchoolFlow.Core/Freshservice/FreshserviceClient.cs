@@ -299,8 +299,9 @@ public sealed class FreshserviceClient : IFreshserviceClient
 
     // ---- matching custom fields to the ticket form ------------------------------------------
 
-    private IReadOnlyList<TicketField>? _form;
-    private DateTime _formAt;
+    // The raw ticket form (GET api/v2/ticket_form_fields): fields and statuses share one fetch. A reference, so it swaps atomically.
+    private sealed record TicketForm(DateTime At, JsonElement Root);
+    private TicketForm? _form;
     private IReadOnlyList<LookupItem>? _places;
     private DateTime _placesAt;
 
@@ -349,14 +350,10 @@ public sealed class FreshserviceClient : IFreshserviceClient
     /// <summary>The ticket form (kept 30 minutes), or null when it cannot be read: values are then sent as given.</summary>
     private async Task<IReadOnlyList<TicketField>?> FieldsForMatchingAsync(CancellationToken ct)
     {
-        if (_form is not null && DateTime.UtcNow - _formAt < TimeSpan.FromMinutes(30)) return _form;
         try
         {
-            var fields = await TicketFieldsAsync(ct);
-            if (fields.Count == 0) return null;
-            _form = fields;
-            _formAt = DateTime.UtcNow;
-            return fields;
+            var fields = ParseTicketFields(await TicketFormAsync(fresh: false, ct));
+            return fields.Count == 0 ? null : fields;
         }
         catch (Exception ex) when (ex is FreshserviceException or HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
         {
@@ -447,18 +444,22 @@ public sealed class FreshserviceClient : IFreshserviceClient
         return result;
     }
 
-    /// <summary>GET api/v2/ticket_form_fields: every field on the ticket form, default and custom.</summary>
-    public async Task<IReadOnlyList<TicketField>> TicketFieldsAsync(CancellationToken ct = default)
-    {
-        using var doc = await SendAsync(HttpMethod.Get, "api/v2/ticket_form_fields", null, ct);
-        return ParseTicketFields(doc!.RootElement);
-    }
+    /// <summary>GET api/v2/ticket_form_fields: every field on the ticket form, default and custom. Always read fresh; the statuses and field matching reuse it.</summary>
+    public async Task<IReadOnlyList<TicketField>> TicketFieldsAsync(CancellationToken ct = default) =>
+        ParseTicketFields(await TicketFormAsync(fresh: true, ct));
 
     /// <summary>The Status field's choices from GET api/v2/ticket_form_fields, numbers and names.</summary>
-    public async Task<IReadOnlyList<(int Value, string Label)>> TicketStatusesAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyList<(int Value, string Label)>> TicketStatusesAsync(CancellationToken ct = default) =>
+        ParseStatuses(await TicketFormAsync(fresh: false, ct));
+
+    /// <summary>GET api/v2/ticket_form_fields, kept 30 minutes unless <paramref name="fresh"/>.</summary>
+    private async Task<JsonElement> TicketFormAsync(bool fresh, CancellationToken ct)
     {
+        if (!fresh && _form is { } kept && DateTime.UtcNow - kept.At < TimeSpan.FromMinutes(30)) return kept.Root;
         using var doc = await SendAsync(HttpMethod.Get, "api/v2/ticket_form_fields", null, ct);
-        return ParseStatuses(doc!.RootElement);
+        var root = doc!.RootElement.Clone();
+        _form = new TicketForm(DateTime.UtcNow, root);
+        return root;
     }
 
     /// <summary>

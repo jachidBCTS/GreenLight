@@ -75,23 +75,31 @@ public sealed class Formula
 /// <summary>Text with {{ formula }} placeholders, used for ticket subjects, descriptions, notes, etc.</summary>
 public static class Template
 {
-    public static IEnumerable<string> GetExpressions(string? text)
+    public static IEnumerable<string> GetExpressions(string? text) =>
+        Pieces(text).Where(p => p.IsFormula).Select(p => p.Text);
+
+    /// <summary>
+    /// The one {{ }} scanner: the text's plain parts (never empty) and its placeholders (IsFormula, without the
+    /// braces), in order. Lazy, so a missing }} throws only when reached.
+    /// </summary>
+    public static IEnumerable<(string Text, bool IsFormula)> Pieces(string? text)
     {
         if (string.IsNullOrEmpty(text)) yield break;
         var i = 0;
         while (true)
         {
             var open = text.IndexOf("{{", i, StringComparison.Ordinal);
-            if (open < 0) yield break;
+            if (open < 0) { if (i < text.Length) yield return (text[i..], false); yield break; }
             var close = text.IndexOf("}}", open + 2, StringComparison.Ordinal);
             if (close < 0) throw new ExpressionException("A {{ placeholder is missing its closing }}");
-            yield return text[(open + 2)..close];
+            if (open > i) yield return (text[i..open], false);
+            yield return (text[(open + 2)..close], true);
             i = close + 2;
         }
     }
 
     /// <summary>
-    /// Like <see cref="GetExpressions"/>, but never throws: an unclosed <c>{{</c> gives the rest of the text as
+    /// Like <see cref="GetExpressions"/>, but never throws (so not built on <see cref="Pieces"/>): an unclosed <c>{{</c> gives the rest of the text as
     /// its expression, so nothing after it is overlooked. For checks that look at what a setting reads; the
     /// checker reports the missing <c>}}</c> itself.
     /// </summary>
@@ -111,29 +119,26 @@ public static class Template
         }
     }
 
-    /// <summary>Renders the template. <paramref name="encode"/> is applied to each substituted value (e.g. HTML-encoding).</summary>
-    public static string Render(string? text, Scope scope, Func<string, string>? encode = null) => Render(text, scope, encode, Values.ToText);
+    /// <summary>
+    /// Renders the template. <paramref name="encode"/> is applied to each substituted value (e.g. HTML-encoding),
+    /// and to the typed text too when <paramref name="encodeText"/>.
+    /// </summary>
+    public static string Render(string? text, Scope scope, Func<string, string>? encode = null, bool encodeText = false) =>
+        Render(text, scope, encode, Values.ToText, encodeText);
 
     /// <summary>
     /// Renders a setting that names people (approvers, recipients, CC, a requester). A person picked in a
     /// Staff field is a record whose text is their name; here it gives their email address instead, so
     /// <c>{{requester}}</c> works the same as <c>{{requester.email}}</c>.
     /// </summary>
-    public static string RenderAddresses(string? text, Scope scope) => Render(text, scope, null, Values.ToAddressText);
+    public static string RenderAddresses(string? text, Scope scope) => Render(text, scope, null, Values.ToAddressText, false);
 
-    private static string Render(string? text, Scope scope, Func<string, string>? encode, Func<object?, string> toText)
+    private static string Render(string? text, Scope scope, Func<string, string>? encode, Func<object?, string> toText, bool encodeText)
     {
-        if (string.IsNullOrEmpty(text)) return "";
         var sb = new System.Text.StringBuilder();
-        var i = 0;
-        while (true)
+        foreach (var (source, isFormula) in Pieces(text))
         {
-            var open = text.IndexOf("{{", i, StringComparison.Ordinal);
-            if (open < 0) { sb.Append(text, i, text.Length - i); break; }
-            var close = text.IndexOf("}}", open + 2, StringComparison.Ordinal);
-            if (close < 0) throw new ExpressionException("A {{ placeholder is missing its closing }}");
-            sb.Append(text, i, open - i);
-            var source = text[(open + 2)..close];
+            if (!isFormula) { sb.Append(encodeText && encode is not null ? encode(source) : source); continue; }
             string value;
             try
             {
@@ -144,7 +149,6 @@ public static class Template
                 throw new ExpressionException($"In {{{{{source.Trim()}}}}}: {ex.Message}");
             }
             sb.Append(encode is null ? value : encode(value));
-            i = close + 2;
         }
         return sb.ToString();
     }

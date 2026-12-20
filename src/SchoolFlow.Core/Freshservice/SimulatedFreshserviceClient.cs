@@ -72,7 +72,7 @@ public sealed class SimulatedFreshserviceClient : IFreshserviceClient
 
     public Task AttachFilesAsync(long ticketId, IReadOnlyList<TicketFile> files, CancellationToken ct = default)
     {
-        lock (_gate) Calls.Add(("attach_files", (ticketId, files)));
+        lock (_gate) Calls.Add(("attach_files", (ticketId, (IReadOnlyList<string>)files.Select(f => f.Name).ToList())));   // names only: no file bytes kept in memory
         return Task.CompletedTask;
     }
 

@@ -14,12 +14,7 @@ public sealed class DomainPolicy
         Domains = (config.GetSection("Auth:AllowedDomains").Get<string[]>() ?? Array.Empty<string>())
             .Select(d => d.Trim().TrimStart('@').ToLowerInvariant()).Where(d => d.Length > 0).Distinct().ToList();
 
-    public bool IsAllowed(string email)
-    {
-        if (Domains.Count == 0) return true;
-        var at = email.LastIndexOf('@');
-        return at > 0 && Domains.Contains(email[(at + 1)..].Trim().ToLowerInvariant());
-    }
+    public bool IsAllowed(string email) => SchoolFlow.Core.Emails.DomainAllowed(email, Domains);
 
     public string Describe() => string.Join(" or ", Domains.Select(d => "@" + d));
 }

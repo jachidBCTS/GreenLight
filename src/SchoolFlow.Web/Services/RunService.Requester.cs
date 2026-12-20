@@ -183,8 +183,8 @@ public sealed partial class RunService
         if (people.Count == 0) return ActionResult.Fail("Enter at least one email address.");
         if (people.Count > 10) return ActionResult.Fail("Up to 10 people at a time.");
         if (people.FirstOrDefault(p => !EmailShape.IsMatch(p) || p.Length > 254) is { } bad) return ActionResult.Fail($"“{bad}” is not an email address.");
-        if (allowedDomains is { Count: > 0 } domains && people.FirstOrDefault(p => !domains.Any(d => p.EndsWith("@" + d, StringComparison.OrdinalIgnoreCase))) is { } outsider)
-            return ActionResult.Fail($"Only district addresses can be chosen ({string.Join(" or ", domains.Select(d => "@" + d))}); “{outsider}” is not one.");
+        if (people.FirstOrDefault(p => !Emails.DomainAllowed(p, allowedDomains)) is { } outsider)
+            return ActionResult.Fail($"Only district addresses can be chosen ({string.Join(" or ", allowedDomains!.Select(d => "@" + d))}); “{outsider}” is not one.");
         people.Remove(email);
         if (people.Count == 0) return ActionResult.Fail("You already have this request.");
         note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();

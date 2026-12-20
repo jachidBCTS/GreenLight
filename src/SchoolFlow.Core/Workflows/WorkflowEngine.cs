@@ -144,8 +144,8 @@ public sealed class WorkflowEngine
     public List<string> ResolveActingPeople(string text, string step)
     {
         var people = ResolvePeople(text, step);
-        if (AllowedDomains is { Count: > 0 } domains && people.FirstOrDefault(p => !domains.Contains(p[(p.LastIndexOf('@') + 1)..])) is { } outsider)
-            throw new ExpressionException($"{step}: '{outsider}' is not a district address, so they could not sign in to act on this. Use {string.Join(" or ", domains.Select(d => "@" + d))}.");
+        if (people.FirstOrDefault(p => !Emails.DomainAllowed(p, AllowedDomains)) is { } outsider)
+            throw new ExpressionException($"{step}: '{outsider}' is not a district address, so they could not sign in to act on this. Use {string.Join(" or ", AllowedDomains!.Select(d => "@" + d))}.");
         return people;
     }
 
@@ -992,7 +992,8 @@ public sealed class WorkflowEngine
 
     private string Sim() => _freshservice.IsLive ? "" : "[Simulated] ";
 
-    private static string Name(NodeDef node) => string.IsNullOrWhiteSpace(node.Label) ? node.Type : node.Label!;
+    /// <summary>A step as builders see it: its label, or its type (the checker uses this too).</summary>
+    internal static string Name(NodeDef node) => string.IsNullOrWhiteSpace(node.Label) ? node.Type : node.Label!;
 
     private static NodeDef? FindNode(FlowDefinition flow, string? id) =>
         id is null ? null : flow.Nodes.FirstOrDefault(n => n.Id == id);
@@ -1051,19 +1052,7 @@ public sealed class WorkflowEngine
     {
         if (string.IsNullOrWhiteSpace(template)) return "";
         // Encode the literal parts too: builders type plain text, not markup.
-        var sb = new System.Text.StringBuilder();
-        var i = 0;
-        while (true)
-        {
-            var open = template.IndexOf("{{", i, StringComparison.Ordinal);
-            if (open < 0) { sb.Append(WebUtility.HtmlEncode(template[i..])); break; }
-            var close = template.IndexOf("}}", open + 2, StringComparison.Ordinal);
-            if (close < 0) throw new ExpressionException("A {{ placeholder is missing its closing }}");
-            sb.Append(WebUtility.HtmlEncode(template[i..open]));
-            sb.Append(Template.Render(template[open..(close + 2)], scope, WebUtility.HtmlEncode));
-            i = close + 2;
-        }
-        return sb.ToString().Trim().Replace("\r\n", "\n").Replace("\n", "<br>");
+        return Template.Render(template, scope, WebUtility.HtmlEncode, encodeText: true).Trim().Replace("\r\n", "\n").Replace("\n", "<br>");
     }
 
     public static List<string> ParseEmails(string text) =>

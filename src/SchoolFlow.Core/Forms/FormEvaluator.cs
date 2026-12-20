@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using SchoolFlow.Core.Expressions;
 
 namespace SchoolFlow.Core.Forms;
@@ -28,7 +27,6 @@ public static class FormEvaluator
 {
     public const int MaxTableRows = 200;
     private const int MaxTextLength = 10_000;
-    private static readonly Regex EmailPattern = new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.Compiled, TimeSpan.FromMilliseconds(100));
 
     /// <param name="form">The form definition.</param>
     /// <param name="input">Raw values keyed by field key (strings, numbers, bools, lists, records).</param>
@@ -99,12 +97,12 @@ public static class FormEvaluator
                 }
                 else
                 {
-                    var hasInput = TryGetInput(input, field.Key, out var raw);
+                    var hasInput = Values.TryGet(input, field.Key, out var raw);
                     if (field.IsReadOnly)
                     {
                         // Never what the browser sent: the answer already on the request, else the default.
                         raw = null;
-                        if (locked is not null && TryGetInput(locked, field.Key, out var kept)) { raw = kept; hasInput = true; }
+                        if (locked is not null && Values.TryGet(locked, field.Key, out var kept)) { raw = kept; hasInput = true; }
                         else hasInput = false;
                     }
                     if (!hasInput && (applyDefaults || field.IsReadOnly) && !string.IsNullOrWhiteSpace(field.Default))
@@ -176,7 +174,8 @@ public static class FormEvaluator
         return result;
     }
 
-    private static IEnumerable<string> Dependencies(FieldDef field, Dictionary<string, FieldDef> byKey)
+    /// <summary>The fields a field reads; the checker uses this too, to find loops (queue #143).</summary>
+    internal static IEnumerable<string> Dependencies(FieldDef field, Dictionary<string, FieldDef> byKey)
     {
         var refs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         // A default value can read other fields too, so it has to be worked out after them.
@@ -206,16 +205,6 @@ public static class FormEvaluator
         return refs.Where(byKey.ContainsKey);
     }
 
-    private static bool TryGetInput(IDictionary<string, object?> input, string key, out object? value)
-    {
-        if (input.TryGetValue(key, out value)) return true;
-        foreach (var kv in input)
-        {
-            if (string.Equals(kv.Key, key, StringComparison.OrdinalIgnoreCase)) { value = kv.Value; return true; }
-        }
-        value = null;
-        return false;
-    }
 
     private static bool EvaluateFlag(string? source, Scope scope, bool whenEmpty, FieldState state, string what)
     {
@@ -312,7 +301,7 @@ public static class FormEvaluator
             {
                 if (Values.IsBlank(raw)) return null;
                 var text = Values.ToText(raw).Trim();
-                if (text.Length > 320 || !EmailPattern.IsMatch(text)) errors.Add("Enter a valid email address.");
+                if (text.Length > 320 || !Emails.IsEmail(text)) errors.Add("Enter a valid email address.");
                 return Truncate(text, 320);
             }
 
@@ -546,7 +535,7 @@ public static class FormEvaluator
     {
         var email = StaffEmailOf(raw);
         if (email.Length == 0) return null;
-        if (email.Length > 320 || !EmailPattern.IsMatch(email))
+        if (email.Length > 320 || !Emails.IsEmail(email))
         {
             errors.Add("Choose a person from the staff list.");
             return null;
@@ -619,18 +608,15 @@ public static class FormEvaluator
         return clean;
     }
 
-    private static object? Member(Dictionary<string, object?> record, string key)
-    {
-        foreach (var kv in record)
-            if (string.Equals(kv.Key, key, StringComparison.OrdinalIgnoreCase)) return kv.Value;
-        return null;
-    }
+    private static object? Member(Dictionary<string, object?> record, string key) => Values.TryGet(record, key, out var v) ? v : null;
 
     private static string Truncate(string s, int max) => s.Length <= max ? s : s[..max];
 
     private static object? NormalizeTable(FieldDef field, object? raw, Scope parent, FieldState state)
     {
-        var columns = (field.Columns ?? new List<ColumnDef>()).Where(c => !string.IsNullOrWhiteSpace(c.Key)).ToList();
+        // Two columns with the same key: the first one counts (the checker reports it), so test mode does not crash.
+        var columns = (field.Columns ?? new List<ColumnDef>()).Where(c => !string.IsNullOrWhiteSpace(c.Key))
+            .DistinctBy(c => c.Key, StringComparer.OrdinalIgnoreCase).ToList();
         var rows = new List<object?>();
         if (raw is not List<object?> rawRows) return rows;
 

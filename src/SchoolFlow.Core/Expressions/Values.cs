@@ -24,6 +24,16 @@ public static class Values
 
     public static Dictionary<string, object?> NewDict() => new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>A key's value: exact first, then ignoring case (dictionaries handed to us may be case-sensitive).</summary>
+    public static bool TryGet(IDictionary<string, object?> values, string key, out object? value)
+    {
+        if (values.TryGetValue(key, out value)) return true;
+        foreach (var kv in values)
+            if (string.Equals(kv.Key, key, StringComparison.OrdinalIgnoreCase)) { value = kv.Value; return true; }
+        value = null;
+        return false;
+    }
+
     public static bool IsBlank(object? v) => v switch
     {
         null => true,

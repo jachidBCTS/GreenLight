@@ -26,16 +26,7 @@ public sealed class Scope
 
     public bool TryGet(string name, out object? value)
     {
-        if (_values.TryGetValue(name, out value)) return true;
-        // Dictionaries handed to us may be case-sensitive; fall back to a scan.
-        foreach (var kv in _values)
-        {
-            if (string.Equals(kv.Key, name, StringComparison.OrdinalIgnoreCase))
-            {
-                value = kv.Value;
-                return true;
-            }
-        }
+        if (Values.TryGet(_values, name, out value)) return true;
         if (_parent is not null) return _parent.TryGet(name, out value);
         value = null;
         return false;
@@ -101,10 +92,7 @@ public static class Evaluator
             case null:
                 return null;
             case Dictionary<string, object?> dict:
-                if (dict.TryGetValue(name, out var v)) return Values.Normalize(v);
-                foreach (var kv in dict)
-                    if (string.Equals(kv.Key, name, StringComparison.OrdinalIgnoreCase)) return Values.Normalize(kv.Value);
-                return null;
+                return Values.TryGet(dict, name, out var v) ? Values.Normalize(v) : null;
             case List<object?> list:
                 // table.column → list of that column's values across all rows
                 return list.Select(item => Member(item, name)).ToList();

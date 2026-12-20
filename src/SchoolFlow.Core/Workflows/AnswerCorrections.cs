@@ -74,7 +74,7 @@ public static class AnswerCorrections
         var named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (alreadyApproved)
             foreach (var f in ResubmitGuard.Increased(list, before, after))
-                if (named.Add(f.Key)) blocks.Add($"{Label(f)} went up after it was approved");
+                if (named.Add(f.Key)) blocks.Add($"{ResubmitGuard.Label(f)} went up after it was approved");
         var routing = ResubmitGuard.RoutingNames(flow, current.Id);
         routing.UnionWith(ResubmitGuard.StepNames(current));
         // #118: and what the steps still to come read, so a correction cannot skip a later approval or pick its approver.
@@ -83,10 +83,8 @@ public static class AnswerCorrections
         {
             var changed = !ResubmitGuard.SameAnswer(field, before.TryGetValue(field.Key, out var o) ? o : null, after.TryGetValue(field.Key, out var n) ? n : null);
             if (changed && named.Add(field.Key))
-                blocks.Add($"{Label(field)} decides who approves or where the request goes");
+                blocks.Add($"{ResubmitGuard.Label(field)} decides who approves or where the request goes");
         }
         return blocks;
     }
-
-    private static string Label(FieldDef field) => string.IsNullOrWhiteSpace(field.Label) ? field.Key : field.Label.Trim();
 }

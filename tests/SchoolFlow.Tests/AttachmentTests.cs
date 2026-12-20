@@ -107,9 +107,9 @@ public class AttachmentTests
 
         Assert.Equal(RunStatus.Completed, state.Status);
         Assert.Equal("Files: a.pdf, gone.pdf, b.pdf", ((TicketCreate)fs.Calls[0].Payload).Subject);
-        var (ticketId, files) = ((long, IReadOnlyList<TicketFile>))fs.Calls.Single(c => c.Action == "attach_files").Payload;
+        var (ticketId, files) = ((long, IReadOnlyList<string>))fs.Calls.Single(c => c.Action == "attach_files").Payload;
         Assert.Equal(90001, ticketId);
-        Assert.Equal(new[] { "a.pdf", "b.pdf" }, files.Select(f => f.Name).ToArray());
+        Assert.Equal(new[] { "a.pdf", "b.pdf" }, files);
         Assert.Contains(state.NewEvents, e => e.Kind == "warning" && e.Message.Contains("gone.pdf (file missing)"));
     }
 

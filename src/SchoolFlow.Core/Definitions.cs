@@ -336,7 +336,13 @@ public sealed class PlaceDistricts
         return Aliases.TryGetValue(t, out var code) ? code : t;
     }
 
-    public bool Same(string? a, string? b) => string.Equals(CodeOf(a), CodeOf(b), StringComparison.OrdinalIgnoreCase);
+    /// <summary>Whether two districts match; someone in several districts has them listed with commas ("BCTS, BA"), and any pair will do (queue #137).</summary>
+    public bool Same(string? a, string? b)
+    {
+        bool Eq(string? x, string? y) => string.Equals(CodeOf(x), CodeOf(y), StringComparison.OrdinalIgnoreCase);
+        string[] Parts(string? s) => (s ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        return Eq(a, b) || Parts(a).Any(x => Parts(b).Any(y => Eq(x, y)));
+    }
 }
 
 public sealed class RuleDef

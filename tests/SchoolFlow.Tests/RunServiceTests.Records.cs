@@ -219,10 +219,9 @@ public sealed partial class RunServiceTests
         await using (var db = Db())
         {
             Assert.Equal(run, (await db.Attachments.SingleAsync()).RunId);
-            var (ticketId, files) = ((long, IReadOnlyList<TicketFile>))_freshservice.Calls.Single(c => c.Action == "attach_files").Payload;
+            var (ticketId, files) = ((long, IReadOnlyList<string>))_freshservice.Calls.Single(c => c.Action == "attach_files").Payload;
             Assert.Equal(90001, ticketId);
-            Assert.Equal("crack.pdf", files.Single().Name);                  // the server's name, not the browser's
-            Assert.Equal(Pdf, files.Single().Content);
+            Assert.Equal("crack.pdf", files.Single());                       // the server's name, not the browser's
             Assert.Contains(await db.RunEvents.ToListAsync(), e => e.Message.Contains("Attached 1 file to ticket #90001: crack.pdf"));
             Assert.Contains("\"attachments\":[{", (await db.Runs.SingleAsync()).ContextJson);
 

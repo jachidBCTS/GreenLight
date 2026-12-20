@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using SchoolFlow.Core.Expressions;
 
 namespace SchoolFlow.Core.Workflows;
@@ -45,7 +44,6 @@ public static class ChainValue
 {
     public const int MaxSteps = 10;
     public const int MaxApproversPerStep = 10;
-    private static readonly Regex EmailPattern = new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.Compiled, TimeSpan.FromMilliseconds(100));
 
     /// <summary>
     /// Cleans a chain supplied by a person (form field or saved template). Problems are added to
@@ -75,14 +73,14 @@ public static class ChainValue
             var approvers = new List<object?>();
             foreach (var entry in entries.Select(e => e.Trim().ToLowerInvariant()).Where(e => e.Length > 0).Distinct())
             {
-                if (entry.Length > 320 || !EmailPattern.IsMatch(entry))
+                if (entry.Length > 320 || !Emails.IsEmail(entry))
                 {
                     errors.Add($"{name}: '{(entry.Length > 60 ? entry[..60] + "…" : entry)}' is not an email address.");
                     continue;
                 }
-                if (allowedDomains is { Count: > 0 } && !allowedDomains.Contains(entry[(entry.LastIndexOf('@') + 1)..]))
+                if (!Emails.DomainAllowed(entry, allowedDomains))
                 {
-                    errors.Add($"{name}: '{entry}' is not a district address. Approvers must use {string.Join(" or ", allowedDomains.Select(d => "@" + d))}.");
+                    errors.Add($"{name}: '{entry}' is not a district address. Approvers must use {string.Join(" or ", allowedDomains!.Select(d => "@" + d))}.");
                     continue;
                 }
                 if (submitterEmail is not null && string.Equals(entry, submitterEmail, StringComparison.OrdinalIgnoreCase))
@@ -134,11 +132,5 @@ public static class ChainValue
     public static bool IsChain(object? value) =>
         value is Dictionary<string, object?> record && Get(record, "steps") is List<object?>;
 
-    internal static object? Get(Dictionary<string, object?> record, string key)
-    {
-        if (record.TryGetValue(key, out var value)) return value;
-        foreach (var kv in record)
-            if (string.Equals(kv.Key, key, StringComparison.OrdinalIgnoreCase)) return kv.Value;
-        return null;
-    }
+    internal static object? Get(Dictionary<string, object?> record, string key) => Values.TryGet(record, key, out var v) ? v : null;
 }

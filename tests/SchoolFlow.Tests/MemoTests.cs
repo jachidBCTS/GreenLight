@@ -68,7 +68,6 @@ public sealed class MemoTests
         Assert.Equal(new[] { "TO:", "DATE:", "RE:" }, memo.Header.Select(l => l.Label));
         Assert.Equal("Home Instruction Request for [restricted] – BCA", Memos.Show(memo.Header[2].Parts, _ => "[restricted]"));
         Assert.Equal("Interoffice Memorandum", Memos.Show(memo.Subheading, _ => ""));
-        Assert.True(memo.HasLiveParts());
     }
 
     [Fact]

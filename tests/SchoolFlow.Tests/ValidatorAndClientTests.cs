@@ -30,6 +30,19 @@ public class DefinitionValidatorTests
     public void ValidDefinition_HasNoIssues() => Assert.Empty(DefinitionValidator.Validate(Valid()));
 
     [Fact]
+    public void A_loop_through_a_table_column_is_reported()   // queue #143
+    {
+        var def = Valid();
+        def.Form.Fields.Add(new FieldDef { Key = "items", Label = "Items", Type = FieldTypes.Table, Columns = new()
+        {
+            new ColumnDef { Key = "amount", Label = "Amount", Type = FieldTypes.Number },
+            new ColumnDef { Key = "share", Label = "Share", Type = FieldTypes.Calculated, Formula = "amount / grand" },
+        } });
+        def.Form.Fields.Add(new FieldDef { Key = "grand", Label = "Grand total", Type = FieldTypes.Calculated, Formula = "SUM(items.amount)" });
+        Assert.Contains(DefinitionValidator.Validate(def), i => i.IsError && i.Message.Contains("circular"));
+    }
+
+    [Fact]
     public void FormProblems_AreReported()
     {
         var def = Valid();
