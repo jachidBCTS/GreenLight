@@ -67,7 +67,7 @@ public sealed partial class RunServiceTests
         var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection()
             .AddSingleton(Links(db)).BuildServiceProvider();
         var memory = new MemoryCache(new MemoryCacheOptions());
-        var controller = new FormsController(db, Service(db), _freshservice, Files(db), new SchoolCalendar(db, memory),
+        var controller = new FormsController(db, Service(db), _freshservice, Files(db),
             new DomainPolicy(new ConfigurationBuilder().Build()), memory)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = Person7("admin@school.org", Roles.Admin), RequestServices = services } },

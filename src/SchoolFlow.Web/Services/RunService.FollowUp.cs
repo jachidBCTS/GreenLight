@@ -202,7 +202,8 @@ public sealed partial class RunService
                 // Still waiting: remember that we looked, without disturbing anything else about the run. No
                 // Version++ on purpose (queue #83): a webhook arriving for the same run at that moment must still win.
                 run.LastPolledAt = nowUtc;
-                await _db.SaveChangesAsync(ct);
+                try { await _db.SaveChangesAsync(ct); }
+                catch (DbUpdateConcurrencyException) { DetachChanges(); }
                 continue;
             }
             run.LastPolledAt = nowUtc;

@@ -58,6 +58,10 @@ public static class UserExtensions
 
     public static bool IsBuilder(this ClaimsPrincipal user) => user.IsInRole(Roles.Builder) || user.IsInRole(Roles.Admin);
     public static bool IsAdmin(this ClaimsPrincipal user) => user.IsInRole(Roles.Admin);
+
+    /// <summary>The emails listed under Auth:Admins in the server's settings (trimmed, blanks left out).</summary>
+    public static string[] ConfiguredAdmins(this IConfiguration config) =>
+        (config.GetSection("Auth:Admins").Get<string[]>() ?? Array.Empty<string>()).Where(a => !string.IsNullOrWhiteSpace(a)).Select(a => a.Trim()).ToArray();
 }
 
 /// <summary>
@@ -112,9 +116,7 @@ public sealed class RoleClaimsTransformation : IClaimsTransformation
         return principal;
     }
 
-    private bool IsConfiguredAdmin(string email) =>
-        (_config.GetSection("Auth:Admins").Get<string[]>() ?? Array.Empty<string>())
-        .Any(a => string.Equals(a?.Trim(), email, StringComparison.OrdinalIgnoreCase));
+    private bool IsConfiguredAdmin(string email) => _config.ConfiguredAdmins().Contains(email, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Records that the person was seen (name, groups, Entra role) and returns the role set for them by hand.</summary>
     private async Task<string> TouchUserAsync(string email, string name, HashSet<string> groups, string entraRole)

@@ -159,9 +159,6 @@ public sealed partial class RunService
         (await _db.Teams.AsNoTracking().ToListAsync(ct))
         .ToDictionary(t => t.Name, t => (IReadOnlyList<string>)t.MemberList.ToList(), StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Active departments (id → name), the list a Department field accepts.</summary>
-    public Task<Dictionary<long, string>> ActiveDepartmentsAsync(CancellationToken ct) => _calendar.ActiveDepartmentsAsync(ct);
-
     public static Dictionary<string, object?> SubmitterRecord(string email, string name)
     {
         var record = Values.NewDict();
@@ -170,8 +167,29 @@ public sealed partial class RunService
         return record;
     }
 
-    /// <summary>Active locations (id → name), the list a Location field accepts.</summary>
-    public Task<Dictionary<long, string>> ActiveLocationsAsync(CancellationToken ct) => _calendar.ActiveLocationsAsync(ct);
+    /// <summary>
+    /// Queue #148: checks a form's answers with everything the check looks up, the one copy of this set-up (sending,
+    /// resubmitting, correcting, and the live check while filling in). <paramref name="email"/> is who is filling it in.
+    /// <paramref name="linkTest"/> null: student and "Earlier request" answers are taken as given, not checked against
+    /// <paramref name="email"/>'s own access (the builder's preview; an approver correcting the requester's answers).
+    /// </summary>
+    public async Task<FormResult> EvaluateFormAsync(FormDefinition form, IDictionary<string, object?> input, string email,
+        string submitterEmail, string submitterName, IReadOnlyDictionary<string, AttachmentInfo>? attachments, bool? linkTest, CancellationToken ct,
+        IDictionary<string, object?>? locked = null, int? exceptRunId = null, bool applyDefaults = false)
+    {
+        var ambient = Values.NewDict();
+        ambient["submitter"] = SubmitterRecord(submitterEmail, submitterName);
+        ambient["rates"] = await _calendar.RatesAsync(ct);
+        return FormEvaluator.Evaluate(form, input, ambient, applyDefaults: applyDefaults,
+            departments: await _calendar.ActiveDepartmentsAsync(ct), locations: await _calendar.ActiveLocationsAsync(ct),
+            attachments: attachments, closedDays: await _calendar.ClosedDaysAsync(ct),
+            students: linkTest is null ? null : await new AccessService(_db, _roster).StudentsForAsync(form, input, email, ct, _scope),
+            allowedDomains: _domains,
+            perDiem: _perDiem is null ? null : await _perDiem.DirectoryForAsync(form, input, ct),
+            staff: await StaffForAsync(form.Fields, input, ct, email, submitterEmail), places: await _calendar.PlacesAsync(ct), locked: locked,
+            // Queue #107: a request being edited keeps the earlier request it had picked (its locked answers).
+            links: linkTest is bool test ? await Links.DirectoryAsync(form, input, email, test, ct, kept: locked, exceptRunId: exceptRunId) : null);
+    }
 
     // ---- starting --------------------------------------------------------------------
 
@@ -182,17 +200,7 @@ public sealed partial class RunService
     {
         // The approvers' signature lines are read-only for the requester (queue #49).
         var def = ApproverSignatures.LockForRequester(Json.ParseDefinition((test ? workflow.DraftJson : workflow.PublishedJson) ?? "{}"));
-        var ambient = Values.NewDict();
-        ambient["submitter"] = SubmitterRecord(email, name);
-        ambient["rates"] = await _calendar.RatesAsync(ct);
-        var form = FormEvaluator.Evaluate(def.Form, input, ambient, departments: await ActiveDepartmentsAsync(ct),
-            locations: await ActiveLocationsAsync(ct),
-            attachments: await _attachments.PendingForAsync(email, workflow.Id, ct),
-            closedDays: await _calendar.ClosedDaysAsync(ct),
-            students: await new AccessService(_db, _roster).StudentsForAsync(def.Form, input, email, ct, _scope), allowedDomains: _domains,
-            perDiem: _perDiem is null ? null : await _perDiem.DirectoryForAsync(def.Form, input, ct),
-            staff: await StaffForAsync(def.Form.Fields, input, ct, email), places: await _calendar.PlacesAsync(ct),
-            links: await Links.DirectoryAsync(def.Form, input, email, test, ct));
+        var form = await EvaluateFormAsync(def.Form, input, email, email, name, await _attachments.PendingForAsync(email, workflow.Id, ct), test, ct);
         DistrictAddresses.Check(def, form, _domains);
         if (!form.IsValid) return (form, null);
 
@@ -397,9 +405,16 @@ public sealed partial class RunService
         catch (DbUpdateConcurrencyException)
         {
             _log.LogWarning("Run {RunId} was changed concurrently; discarding this update", run.Id);
-            _db.ChangeTracker.Clear();
+            DetachChanges();
             return false;
         }
+    }
+
+    /// <summary>Drops only the unsaved changes after a save clash, so the rest of a batch loop stays tracked (queue #136).</summary>
+    private void DetachChanges()
+    {
+        foreach (var entry in _db.ChangeTracker.Entries().Where(e => e.State != EntityState.Unchanged).ToList())
+            entry.State = EntityState.Detached;
     }
 
     /// <summary>Stand-ins named by approvers who are away today. Never the requester, and never someone already asked.</summary>

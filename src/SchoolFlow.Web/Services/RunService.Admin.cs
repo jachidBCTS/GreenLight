@@ -192,11 +192,7 @@ public sealed partial class RunService
                 await _db.SaveChangesAsync(ct);
                 dropped++;
             }
-            catch (DbUpdateConcurrencyException)
-            {
-                foreach (var entry in _db.ChangeTracker.Entries().Where(e => e.State != EntityState.Unchanged).ToList())
-                    entry.State = EntityState.Detached;
-            }
+            catch (DbUpdateConcurrencyException) { DetachChanges(); }
         }
         return dropped;
     }

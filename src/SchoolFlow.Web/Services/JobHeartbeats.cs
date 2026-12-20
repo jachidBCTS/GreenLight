@@ -24,6 +24,9 @@ public sealed class JobHeartbeats
         new Job(PdfSaving, "Saving PDFs to network folders", "Saves a PDF of each finished request whose form says to, in its network folder (tries again if it fails).", TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30)),
     };
 
+    /// <summary>A job's timing; every background worker reads its timing from <see cref="Jobs"/> (queue #152).</summary>
+    public static Job For(string key) => Jobs.First(j => j.Key == key);
+
     public sealed record Beat(DateTime AtUtc, bool Ok, string Summary);
 
     private readonly ConcurrentDictionary<string, Beat> _beats = new();

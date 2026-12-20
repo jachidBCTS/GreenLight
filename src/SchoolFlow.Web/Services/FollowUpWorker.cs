@@ -21,11 +21,13 @@ public sealed class FollowUpWorker : BackgroundService
         try { await _health.WaitUntilReadyAsync(stoppingToken); }
         catch (OperationCanceledException) { return; }
         var pass = 0;
+        var (tickets, followUp) = (JobHeartbeats.For(JobHeartbeats.Tickets), JobHeartbeats.For(JobHeartbeats.FollowUp));
+        var followUpEvery = (int)(followUp.Every / tickets.Every); // reminders run every so many ticket checks
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                await Task.Delay(TimeSpan.FromMinutes(pass == 0 ? 2 : 15), stoppingToken); // first pass shortly after start-up
+                await Task.Delay(pass == 0 ? tickets.FirstAfter : tickets.Every, stoppingToken); // first pass shortly after start-up
                 if (_health.IsDown) continue; // the outage is reported once by DatabaseHealth; try again next time
                 using var scope = _scopes.CreateScope();
                 var runs = scope.ServiceProvider.GetRequiredService<RunService>();
@@ -59,7 +61,7 @@ public sealed class FollowUpWorker : BackgroundService
                 {
                     _log.LogWarning(ex, "Could not fill in requesters' buildings");
                 }
-                if (pass % 4 == 0)
+                if (pass % followUpEvery == 0)
                 {
                     try
                     {

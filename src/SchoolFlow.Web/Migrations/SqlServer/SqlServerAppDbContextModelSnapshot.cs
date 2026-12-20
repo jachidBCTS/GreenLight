@@ -17,7 +17,7 @@ namespace SchoolFlow.Web.Migrations.SqlServer
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "8.0.34")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -1264,10 +1264,6 @@ namespace SchoolFlow.Web.Migrations.SqlServer
 
                     b.Property<DateTime?>("LastPolledAt")
                         .HasColumnType("datetime2");
-
-                    b.Property<string>("LegacyDefinitionJson")
-                        .HasColumnType("nvarchar(max)")
-                        .HasColumnName("DefinitionJson");
 
                     b.Property<string>("LinksTo")
                         .IsRequired()

@@ -50,8 +50,6 @@ public static class DatabaseSetup
         var db = sp.GetRequiredService<AppDbContext>();
         var log = sp.GetRequiredService<ILoggerFactory>().CreateLogger("SchoolFlow.Database");
         Migrate(db, log);
-        // Once, after the update that shared definitions between runs: move older runs' own copies over.
-        SchoolFlow.Web.Services.DefinitionStore.MoveLegacy(db, log);
         SchoolFlow.Web.Services.SeedData.EnsureStarterWorkflows(db, sampleDepartments: sp.GetRequiredService<IWebHostEnvironment>().IsDevelopment());
         if (sp.GetRequiredService<IWebHostEnvironment>().IsDevelopment()) SchoolFlow.Web.Services.SeedData.EnsureExampleForeignRates(db);
         SchoolFlow.Web.Services.Categories.EnsureFromWorkflows(db);

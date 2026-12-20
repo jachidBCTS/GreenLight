@@ -88,6 +88,7 @@ public sealed partial class RunServiceTests
                 new Notification { UserEmail = "t@school.org", Title = "Read lately", CreatedAt = now.AddDays(-30), ReadAt = now.AddDays(-6) },
                 new Notification { UserEmail = "t@school.org", Title = "Never read", CreatedAt = now.AddDays(-60) },
                 new Notification { UserEmail = "t@school.org", Title = "Held for the summary", CreatedAt = now.AddDays(-30), ReadAt = now.AddDays(-9), EmailStatus = EmailStatus.Held });
+            db.WebhookLogs.AddRange(new WebhookLog { At = now.AddDays(-31), Summary = "old" }, new WebhookLog { At = now.AddDays(-29), Summary = "recent" });   // queue #144
             await db.SaveChangesAsync();
         }
         await using (var db = Db())
@@ -96,6 +97,7 @@ public sealed partial class RunServiceTests
             Assert.Equal(1, result.ReadNotifications);
             Assert.Equal(new[] { "Held for the summary", "Never read", "Read lately" },
                 (await db.Notifications.Select(n => n.Title).ToListAsync()).OrderBy(t => t));
+            Assert.Equal(new[] { "recent" }, await db.WebhookLogs.Select(l => l.Summary).ToListAsync());
         }
     }
 
@@ -254,7 +256,7 @@ public sealed partial class RunServiceTests
         db.FormDrafts.Add(new FormDraft { WorkflowId = 1, OwnerEmail = "t@school.org", ValuesJson = $"{{\"photos\":[{{\"id\":\"{inDraft.PublicId}\"}}]}}", CreatedAt = old, UpdatedAt = old });
         await db.SaveChangesAsync();
 
-        Assert.Equal(1, await files.RemoveAbandonedAsync(AttachmentCleanupWorker.KeepUnsubmittedFor, DateTime.UtcNow, default));
+        Assert.Equal(1, await files.RemoveAbandonedAsync(AttachmentService.KeepUnsubmittedFor, DateTime.UtcNow, default));
         var left = await db.Attachments.AsNoTracking().Select(a => a.FileName).OrderBy(n => n).ToListAsync();
         Assert.Equal(new[] { "in-draft.pdf", "recent.pdf", "submitted.pdf" }, left.ToArray());
         Assert.False(File.Exists(Path.Combine(_uploads, abandoned.StoredName)));
@@ -281,7 +283,7 @@ public sealed partial class RunServiceTests
         abandoned.CreatedAt = old;
         await db.SaveChangesAsync();
 
-        Assert.Equal(1, await files.RemoveAbandonedAsync(AttachmentCleanupWorker.KeepUnsubmittedFor, DateTime.UtcNow, default));
+        Assert.Equal(1, await files.RemoveAbandonedAsync(AttachmentService.KeepUnsubmittedFor, DateTime.UtcNow, default));
         Assert.False(await db.Attachments.AnyAsync(a => a.Id == abandoned.Id));
         Assert.False(File.Exists(Path.Combine(_uploads, abandoned.StoredName)));
         Assert.Equal(500, await db.Attachments.CountAsync());
