@@ -141,8 +141,7 @@ public sealed class ViewAsService
         var db = context.RequestServices.GetRequiredService<AppDbContext>();
         var user = await db.Users.AsNoTracking().FirstAsync(u => u.Email == session.TargetEmail);
         var groups = user.Groups.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(g => g.Trim().ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
-        var configuredAdmin = (_config.GetSection("Auth:Admins").Get<string[]>() ?? Array.Empty<string>())
-            .Any(a => string.Equals(a?.Trim(), user.Email, StringComparison.OrdinalIgnoreCase));
+        var configuredAdmin = _config.ConfiguredAdmins().Contains(user.Email, StringComparer.OrdinalIgnoreCase);
         var grants = await context.RequestServices.GetRequiredService<GroupDirectory>().RoleGrantsAsync();
         var role = RoleResolver.Resolve(Array.IndexOf(Roles.All, user.Role) >= 0 ? user.Role : Roles.Staff, configuredAdmin, user.EntraRole, groups, grants).Role;
 

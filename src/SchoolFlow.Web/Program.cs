@@ -237,10 +237,14 @@ var attachmentSettings = new AttachmentSettings(config, builder.Environment.Cont
 Directory.CreateDirectory(attachmentSettings.Folder); // fail at start-up, not on someone's first upload, if the folder cannot be made
 builder.Services.AddSingleton(attachmentSettings);
 builder.Services.AddScoped<AttachmentService>();
-builder.Services.AddHostedService<AttachmentCleanupWorker>();
+builder.Services.AddSingleton<IHostedService>(sp => ActivatorUtilities.CreateInstance<DailyJobWorker>(sp, JobHeartbeats.Uploads,
+    async (IServiceProvider s, CancellationToken ct) => await s.GetRequiredService<AttachmentService>().RemoveAbandonedAsync(AttachmentService.KeepUnsubmittedFor, DateTime.UtcNow, ct) is var removed and > 0
+        ? $"Last run removed {removed} file(s)." : ""));
 builder.Services.AddScoped(sp => new RetentionService(sp.GetRequiredService<AppDbContext>(), sp.GetRequiredService<AttachmentService>(), sp.GetRequiredService<IConfiguration>())
     { Definitions = sp.GetRequiredService<DefinitionStore>() });
-builder.Services.AddHostedService<RetentionWorker>();
+builder.Services.AddSingleton<IHostedService>(sp => ActivatorUtilities.CreateInstance<DailyJobWorker>(sp, JobHeartbeats.Retention,
+    async (IServiceProvider s, CancellationToken ct) => await s.GetRequiredService<RetentionService>().PurgeAsync(DateTime.UtcNow, ct) is { Any: true } result
+        ? $"Last run deleted {result.Requests} old and {result.TestRequests} test request(s)." : ""));
 
 builder.Services.AddSingleton<DefinitionStore>();
 builder.Services.AddScoped<RunService>();

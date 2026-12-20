@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
 using SchoolFlow.Core;
 using SchoolFlow.Core.Forms;
 using SchoolFlow.Core.Workflows;
@@ -21,36 +20,9 @@ public sealed partial class RunServiceTests
         var runs = await db.Runs.Where(r => r.Id == first || r.Id == second).ToListAsync();
         Assert.All(runs, r => Assert.NotNull(r.DefinitionId));
         Assert.Single(runs.Select(r => r.DefinitionId).Distinct());                 // one stored copy for both
-        Assert.All(runs, r => Assert.Null(r.LegacyDefinitionJson));
         Assert.Throws<InvalidOperationException>(() => runs[0].DefinitionJson);     // never read without loading it
         await new DefinitionStore().FillAsync(db, runs);
         Assert.Contains(Json.ParseDefinition(runs[0].DefinitionJson).Form.Fields, f => f.Key == "dest_zip");
-    }
-
-    [Fact]
-    public async Task OlderRequests_WithTheirOwnCopy_AreMovedToSharedDefinitions()
-    {
-        var (runId, _) = await SubmitTravelAsync("Bergen County Technical Schools", input => input["registration"] = 100m);
-        await using (var db = Db())
-        {
-            // As a request from before the change looked: its own copy, no shared definition.
-            var run = await db.Runs.SingleAsync(r => r.Id == runId);
-            await new DefinitionStore().FillAsync(db, run);
-            run.LegacyDefinitionJson = run.DefinitionJson;
-            run.DefinitionId = null;
-            await db.SaveChangesAsync();
-            db.RunDefinitions.RemoveRange(db.RunDefinitions);
-            await db.SaveChangesAsync();
-        }
-        await using (var db = Db())
-            Assert.Equal(1, DefinitionStore.MoveLegacy(db, NullLogger.Instance));
-        await using var check = Db();
-        var moved = await check.Runs.SingleAsync(r => r.Id == runId);
-        Assert.NotNull(moved.DefinitionId);
-        Assert.Null(moved.LegacyDefinitionJson);
-        await using (var again = Db()) Assert.Equal(0, DefinitionStore.MoveLegacy(again, NullLogger.Instance));   // once only
-        // and the request still works: an approver can act on it.
-        await DecideAsync(runId, "principal@example.org");
     }
 
     private sealed class CountingRoster : IStudentRoster

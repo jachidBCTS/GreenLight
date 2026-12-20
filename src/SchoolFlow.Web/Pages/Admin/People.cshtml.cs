@@ -44,8 +44,7 @@ public class PeopleModel : PageModel
 
     public async Task OnGetAsync()
     {
-        ConfigAdmins = new HashSet<string>((_config.GetSection("Auth:Admins").Get<string[]>() ?? Array.Empty<string>())
-            .Where(a => !string.IsNullOrWhiteSpace(a)).Select(a => a.Trim()), StringComparer.OrdinalIgnoreCase);
+        ConfigAdmins = new HashSet<string>(_config.ConfiguredAdmins(), StringComparer.OrdinalIgnoreCase);
         Groups = await _db.DirectoryGroups.AsNoTracking().OrderBy(g => g.Name).ToListAsync();
 
         var query = _db.Users.AsNoTracking();

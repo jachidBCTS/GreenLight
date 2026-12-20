@@ -203,7 +203,6 @@ public sealed partial class RunServiceTests
         {
             await using var db = Db();
             var controller = new SchoolFlow.Web.Controllers.FormsController(db, Service(db), _freshservice, Files(db),
-                new SchoolCalendar(db, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions())),
                 new DomainPolicy(new ConfigurationBuilder().Build()), new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()))
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = Person7(email) } },

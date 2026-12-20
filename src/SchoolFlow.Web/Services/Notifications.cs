@@ -235,8 +235,7 @@ public sealed class NotificationService
     public async Task<List<string>> AdminEmailsAsync(CancellationToken ct)
     {
         var admins = await _db.Users.AsNoTracking().Where(u => u.Role == Roles.Admin).Select(u => u.Email).ToListAsync(ct);
-        admins.AddRange((_config.GetSection("Auth:Admins").Get<string[]>() ?? Array.Empty<string>())
-            .Where(a => !string.IsNullOrWhiteSpace(a)).Select(a => a.Trim().ToLowerInvariant()));
+        admins.AddRange(_config.ConfiguredAdmins().Select(a => a.ToLowerInvariant()));
         return admins.Distinct().ToList();
     }
 
@@ -301,7 +300,7 @@ public sealed class EmailOutboxWorker : BackgroundService
                 _beats.Failed(JobHeartbeats.Email, ex);
                 _log.LogError(ex, "Email outbox pass failed");
             }
-            try { await Task.Delay(TimeSpan.FromSeconds(15), stoppingToken); }
+            try { await Task.Delay(JobHeartbeats.For(JobHeartbeats.Email).Every, stoppingToken); }
             catch (OperationCanceledException) { break; }
         }
     }
@@ -350,8 +349,10 @@ public sealed class EmailOutboxWorker : BackgroundService
         var today = local.Date;
         if (local.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday || closed.Contains(today)) return 0;
         var minute = local.Hour * 60 + local.Minute;
-        var due = await db.Users.Where(u => u.DigestMinute != null && u.DigestMinute <= minute && (u.DigestSentOn == null || u.DigestSentOn < today))
-            .Take(50).ToListAsync(ct);
+        // Only people with a held email ready to go, in a fixed order, so people with nothing to send never fill the 50 (queue #155).
+        var due = await db.Users.Where(u => u.DigestMinute != null && u.DigestMinute <= minute && (u.DigestSentOn == null || u.DigestSentOn < today)
+                && db.Notifications.Any(n => n.UserEmail == u.Email && n.EmailStatus == EmailStatus.Held && (n.EmailNextAttemptAt == null || n.EmailNextAttemptAt <= nowUtc)))
+            .OrderBy(u => u.Email).Take(50).ToListAsync(ct);
         string? district = null;
         var sent = 0;
         foreach (var user in due)

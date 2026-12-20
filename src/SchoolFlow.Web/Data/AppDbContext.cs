@@ -61,12 +61,9 @@ public class WorkflowRun
     public int WorkflowVersion { get; set; }
     /// <summary>
     /// The definition this run started with, so later edits never change a run in flight. Shared: every
-    /// run on the same version points at one <see cref="RunDefinition"/> row. Null only on runs from before
-    /// that change until <see cref="SchoolFlow.Web.Services.DefinitionStore.MoveLegacy"/> has moved them (on start).
+    /// run on the same version points at one <see cref="RunDefinition"/> row.
     /// </summary>
     public int? DefinitionId { get; set; }
-    /// <summary>Where each run's own copy used to be kept (column "DefinitionJson"). Emptied on start; never read otherwise.</summary>
-    public string? LegacyDefinitionJson { get; set; }
     private string? _definitionJson;
     /// <summary>
     /// The definition's JSON, filled in by <see cref="SchoolFlow.Web.Services.DefinitionStore"/> after loading
@@ -767,7 +764,6 @@ public class AppDbContext : DbContext
             e.HasIndex(x => x.DepartmentId);
             e.HasIndex(x => x.SubmitterEmail);
             e.HasIndex(x => x.CreatedAt);                       // reports by date
-            e.Property(x => x.LegacyDefinitionJson).HasColumnName("DefinitionJson");
             e.HasOne<RunDefinition>().WithMany().HasForeignKey(x => x.DefinitionId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => x.WaitingTicketId);
             e.HasIndex(x => new { x.WorkflowId, x.TriggerTicketId });

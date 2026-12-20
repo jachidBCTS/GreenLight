@@ -64,17 +64,8 @@ public sealed partial class RunService
         if (run.Status != RunStatus.ChangesRequested) return (null, ActionResult.Fail("This request is not waiting for changes."));
 
         var def = ApproverSignatures.LockForRequester(Json.ParseDefinition(run.DefinitionJson));
-        var ambient = Values.NewDict();
-        ambient["submitter"] = SubmitterRecord(email, run.SubmitterName);
-        ambient["rates"] = await _calendar.RatesAsync(ct);
-        var form = FormEvaluator.Evaluate(def.Form, input, ambient, departments: await ActiveDepartmentsAsync(ct), locations: await ActiveLocationsAsync(ct),
-            attachments: await _attachments.UsableForRunAsync(email, run, ct), closedDays: await _calendar.ClosedDaysAsync(ct),
-            students: await new AccessService(_db, _roster).StudentsForAsync(def.Form, input, email, ct, _scope), allowedDomains: _domains,
-            perDiem: _perDiem is null ? null : await _perDiem.DirectoryForAsync(def.Form, input, ct),
-            staff: await StaffForAsync(def.Form.Fields, input, ct, email), places: await _calendar.PlacesAsync(ct),
-            locked: Json.ToValues(run.ContextJson),   // read-only answers keep what the request was submitted with
-            // Queue #107: the same earlier request keeps the answers it had when picked.
-            links: await Links.DirectoryAsync(def.Form, input, email, run.IsTest, ct, kept: Json.ToValues(run.ContextJson), exceptRunId: run.Id));
+        var form = await EvaluateFormAsync(def.Form, input, email, email, run.SubmitterName, await _attachments.UsableForRunAsync(email, run, ct), run.IsTest, ct,
+            locked: Json.ToValues(run.ContextJson), exceptRunId: run.Id);   // read-only answers keep what the request was submitted with
         DistrictAddresses.Check(def, form, _domains);
         if (!form.IsValid) return (form, ActionResult.Fail("Please fix the highlighted fields."));
 

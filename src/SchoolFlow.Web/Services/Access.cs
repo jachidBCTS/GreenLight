@@ -113,6 +113,21 @@ public sealed class AccessService
         return workflow.AudienceList.Any(mine.Contains);
     }
 
+    /// <summary>
+    /// Queue #148: the form this person is filling in, with the definition as the requester sees it (approvers' signature
+    /// lines read-only, queue #49). Live: a published, switched-on form they may submit. Test (queue #28): a form workflow
+    /// they manage, whether or not it is published or open; its draft is used. Anything else looks like a missing form.
+    /// </summary>
+    public async Task<(Workflow Workflow, WorkflowDefinition Definition)?> FormToFillAsync(ClaimsPrincipal user, int workflowId, bool test, CancellationToken ct = default)
+    {
+        var workflow = await _db.Workflows.AsNoTracking().FirstOrDefaultAsync(w => w.Id == workflowId, ct);
+        if (workflow is null) return null;
+        var def = SchoolFlow.Core.Workflows.ApproverSignatures.LockForRequester(Json.ParseDefinition((test ? workflow.DraftJson : workflow.PublishedJson) ?? "{}"));
+        var allowed = test ? def.Trigger.Type == TriggerTypes.Form && CanManage(user, workflow)
+            : workflow.IsLive && workflow.TriggerType == TriggerTypes.Form && CanSubmit(user, workflow);
+        return allowed ? (workflow, def) : null;
+    }
+
     /// <summary>IDs of departments where this person is a final approver.</summary>
     public async Task<List<long>> DepartmentsApprovedByAsync(ClaimsPrincipal user, CancellationToken ct = default)
     {
