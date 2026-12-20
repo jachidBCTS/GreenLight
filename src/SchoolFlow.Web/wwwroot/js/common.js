@@ -247,7 +247,7 @@
   // Instructions sit behind a small "i" next to the heading or label they belong to, and open on
   // hover, on keyboard focus, or with a tap (which keeps them open until tapped again, Escape, or a tap
   // elsewhere). Pages mark them with data-tip (data-tip="page" ties one to the page title); scripts use
-  // SF.tip(content) or SF.tipify(root), which turns help paragraphs (.b-help, .sf-help) into tips.
+  // SF.tip(content); help paragraphs (.b-help, .sf-help) added to the page become tips by themselves.
   let tipUid = 0;
   let pinned = null;
   function tip(content) {
@@ -353,7 +353,7 @@
     });
   }
 
-  window.SF = { api, h, debounce, toast, toastAfterLoad, tip, tipify };
+  window.SF = { api, h, debounce, toast, toastAfterLoad, tip, csrf };
   try {
     const pending = JSON.parse(sessionStorage.getItem('sf_toast') || 'null');
     sessionStorage.removeItem('sf_toast');
