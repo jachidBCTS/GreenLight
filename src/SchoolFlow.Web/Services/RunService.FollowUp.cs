@@ -190,7 +190,7 @@ public sealed partial class RunService
                 // Deleted in Freshservice: nothing will ever arrive, so say so instead of waiting forever.
                 state.Status = RunStatus.Failed;
                 state.Error = $"Freshservice ticket #{run.WaitingTicketId} no longer exists, so this request cannot continue. Cancel it, or retry after restoring the ticket.";
-                state.NewEvents.Add(new RunEvent(DateTime.Now, run.CurrentNodeId, "error", state.Error));
+                state.NewEvents.Add(new RunEvent(run.CurrentNodeId, "error", state.Error));
                 if (await TrySaveAsync(run, state, ct)) moved++;
                 continue;
             }

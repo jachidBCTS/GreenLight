@@ -18,7 +18,7 @@ public static class RunStatus
     public static bool IsWaitingOnPeople(string status) => status is WaitingApproval or WaitingTask;
 }
 
-public sealed record RunEvent(DateTime At, string? NodeId, string Kind, string Message);
+public sealed record RunEvent(string? NodeId, string Kind, string Message);
 
 public sealed class PendingApproval
 {
@@ -1027,7 +1027,7 @@ public sealed class WorkflowEngine
     }
 
     private void Log(RunState state, string? nodeId, string kind, string message) =>
-        state.NewEvents.Add(new RunEvent(_now(), nodeId, kind, message.Length > 2000 ? message[..2000] : message));
+        state.NewEvents.Add(new RunEvent(nodeId, kind, message.Length > 2000 ? message[..2000] : message));
 
     private static void MergeTicket(RunState state, Dictionary<string, object?> incoming)
     {

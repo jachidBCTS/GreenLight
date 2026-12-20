@@ -277,12 +277,12 @@ public sealed partial class RunService
         if (beforeFirstStep is not null) await beforeFirstStep(run.Id);
 
         var state = new RunState { Context = context, PrivateKeys = StudentData.KeysOf(def) };
-        state.NewEvents.Add(new RunEvent(DateTime.Now, null, "info",
+        state.NewEvents.Add(new RunEvent(null, "info",
             string.IsNullOrEmpty(run.SubmitterEmail) ? "Started by a Freshservice ticket event." : $"Submitted by {run.SubmitterName}."));
         if (run.IsTest)
-            state.NewEvents.Add(new RunEvent(DateTime.Now, null, "info",
+            state.NewEvents.Add(new RunEvent(null, "info",
                 "Test request, using the workflow's draft. Every approval, task and notification comes to you instead; help desk steps are pretend. It is deleted automatically after 7 days."));
-        if (warning is not null) state.NewEvents.Add(new RunEvent(DateTime.Now, null, "warning", warning));
+        if (warning is not null) state.NewEvents.Add(new RunEvent(null, "warning", warning));
         await (await EngineAsync(run, ct)).StartAsync(def.Flow, state, ct);
         await SaveAsync(run, state, ct);
         return run.Id;

@@ -152,7 +152,7 @@ public sealed partial class RunService
         if (task.StandsInFor(email) is { } original) who += $", standing in for {original}";
         else if (task.IsEscalatedTo(email)) who += ", after the step was escalated";
         else if (onBehalf) who += ", an admin acting on behalf of " + string.Join(", ", task.AssigneeList);
-        state.NewEvents.Add(new RunEvent(DateTime.Now, task.NodeId, "info",
+        state.NewEvents.Add(new RunEvent(task.NodeId, "info",
             $"Answers corrected by {who} at “{StepText(task.Title, task.Position)}”{Adjusted(labels)}{(note is null ? "" : $" — “{note}”")}."));
         _db.AuditEntries.Add(new AuditEntry
         {

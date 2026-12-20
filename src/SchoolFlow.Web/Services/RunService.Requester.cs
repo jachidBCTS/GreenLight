@@ -104,7 +104,7 @@ public sealed partial class RunService
         if (removedFiles.Count > 0)
         {
             _db.Attachments.RemoveRange(removedFiles);
-            state.NewEvents.Add(new RunEvent(DateTime.Now, state.CurrentNodeId, "info",
+            state.NewEvents.Add(new RunEvent(state.CurrentNodeId, "info",
                 $"Removed {removedFiles.Count} file{(removedFiles.Count == 1 ? "" : "s")} taken off the request: {string.Join(", ", removedFiles.Select(f => f.FileName))}."));
         }
 
@@ -121,10 +121,10 @@ public sealed partial class RunService
             run.DepartmentName = "";
         }
 
-        state.NewEvents.Add(new RunEvent(DateTime.Now, state.CurrentNodeId, "info",
+        state.NewEvents.Add(new RunEvent(state.CurrentNodeId, "info",
             $"Resubmitted with changes by {name}{Adjusted(adjusted)}."));
         if (PerDiemService.WarningFor(def.Form, form.Values) is string perDiemWarning)
-            state.NewEvents.Add(new RunEvent(DateTime.Now, state.CurrentNodeId, "warning", perDiemWarning));
+            state.NewEvents.Add(new RunEvent(state.CurrentNodeId, "warning", perDiemWarning));
         await (await EngineAsync(run, ct)).ReenterApprovalAsync(def.Flow, state, ct, restart);
         if (!await TrySaveAsync(run, state, ct))
             return (form, ActionResult.Fail("The request changed while you were editing. Refresh and try again."));
@@ -147,7 +147,7 @@ public sealed partial class RunService
         var state = await LoadAsync(run, ct);
         state.Status = RunStatus.Cancelled;
         state.PendingApproval = null;
-        state.NewEvents.Add(new RunEvent(DateTime.Now, null, "cancelled", $"Withdrawn by {name}."));
+        state.NewEvents.Add(new RunEvent(null, "cancelled", $"Withdrawn by {name}."));
         await NotifyAsync(run, approvers, $"Withdrawn: {run.Label}",
             $"{name} withdrew this request, so it no longer needs your decision.", $"/Requests/Detail/{run.Id}", ct,
             card: Card(run, "Withdrawn", EmailTones.Grey, $"{run.Label} was withdrawn",
