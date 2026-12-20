@@ -59,16 +59,9 @@ public sealed partial class RunService
             locked[field.Key] = now;
             full[field.Key] = editable.Contains(field.Key) && input.TryGetValue(field.Key, out var sent) ? sent : now;
         }
-        var ambient = Values.NewDict();
-        ambient["submitter"] = SubmitterRecord(run.SubmitterEmail, run.SubmitterName);
-        ambient["rates"] = await _calendar.RatesAsync(ct);
         var files = (await _db.Attachments.AsNoTracking().Where(a => a.RunId == run.Id).Select(a => new { a.PublicId, a.FileName, a.Size }).ToListAsync(ct))
             .ToDictionary(a => a.PublicId, a => new AttachmentInfo(a.PublicId, a.FileName, a.Size));
-        var result = FormEvaluator.Evaluate(form, full, ambient, departments: await ActiveDepartmentsAsync(ct), locations: await ActiveLocationsAsync(ct),
-            attachments: files, closedDays: await _calendar.ClosedDaysAsync(ct), allowedDomains: _domains,
-            perDiem: _perDiem is null ? null : await _perDiem.DirectoryForAsync(form, full, ct),
-            staff: await StaffForAsync(form.Fields, full, ct, email, run.SubmitterEmail), places: await _calendar.PlacesAsync(ct),
-            locked: locked);
+        var result = await EvaluateFormAsync(form, full, email, run.SubmitterEmail, run.SubmitterName, files, linkTest: null, ct, locked: locked);
         DistrictAddresses.Check(open.Definition, result, _domains);
         return (result, state);
     }
@@ -159,7 +152,7 @@ public sealed partial class RunService
         if (task.StandsInFor(email) is { } original) who += $", standing in for {original}";
         else if (task.IsEscalatedTo(email)) who += ", after the step was escalated";
         else if (onBehalf) who += ", an admin acting on behalf of " + string.Join(", ", task.AssigneeList);
-        state.NewEvents.Add(new RunEvent(DateTime.Now, task.NodeId, "info",
+        state.NewEvents.Add(new RunEvent(task.NodeId, "info",
             $"Answers corrected by {who} at “{StepText(task.Title, task.Position)}”{Adjusted(labels)}{(note is null ? "" : $" — “{note}”")}."));
         _db.AuditEntries.Add(new AuditEntry
         {

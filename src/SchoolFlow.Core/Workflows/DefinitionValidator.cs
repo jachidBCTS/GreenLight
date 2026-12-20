@@ -85,7 +85,7 @@ public static class DefinitionValidator
         {
             var rest = Regex.Replace(form.NotifyWhenDone, @"\[[^\]]*\]", " ");
             var odd = rest.Split(new[] { ',', ';', ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries)
-                .FirstOrDefault(p => !Regex.IsMatch(p, @"^[^@\s]+@[^@\s]+\.[^@\s]+$"));
+                .FirstOrDefault(p => !Emails.IsEmail(p));
             if (odd is not null)
                 issues.Add(new Issue("error", "form", null, $"“When a request is finished, also email”: '{odd}' is not an email address or a [Team name]."));
         }
@@ -196,19 +196,8 @@ public static class DefinitionValidator
 
         // Circular references between calculated fields / visibility rules.
         var valid = form.Fields.Where(f => IsValidKey(f.Key)).GroupBy(f => f.Key, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
-        var keys = new HashSet<string>(valid.Select(f => f.Key), StringComparer.OrdinalIgnoreCase);
-        FormEvaluator.TopologicalOrder(valid, f => f.Key, f =>
-        {
-            var refs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var src in new[] { f.VisibleWhen, f.Type == FieldTypes.Calculated ? f.Formula : null, f.Default })
-                if (!string.IsNullOrWhiteSpace(src) && Formula.TryParse(src, out var parsed, out _)) refs.UnionWith(parsed!.References);
-            // A per diem field reads its ZIP code and date fields (as the form evaluator orders it).
-            if (f.Type == FieldTypes.PerDiem && f.PerDiem is { } perDiem)
-                foreach (var key in new[] { perDiem.Zip, perDiem.Place, perDiem.From, perDiem.To })
-                    if (!string.IsNullOrWhiteSpace(key)) refs.Add(key.Trim());
-            if (!string.IsNullOrWhiteSpace(f.DistrictField)) refs.Add(f.DistrictField.Trim());
-            return refs.Where(keys.Contains);
-        }, out var cyclic);
+        var byKey = valid.ToDictionary(f => f.Key, StringComparer.OrdinalIgnoreCase);
+        FormEvaluator.TopologicalOrder(valid, f => f.Key, f => FormEvaluator.Dependencies(f, byKey), out var cyclic);
         foreach (var key in cyclic)
             issues.Add(new Issue("error", "form", key, $"'{key}' is part of a circular reference: its formula or show-when rule depends on itself, directly or through other fields."));
     }
@@ -281,9 +270,9 @@ public static class DefinitionValidator
                 continue;
             }
             if (Array.IndexOf(NodeTypes.Ports(from.Type), e.Port) < 0)
-                Error(from.Id, $"“{Name(from)}” has a connection from an output it does not have ('{e.Port}').");
+                Error(from.Id, $"“{WorkflowEngine.Name(from)}” has a connection from an output it does not have ('{e.Port}').");
             else if (!usedPorts.Add(from.Id + "\n" + e.Port))
-                Error(from.Id, $"“{Name(from)}” has two connections leaving the same output. Each output can go to one step.");
+                Error(from.Id, $"“{WorkflowEngine.Name(from)}” has two connections leaving the same output. Each output can go to one step.");
             if (to.Type == NodeTypes.Start) Error(to.Id, "Connections cannot lead back into the Start step.");
         }
 
@@ -300,11 +289,11 @@ public static class DefinitionValidator
             foreach (var f in n.Fields ?? new List<FieldDef>())
             {
                 var label = string.IsNullOrWhiteSpace(f.Label) ? f.Key : f.Label;
-                if (Array.IndexOf(FieldTypes.InTask, f.Type) < 0) { Error(n.Id, $"“{Name(n)}”: “{label}” is a kind of field a task cannot ask for."); continue; }
-                if (string.IsNullOrWhiteSpace(f.Label)) Error(n.Id, $"“{Name(n)}”: a field needs a label.");
-                if (!IsValidKey(f.Key)) Error(n.Id, $"“{Name(n)}”: “{label}” needs a key that starts with a letter and uses only letters, digits and underscores.");
+                if (Array.IndexOf(FieldTypes.InTask, f.Type) < 0) { Error(n.Id, $"“{WorkflowEngine.Name(n)}”: “{label}” is a kind of field a task cannot ask for."); continue; }
+                if (string.IsNullOrWhiteSpace(f.Label)) Error(n.Id, $"“{WorkflowEngine.Name(n)}”: a field needs a label.");
+                if (!IsValidKey(f.Key)) Error(n.Id, $"“{WorkflowEngine.Name(n)}”: “{label}” needs a key that starts with a letter and uses only letters, digits and underscores.");
                 else if (FieldTypes.IsLayout(f.Type)) continue;
-                else if (!known.Add(f.Key)) Error(n.Id, $"“{Name(n)}”: the key '{f.Key}' is already used by the form, another step or a reserved name. Choose a different key.");
+                else if (!known.Add(f.Key)) Error(n.Id, $"“{WorkflowEngine.Name(n)}”: the key '{f.Key}' is already used by the form, another step or a reserved name. Choose a different key.");
                 else taskFields.Add((n, f));
             }
         }
@@ -321,13 +310,13 @@ public static class DefinitionValidator
         foreach (var (n, f) in taskFields)
         {
             var label = string.IsNullOrWhiteSpace(f.Label) ? f.Key : f.Label;
-            if (FieldTypes.HasOptions(f.Type)) CheckOptions(f.Options, message => Error(n.Id, $"“{Name(n)}”, “{label}”: {message}"));
-            if (f.Min is decimal min && f.Max is decimal max && min > max) Error(n.Id, $"“{Name(n)}”, “{label}”: minimum is greater than maximum.");
+            if (FieldTypes.HasOptions(f.Type)) CheckOptions(f.Options, message => Error(n.Id, $"“{WorkflowEngine.Name(n)}”, “{label}”: {message}"));
+            if (f.Min is decimal min && f.Max is decimal max && min > max) Error(n.Id, $"“{WorkflowEngine.Name(n)}”, “{label}”: minimum is greater than maximum.");
             if (f.IsReadOnly && string.IsNullOrWhiteSpace(f.Default))
-                issues.Add(new Issue("warning", "flow", n.Id, $"“{Name(n)}”, “{label}” is read only but has no default value, so it will be blank the first time."));
+                issues.Add(new Issue("warning", "flow", n.Id, $"“{WorkflowEngine.Name(n)}”, “{label}” is read only but has no default value, so it will be blank the first time."));
             if (f.Type == FieldTypes.Calculated)
             {
-                if (string.IsNullOrWhiteSpace(f.Formula)) Error(n.Id, $"“{Name(n)}”, “{label}”: needs a formula.");
+                if (string.IsNullOrWhiteSpace(f.Formula)) Error(n.Id, $"“{WorkflowEngine.Name(n)}”, “{label}”: needs a formula.");
                 else CheckFormula(f.Formula, "flow", n.Id, $"“{label}” formula", known, issues);
             }
             foreach (var (source, what) in new[] { (f.VisibleWhen, "show-when"), (f.RequiredWhen, "required-when"), (f.Default, "default value") })
@@ -340,7 +329,7 @@ public static class DefinitionValidator
 
         foreach (var n in flow.Nodes)
         {
-            var name = Name(n);
+            var name = WorkflowEngine.Name(n);
             void Formula_(string key, string what, bool required)
             {
                 var src = n.Get(key);
@@ -574,7 +563,7 @@ public static class DefinitionValidator
                     if (byId.ContainsKey(e.To) && reached.Add(e.To)) queue.Enqueue(e.To);
             }
             foreach (var n in flow.Nodes.Where(n => !string.IsNullOrWhiteSpace(n.Id) && !reached.Contains(n.Id)))
-                Warn(n.Id, $"“{Name(n)}” is not connected to the flow and will never run.");
+                Warn(n.Id, $"“{WorkflowEngine.Name(n)}” is not connected to the flow and will never run.");
             if (!flow.Nodes.Any(n => reached.Contains(n.Id) && n.Type != NodeTypes.Start && n.Type != NodeTypes.End))
                 Warn(null, "The flow has no steps between Start and End, so submitting it does nothing.");
         }
@@ -594,8 +583,6 @@ public static class DefinitionValidator
         if (int.TryParse(n.Get("escalateDays").Trim(), out var escalate) && escalate > 0 && string.IsNullOrWhiteSpace(n.Get("escalateTo")))
             error(n.Id, $"“{name}”: say who to escalate to, or clear “Escalate after”.");
     }
-
-    private static string Name(NodeDef n) => string.IsNullOrWhiteSpace(n.Label) ? n.Type : n.Label!;
 
     private static void CheckFormula(string source, string area, string? target, string what, HashSet<string>? known, List<Issue> issues)
     {

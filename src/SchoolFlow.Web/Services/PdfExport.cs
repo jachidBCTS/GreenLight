@@ -514,11 +514,12 @@ public sealed class PdfExportWorker : BackgroundService
     {
         try { await _health.WaitUntilReadyAsync(stoppingToken); }
         catch (OperationCanceledException) { return; }
+        var job = JobHeartbeats.For(JobHeartbeats.PdfSaving);
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken);
+                await Task.Delay(job.Every, stoppingToken);
                 if (_health.IsDown) continue;
                 using var scope = _scopes.CreateScope();
                 var (saved, failed) = await scope.ServiceProvider.GetRequiredService<PdfExportService>().ProcessDueAsync(stoppingToken);

@@ -63,8 +63,7 @@ public sealed class DefinitionStore
             foreach (var d in await db.RunDefinitions.AsNoTracking().Where(d => batch.Contains(d.Id)).Select(d => new { d.Id, d.Hash, d.Json }).ToListAsync(ct))
                 Remember(d.Id, d.Hash, d.Json);
         foreach (var run in list)
-            run.DefinitionJson = run.DefinitionId is int id && _byId.TryGetValue(id, out var json) ? json
-                : run.LegacyDefinitionJson ?? "{}";   // a run not yet moved (only during the first start after the update)
+            run.DefinitionJson = run.DefinitionId is int id && _byId.TryGetValue(id, out var json) ? json : "{}";
     }
 
     public Task FillAsync(AppDbContext db, WorkflowRun? run, CancellationToken ct = default) => FillAsync(db, new[] { run }, ct);
@@ -74,45 +73,5 @@ public sealed class DefinitionStore
     {
         foreach (var id in ids)
             if (_byId.TryRemove(id, out var json)) _byHash.TryRemove(HashOf(json), out _);
-    }
-
-    /// <summary>
-    /// One-time move, run on start: runs that still carry their own copy of the definition (from before
-    /// definitions were shared) are pointed at the shared row and their copy is emptied. In batches, so a
-    /// large database is moved without holding much in memory. Does nothing once every run has moved.
-    /// </summary>
-    public static int MoveLegacy(AppDbContext db, ILogger logger)
-    {
-        var moved = 0;
-        var byHash = new Dictionary<string, int>();
-        while (true)
-        {
-            var batch = db.Runs.Where(r => r.DefinitionId == null).OrderBy(r => r.Id).Take(200).ToList();
-            if (batch.Count == 0) break;
-            foreach (var run in batch)
-            {
-                var json = string.IsNullOrEmpty(run.LegacyDefinitionJson) ? "{}" : run.LegacyDefinitionJson;
-                var hash = HashOf(json);
-                if (!byHash.TryGetValue(hash, out var id))
-                {
-                    id = db.RunDefinitions.Where(d => d.Hash == hash).Select(d => d.Id).FirstOrDefault();
-                    if (id == 0)
-                    {
-                        var row = new RunDefinition { Hash = hash, Json = json, CreatedAt = DateTime.UtcNow };
-                        db.RunDefinitions.Add(row);
-                        db.SaveChanges();
-                        id = row.Id;
-                    }
-                    byHash[hash] = id;
-                }
-                run.DefinitionId = id;
-                run.LegacyDefinitionJson = null;
-            }
-            db.SaveChanges();
-            db.ChangeTracker.Clear();
-            moved += batch.Count;
-        }
-        if (moved > 0) logger.LogInformation("Moved {Count} request(s) to shared definitions ({Distinct} distinct).", moved, byHash.Count);
-        return moved;
     }
 }

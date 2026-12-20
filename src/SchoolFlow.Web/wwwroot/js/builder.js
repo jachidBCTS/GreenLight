@@ -149,7 +149,9 @@
     toast('Undone.');
   }
 
+  let edits = 0; // bumped on every edit, so a save only clears dirty if nothing changed while it ran
   function markDirty() {
+    edits++;
     if (!state.dirty) { state.dirty = true; renderTop(); }
   }
   function clean(value) { return value === '' || value === undefined ? null : value; }
@@ -199,11 +201,12 @@
     if (state.saving) return;
     state.saving = true;
     renderTop();
+    const editsAtStart = edits;
     try {
       const result = publish
         ? await api('POST', '/api/builder/' + workflowId + '/publish', payload())
         : await api('PUT', '/api/builder/' + workflowId, payload());
-      state.dirty = false;
+      if (edits === editsAtStart) state.dirty = false;
       state.issues = result.issues || [];
       const errors = state.issues.filter((i) => i.severity === 'error').length;
       if (publish) {

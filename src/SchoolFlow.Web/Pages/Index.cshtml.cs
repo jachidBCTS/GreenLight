@@ -35,7 +35,11 @@ public class IndexModel : PageModel
         // Forms limited to particular groups only appear for their members (and the people who run them).
         var live = (await _db.Workflows.AsNoTracking()
             .Where(w => w.PublishedJson != null && w.IsEnabled && w.TriggerType == TriggerTypes.Form)
-            .OrderBy(w => w.Name).ToListAsync()).Where(w => AccessService.CanSubmit(User, w)).ToList();
+            .OrderBy(w => w.Name)
+            // Queue #151: only what the cards and the access check read (no draft JSON).
+            .Select(w => new Workflow { Id = w.Id, Name = w.Name, Description = w.Description, Category = w.Category, Color = w.Color,
+                PublishedJson = w.PublishedJson, IsEnabled = w.IsEnabled, TriggerType = w.TriggerType, Owners = w.Owners, AudienceGroups = w.AudienceGroups })
+            .ToListAsync()).Where(w => AccessService.CanSubmit(User, w)).ToList();
         // In the order set on Admin → Categories; anything not in that list after, then "Other".
         var order = await Categories.NamesAsync(_db);
         int Rank(string name) { var i = order.FindIndex(c => string.Equals(c, name, StringComparison.OrdinalIgnoreCase)); return i < 0 ? int.MaxValue : i; }
@@ -54,10 +58,7 @@ public class IndexModel : PageModel
             InProgress = await mine.CountAsync(r => r.Status != RunStatus.Completed && r.Status != RunStatus.Rejected && r.Status != RunStatus.Cancelled);
             CompletedThisMonth = await mine.CountAsync(r => r.Status == RunStatus.Completed && r.UpdatedAt >= monthStart);
         }
-        var needle = ";" + email + ";";
-        Pending = email.Length == 0 ? new() : await _db.ApprovalTasks.AsNoTracking()
-            .Where(t => t.Status == ApprovalStatus.Pending && (t.Assignees.Contains(needle) || t.Extra.Contains(needle)) && !t.ApprovedBy.Contains(needle)).OrderBy(t => t.CreatedAt).ToListAsync();
-        Pending = await StandIns.WithoutEndedAsync(_db, Pending, email, HttpContext.RequestAborted);
+        Pending = await StandIns.WaitingOnAsync(_db, email, HttpContext.RequestAborted);
     }
 
     public async Task<Microsoft.AspNetCore.Mvc.IActionResult> OnPostDeleteDraftAsync(int id)

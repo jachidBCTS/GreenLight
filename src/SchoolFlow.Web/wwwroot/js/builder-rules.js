@@ -343,8 +343,8 @@
         if ((m = /^SUM\((.*)\)$/i.exec(text))) { const items = args(m[1]); return items && { mode: 'sum', items }; }
         if ((m = /^DATEDIFF\((.*)\)$/i.exec(text))) { const items = args(m[1], 2); return items && items.every((o) => o.code) && { mode: 'days', items }; }
         if ((m = /^WEEKDAYS\((.*)\)$/i.exec(text))) { const items = args(m[1], 2); return items && items.every((o) => o.code) && { mode: 'schooldays', items }; }
+        const { parts, found } = splitTop(text, ['+', '-', '*', '/', '%', '^', '==', '!=', '<', '>', '&&', '||', '?']);
         for (const [mode, sep] of [['sum', '+'], ['sub', '-'], ['mul', '*'], ['div', '/']]) {
-          const { parts, found } = splitTop(text, ['+', '-', '*', '/', '%', '^', '==', '!=', '<', '>', '&&', '||', '?']);
           if (parts.length < 2 || found.size !== 1 || !found.has(sep)) continue;
           if (mode !== 'mul' && mode !== 'sum' && parts.length !== 2) return null;
           const items = parts.map(operand);

@@ -15,7 +15,7 @@ namespace SchoolFlow.Web.Migrations.Sqlite
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "8.0.34");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("SchoolFlow.Web.Data.AppSetting", b =>
                 {
@@ -1205,10 +1205,6 @@ namespace SchoolFlow.Web.Migrations.Sqlite
 
                     b.Property<DateTime?>("LastPolledAt")
                         .HasColumnType("TEXT");
-
-                    b.Property<string>("LegacyDefinitionJson")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("DefinitionJson");
 
                     b.Property<string>("LinksTo")
                         .IsRequired()

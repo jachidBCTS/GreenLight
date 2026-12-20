@@ -142,7 +142,7 @@ public sealed partial class RunService
             var (adjusted, previous) = Changes(fields, state.Context, form.Values, StudentData.KeysOf(def));
             RememberPrevious(state.Context, fields, previous);
             if (adjusted.Count > 0)
-                state.NewEvents.Add(new RunEvent(DateTime.Now, node.Id, "info", $"{task.Title}: answers updated{Adjusted(adjusted)}."));
+                state.NewEvents.Add(new RunEvent(node.Id, "info", $"{task.Title}: answers updated{Adjusted(adjusted)}."));
         }
         // The request's files, worked out again from the form and every task (with this task's new
         // answers), so a task done twice never lists a file twice. New uploads now belong to the request.
@@ -161,7 +161,7 @@ public sealed partial class RunService
         if (removedFiles.Count > 0)
         {
             _db.Attachments.RemoveRange(removedFiles);
-            state.NewEvents.Add(new RunEvent(DateTime.Now, node.Id, "info",
+            state.NewEvents.Add(new RunEvent(node.Id, "info",
                 $"Removed {removedFiles.Count} file{(removedFiles.Count == 1 ? "" : "s")} taken off the task: {string.Join(", ", removedFiles.Select(f => f.FileName))}."));
         }
         await Signatures.MarkUsedAsync(_db, Signatures.Stamp(state.Context, node.Fields ?? new List<FieldDef>(), form.Values,
@@ -248,7 +248,7 @@ public sealed partial class RunService
             // The approver can ask for every approval to be given again once the request comes back.
             var restart = restartApprovals && state.Context.GetValueOrDefault("approvals") is List<object?> { Count: > 0 };
             if (restart) state.Context["_restart"] = true;
-            state.NewEvents.Add(new RunEvent(DateTime.Now, task.NodeId, "returned", $"Sent back for changes by {who} — “{comment}”" +
+            state.NewEvents.Add(new RunEvent(task.NodeId, "returned", $"Sent back for changes by {who} — “{comment}”" +
                 (restart ? " Approvals will start again from the beginning when it is resubmitted." : "")));
             var returner = string.IsNullOrWhiteSpace(name) ? email : name;
             await NotifyAsync(run, new[] { run.SubmitterEmail }, $"Changes needed: {run.Label}",
@@ -312,7 +312,7 @@ public sealed partial class RunService
                 new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { [line.Key] = signer }, null, signer,
                 await Signatures.CurrentAsync(_db, email, ct)), ct);
             ApproverSignatures.MarkSigned(resumed.Context, line.Key, DateTime.UtcNow);
-            resumed.NewEvents.Add(new RunEvent(DateTime.Now, task.NodeId, "info", $"“{line.Label}” signed by {signer}."));
+            resumed.NewEvents.Add(new RunEvent(task.NodeId, "info", $"“{line.Label}” signed by {signer}."));
         }
         await (await EngineAsync(run, ct)).ResumeWithDecisionAsync(def.Flow, resumed, new ApprovalDecision { Approved = approved, By = who, Email = email, Comment = comment }, ct);
         return await TrySaveAsync(run, resumed, ct) ? new ActionResult(true, RunId: run.Id) : ActionResult.Fail(Raced);
@@ -358,7 +358,7 @@ public sealed partial class RunService
             .FirstOrDefault(t => def.Flow.Nodes.Any(n => n.Id == t.NodeId && n.Type == NodeTypes.Task));
         if (earlier is not null)
         {
-            state.NewEvents.Add(new RunEvent(DateTime.Now, node.Id, "returned", $"Sent back to “{earlier.Title}” by {who} — “{comment}”"));
+            state.NewEvents.Add(new RunEvent(node.Id, "returned", $"Sent back to “{earlier.Title}” by {who} — “{comment}”"));
             await (await EngineAsync(run, ct)).ReturnToTaskAsync(def.Flow, state, earlier.NodeId, ct);
             // The comment travels with the task, so it is in the email and on the task itself.
             if (state.PendingApproval is { } again)
@@ -367,7 +367,7 @@ public sealed partial class RunService
         else
         {
             state.Status = RunStatus.ChangesRequested;
-            state.NewEvents.Add(new RunEvent(DateTime.Now, node.Id, "returned", $"Sent back for changes by {who} — “{comment}”"));
+            state.NewEvents.Add(new RunEvent(node.Id, "returned", $"Sent back for changes by {who} — “{comment}”"));
             await NotifyAsync(run, new[] { run.SubmitterEmail }, $"Changes needed: {run.Label}",
                 $"{sender} sent your request back for changes:\n\n{comment}\n\nOpen the request, choose “Edit and resubmit”, and it will go back to the same step.",
                 $"/Requests/Detail/{run.Id}", ct, urgent: true,
@@ -410,8 +410,8 @@ public sealed partial class RunService
         note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
         if (note?.Length > 1000) note = note[..1000];
         if (!EmailShape.IsMatch(to) || to.Length > 254) return ActionResult.Fail("Enter one email address to pass this on to.");
-        if (allowedDomains is { Count: > 0 } domains && !domains.Any(d => to.EndsWith("@" + d, StringComparison.OrdinalIgnoreCase)))
-            return ActionResult.Fail($"Only district addresses can be chosen ({string.Join(" or ", domains.Select(d => "@" + d))}).");
+        if (!Emails.DomainAllowed(to, allowedDomains))
+            return ActionResult.Fail($"Only district addresses can be chosen ({string.Join(" or ", allowedDomains!.Select(d => "@" + d))}).");
         if (to == run.SubmitterEmail.ToLowerInvariant()) return ActionResult.Fail("A request cannot be passed to the person who asked for it.");
         if (task.IsAssignedTo(to)) return ActionResult.Fail($"{to} is already being asked.");
 
@@ -443,7 +443,7 @@ public sealed partial class RunService
 
         var who = string.IsNullOrWhiteSpace(name) ? email : $"{name} ({email})";
         var replaced = slot ?? string.Join(", ", before);
-        state.NewEvents.Add(new RunEvent(DateTime.Now, task.NodeId, "info",
+        state.NewEvents.Add(new RunEvent(task.NodeId, "info",
             $"{task.Title}: passed from {replaced} to {to} by {who}{(note is null ? "" : $" — “{note}”")}"));
         _db.AuditEntries.Add(new AuditEntry
         {

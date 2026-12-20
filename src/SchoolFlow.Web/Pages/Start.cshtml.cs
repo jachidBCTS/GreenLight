@@ -25,25 +25,16 @@ public class StartModel : PageModel
     public async Task<IActionResult> OnGetAsync(int id, string? test)
     {
         Test = test is "1" or "true";
-        var workflow = await _db.Workflows.AsNoTracking().FirstOrDefaultAsync(w => w.Id == id);
-        if (workflow is null) return NotFound();
-        FormDefinition form;
+        var found = await new SchoolFlow.Web.Services.AccessService(_db).FormToFillAsync(User, id, Test);
+        if (found is null) return NotFound();
+        var (workflow, def) = found.Value;
+        var form = def.Form;
         if (Test)
         {
-            if (!SchoolFlow.Web.Services.AccessService.CanManage(User, workflow)) return NotFound();
-            var draft = SchoolFlow.Core.Workflows.ApproverSignatures.LockForRequester(Json.ParseDefinition(workflow.DraftJson));
-            if (draft.Trigger.Type != TriggerTypes.Form) return NotFound();
-            var problems = SchoolFlow.Core.Workflows.DefinitionValidator.Validate(draft).Count(i => i.IsError);
+            var problems = SchoolFlow.Core.Workflows.DefinitionValidator.Validate(def).Count(i => i.IsError);
             if (problems > 0) TestProblem = $"The checker found {problems} problem{(problems == 1 ? "" : "s")} in the draft. Fix {(problems == 1 ? "it" : "them")} in the builder, then test again.";
-            form = draft.Form; // opening dates are not applied to a test
         }
-        else
-        {
-            if (!workflow.IsLive || workflow.TriggerType != TriggerTypes.Form
-                || !SchoolFlow.Web.Services.AccessService.CanSubmit(User, workflow)) return NotFound();
-            form = SchoolFlow.Core.Workflows.ApproverSignatures.LockForRequester(Json.ParseDefinition(workflow.PublishedJson!)).Form;
-            ClosedMessage = form.ClosedMessage(DateTime.Today);
-        }
+        else ClosedMessage = form.ClosedMessage(DateTime.Today); // opening dates are not applied to a test
         Workflow = workflow;
         LetterheadUrl = await SchoolFlow.Web.Services.Letterhead.UrlAsync(_db, id);
         // Only the form part goes to the browser; the flow (approver rules, ticket templates) stays on the server.

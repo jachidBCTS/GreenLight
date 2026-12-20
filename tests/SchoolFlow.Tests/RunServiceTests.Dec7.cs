@@ -56,8 +56,8 @@ public sealed partial class RunServiceTests
         Assert.Empty(await ChainCheck.IssuesAsync(check, Using(shared.ToString())));
         Assert.Contains(DefinitionValidator.Validate(Using("0" + shared)), i => i.IsError && i.Message.Contains("choose which approval chain"));
         // The in-use lock reads the steps, so "012" or spacing still counts as a use of #12.
-        Assert.Contains((long)shared, ChainCheck.IdsIn(Json.Serialize(Using("0" + shared))));
-        Assert.Contains((long)shared, ChainCheck.IdsIn(Json.Serialize(Using(" " + shared + " ")).Replace(":", ": ")));
+        Assert.Contains((long)shared, ChainCheck.IdsIn(Using("0" + shared)));
+        Assert.Contains((long)shared, ChainCheck.IdsIn(Json.ParseDefinition(Json.Serialize(Using(" " + shared + " ")).Replace(":", ": "))));
     }
 
     [Theory]
@@ -203,7 +203,6 @@ public sealed partial class RunServiceTests
         {
             await using var db = Db();
             var controller = new SchoolFlow.Web.Controllers.FormsController(db, Service(db), _freshservice, Files(db),
-                new SchoolCalendar(db, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions())),
                 new DomainPolicy(new ConfigurationBuilder().Build()), new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()))
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = Person7(email) } },

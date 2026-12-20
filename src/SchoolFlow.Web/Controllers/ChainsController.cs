@@ -62,11 +62,10 @@ public sealed class ChainsController : ControllerBase
         var ids = chainIds.ToList();
         var result = ids.ToDictionary(id => id, _ => new List<string>());
         if (ids.Count == 0) return result;
-        var workflows = await _db.Workflows.AsNoTracking().Select(w => new { w.Name, w.DraftJson, w.PublishedJson }).ToListAsync(ct);
         // Read from each definition's approval-chain steps, not by text search, so "012" or spacing cannot hide a use.
-        var refs = workflows.Select(w => (w.Name, Ids: ChainCheck.IdsIn(w.DraftJson).Union(ChainCheck.IdsIn(w.PublishedJson)).ToHashSet())).ToList();
+        var refs = await WorkflowUsage.ScanAsync(_db, ChainCheck.IdsIn, ct: ct);
         foreach (var id in ids)
-            result[id] = refs.Where(r => r.Ids.Contains(id)).Select(r => r.Name).ToList();
+            result[id] = refs.Where(r => r.Used.Contains(id)).Select(r => r.Name).ToList();
         return result;
     }
 

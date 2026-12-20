@@ -61,6 +61,13 @@ public sealed class SchoolCalendar
         return aliases;
     }
 
+    /// <summary>A district's code from its code or full name (<see cref="DistrictAliases"/>); anything else as typed, trimmed.</summary>
+    public static string DistrictCode(IReadOnlyDictionary<string, string> aliases, string? text)
+    {
+        var t = (text ?? "").Trim();
+        return aliases.TryGetValue(t, out var code) ? code : t;
+    }
+
     public async Task<IReadOnlySet<DateTime>> ClosedDaysAsync(CancellationToken ct = default) =>
         (await _cache.GetOrCreateAsync(CacheKey, async entry =>
         {

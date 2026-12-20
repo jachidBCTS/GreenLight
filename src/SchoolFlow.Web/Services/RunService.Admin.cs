@@ -36,7 +36,7 @@ public sealed partial class RunService
         state.Status = RunStatus.Cancelled;
         state.PendingApproval = null;
         state.WaitingTicketId = null;
-        state.NewEvents.Add(new RunEvent(DateTime.Now, null, "cancelled", $"Cancelled by {by}."));
+        state.NewEvents.Add(new RunEvent(null, "cancelled", $"Cancelled by {by}."));
         await DropUnsavedPdfsAsync(run.Id, ct);
         return await TrySaveAsync(run, state, ct) ? new ActionResult(true, RunId: run.Id) : ActionResult.Fail("The request changed while cancelling. Refresh and try again.");
     }
@@ -77,7 +77,7 @@ public sealed partial class RunService
         state.Status = RunStatus.Cancelled;
         state.PendingApproval = null;
         state.WaitingTicketId = null;
-        state.NewEvents.Add(new RunEvent(DateTime.Now, null, "cancelled", $"Cancelled after approval by {by}: “{reason}”.{ticketNote}"));
+        state.NewEvents.Add(new RunEvent(null, "cancelled", $"Cancelled after approval by {by}: “{reason}”.{ticketNote}"));
         await NotifyAsync(run, told, $"Cancelled: {run.Label}",
             $"{by} cancelled this request after it was approved. Reason: {reason}{ticketNote} Anything arranged for it (purchase order, registration, booking) may need undoing.",
             $"/Requests/Detail/{run.Id}", ct,
@@ -192,11 +192,7 @@ public sealed partial class RunService
                 await _db.SaveChangesAsync(ct);
                 dropped++;
             }
-            catch (DbUpdateConcurrencyException)
-            {
-                foreach (var entry in _db.ChangeTracker.Entries().Where(e => e.State != EntityState.Unchanged).ToList())
-                    entry.State = EntityState.Detached;
-            }
+            catch (DbUpdateConcurrencyException) { DetachChanges(); }
         }
         return dropped;
     }

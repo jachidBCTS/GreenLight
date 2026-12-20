@@ -188,5 +188,6 @@ public static class ResubmitGuard
         return reasons;
     }
 
-    private static string Label(FieldDef field) => string.IsNullOrWhiteSpace(field.Label) ? field.Key : field.Label.Trim();
+    /// <summary>A field as people see it: its label, or its key (answer corrections use this too).</summary>
+    internal static string Label(FieldDef field) => string.IsNullOrWhiteSpace(field.Label) ? field.Key : field.Label.Trim();
 }

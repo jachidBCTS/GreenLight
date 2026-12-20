@@ -44,8 +44,7 @@ public class PeopleModel : PageModel
 
     public async Task OnGetAsync()
     {
-        ConfigAdmins = new HashSet<string>((_config.GetSection("Auth:Admins").Get<string[]>() ?? Array.Empty<string>())
-            .Where(a => !string.IsNullOrWhiteSpace(a)).Select(a => a.Trim()), StringComparer.OrdinalIgnoreCase);
+        ConfigAdmins = new HashSet<string>(_config.ConfiguredAdmins(), StringComparer.OrdinalIgnoreCase);
         Groups = await _db.DirectoryGroups.AsNoTracking().OrderBy(g => g.Name).ToListAsync();
 
         var query = _db.Users.AsNoTracking();
@@ -105,6 +104,9 @@ public class PeopleModel : PageModel
             var found = await _db.DirectoryGroups.FirstOrDefaultAsync(g => g.Id == existing);
             if (found is null) return NotFound();
             group = found;
+            // Queue #149: forms limited to the old ID would lock everyone out, as removing the group would.
+            if (group.ObjectId != objectId && await FormsLimitedToAsync(group.ObjectId) is { Count: > 0 } limited)
+                return Flash($"“{group.Name}” limits who can submit: {string.Join(", ", limited)}. Change those workflows before changing its Object ID.", false);
             if (group.Role != role || group.ObjectId != objectId)
                 _audit.Record(User, "group.changed", name, $"Role granted changed from {Describe(group.Role)} to {Describe(role)} (group {objectId}).");
         }
@@ -128,8 +130,7 @@ public class PeopleModel : PageModel
     {
         var group = await _db.DirectoryGroups.FirstOrDefaultAsync(g => g.Id == id);
         if (group is null) return NotFound();
-        var needle = ";" + group.ObjectId + ";";
-        var users = await _db.Workflows.AsNoTracking().Where(w => w.AudienceGroups.Contains(needle)).Select(w => w.Name).ToListAsync();
+        var users = await FormsLimitedToAsync(group.ObjectId);
         // Removing it silently would either open those forms to everyone or lock everyone out; make the admin decide.
         if (users.Count > 0)
             return Flash($"“{group.Name}” limits who can submit: {string.Join(", ", users)}. Change those workflows first.", false);
@@ -138,6 +139,13 @@ public class PeopleModel : PageModel
         await _db.SaveChangesAsync();
         _groupDirectory.Invalidate();
         return Flash($"Removed {group.Name}.", true);
+    }
+
+    /// <summary>Names of the workflows whose "who can submit" list uses this group.</summary>
+    private Task<List<string>> FormsLimitedToAsync(string objectId)
+    {
+        var needle = ";" + objectId + ";";
+        return _db.Workflows.AsNoTracking().Where(w => w.AudienceGroups.Contains(needle)).Select(w => w.Name).ToListAsync();
     }
 
     /// <summary>Back to the same page of the same search, so changing a role on page 3 does not jump to page 1.</summary>

@@ -89,10 +89,6 @@ public sealed class FrozenMemo
     public List<MemoLine> Header { get; set; } = new();
     public MemoApproval? Approved { get; set; }
     public List<List<MemoPart>> Paragraphs { get; set; } = new();
-
-    /// <summary>Whether any part is worked out when shown (student details).</summary>
-    public bool HasLiveParts() =>
-        Heading.Concat(Subheading).Concat(Header.SelectMany(l => l.Parts)).Concat(Paragraphs.SelectMany(p => p)).Any(p => p.F is not null);
 }
 
 public static class Memos
@@ -165,15 +161,10 @@ public static class Memos
             if (sb.Length > 0) parts.Add(new MemoPart { T = sb.ToString() });
             sb.Clear();
         }
-        var i = 0;
-        while (true)
+        foreach (var (piece, isFormula) in Template.Pieces(text))
         {
-            var open = text.IndexOf("{{", i, StringComparison.Ordinal);
-            if (open < 0) { sb.Append(text, i, text.Length - i); break; }
-            var close = text.IndexOf("}}", open + 2, StringComparison.Ordinal);
-            if (close < 0) throw new ExpressionException("A {{ placeholder is missing its closing }}");
-            sb.Append(text, i, open - i);
-            var source = text[(open + 2)..close].Trim();
+            if (!isFormula) { sb.Append(piece); continue; }
+            var source = piece.Trim();
             if (UsesAny(source, privateKeys))
             {
                 Flush();
@@ -184,7 +175,6 @@ public static class Memos
                 try { sb.Append(Values.ToText(Formula.Evaluate(source, scope))); }
                 catch (ExpressionException ex) { throw new ExpressionException($"In {{{{{source}}}}}: {ex.Message}"); }
             }
-            i = close + 2;
         }
         Flush();
         return parts.Any(p => p.F is not null || !string.IsNullOrWhiteSpace(p.T)) ? parts : new List<MemoPart>();
@@ -304,19 +294,20 @@ public static class Memos
             if (text.Length == 0) continue;
             if (text.Length > MaxParagraphLength) return $"A paragraph can be at most {MaxParagraphLength} characters.";
             var parts = new List<MemoPart>();
-            var i = 0;
-            while (true)
+            try
             {
-                var open = text.IndexOf("{{", i, StringComparison.Ordinal);
-                if (open < 0) { if (i < text.Length) parts.Add(new MemoPart { T = text[i..] }); break; }
-                var close = text.IndexOf("}}", open + 2, StringComparison.Ordinal);
-                if (close < 0) return "A {{ is missing its closing }}. Put back the part filled in from the request, or remove both.";
-                if (open > i) parts.Add(new MemoPart { T = text[i..open] });
-                var source = text[(open + 2)..close].Trim();
-                if (!allowed.Contains(source))
-                    return $"“{{{{{source}}}}}” was not in the memo. Only the parts already filled in from the request (shown in {{{{ }}}}) can be used.";
-                parts.Add(new MemoPart { F = source });
-                i = close + 2;
+                foreach (var (piece, isFormula) in Template.Pieces(text))
+                {
+                    if (!isFormula) { parts.Add(new MemoPart { T = piece }); continue; }
+                    var source = piece.Trim();
+                    if (!allowed.Contains(source))
+                        return $"“{{{{{source}}}}}” was not in the memo. Only the parts already filled in from the request (shown in {{{{ }}}}) can be used.";
+                    parts.Add(new MemoPart { F = source });
+                }
+            }
+            catch (ExpressionException)   // only a {{ without its }} (the scanner's one error)
+            {
+                return "A {{ is missing its closing }}. Put back the part filled in from the request, or remove both.";
             }
             result.Add(parts);
         }

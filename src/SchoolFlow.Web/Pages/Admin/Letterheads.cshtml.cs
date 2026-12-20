@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
@@ -33,15 +32,15 @@ public class LetterheadsModel : PageModel
     {
         var rows = await _db.Letterheads.AsNoTracking().OrderBy(l => l.Name)
             .Select(l => new { l.Id, l.Name, l.FileName, l.UpdatedAt, Size = l.Data.Length }).ToListAsync(ct);
-        var workflows = await _db.Workflows.AsNoTracking().Select(w => new { w.Name, w.LetterheadId, w.DraftJson, w.PublishedJson }).ToListAsync(ct);
+        var forms = await _db.Workflows.AsNoTracking().Where(w => w.LetterheadId != null).Select(w => new { w.Name, w.LetterheadId }).ToListAsync(ct);
+        var memos = await WorkflowUsage.ScanAsync(_db, MemoLetterheads, ct: ct);
         List = rows.Select(l => new Row(l.Id, l.Name, l.FileName, Letterhead.UrlFor(l.Id, l.UpdatedAt), (l.Size + 1023) / 1024,
-            workflows.Where(w => w.LetterheadId == l.Id).Select(w => w.Name).OrderBy(n => n).ToList(),
-            workflows.Where(w => UsedByMemo(w.DraftJson, l.Id) || UsedByMemo(w.PublishedJson, l.Id)).Select(w => w.Name).OrderBy(n => n).ToList())).ToList();
+            forms.Where(w => w.LetterheadId == l.Id).Select(w => w.Name).OrderBy(n => n).ToList(),
+            memos.Where(w => w.Used.Contains(l.Id)).Select(w => w.Name).OrderBy(n => n).ToList())).ToList();
     }
 
-    /// <summary>Whether a memo step in this definition picks the letterhead (its memo settings hold "letterhead": id).</summary>
-    private static bool UsedByMemo(string? json, int id) =>
-        json is not null && Regex.IsMatch(json, "\"letterhead\"\\s*:\\s*" + id + "(?![0-9])");
+    /// <summary>The letterheads the definition's memo steps pick.</summary>
+    private static IEnumerable<int> MemoLetterheads(SchoolFlow.Core.WorkflowDefinition def) => def.Flow.Nodes.Select(n => n.Memo?.Letterhead).OfType<int>();
 
     public async Task<IActionResult> OnPostAddAsync(string? name, IFormFile? file, CancellationToken ct)
     {
@@ -90,8 +89,8 @@ public class LetterheadsModel : PageModel
     {
         var row = await _db.Letterheads.FirstOrDefaultAsync(l => l.Id == id, ct);
         if (row is null) return NotFound();
-        var users = (await _db.Workflows.AsNoTracking().Select(w => new { w.Name, w.LetterheadId, w.DraftJson, w.PublishedJson }).ToListAsync(ct))
-            .Where(w => w.LetterheadId == id || UsedByMemo(w.DraftJson, id) || UsedByMemo(w.PublishedJson, id)).Select(w => w.Name).Distinct().ToList();
+        var users = (await _db.Workflows.AsNoTracking().Where(w => w.LetterheadId == id).Select(w => w.Name).ToListAsync(ct))
+            .Union(await WorkflowUsage.NamesAsync(_db, d => MemoLetterheads(d).Contains(id), ct)).ToList();
         if (users.Count > 0) return Fail($"“{row.Name}” is in use: {string.Join(", ", users)}. Choose another letterhead there first.");
         _db.Letterheads.Remove(row);
         _audit.Record(User, "letterhead.removed", row.Name, "Removed from the library.");

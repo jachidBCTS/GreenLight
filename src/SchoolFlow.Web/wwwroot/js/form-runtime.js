@@ -4,7 +4,7 @@
 // disagree with what is finally stored.
 (function () {
   'use strict';
-  const { h, api, debounce } = window.SF;
+  const { h, api, debounce, csrf } = window.SF;
 
   const lookupCache = new Map();
   function loadLookup(source, query) {
@@ -60,6 +60,8 @@
     let applied = 0;
     let submitting = false;
     let destroyed = false;
+    let uploadsPending = 0; // files still uploading anywhere on the form
+    let draftInFlight = null; // the running "Save for later" request, so Submit can wait for its draftId
 
     root.textContent = '';
     const banner = h('div', { class: 'sf-banner', hidden: true, role: 'alert' });
@@ -81,7 +83,8 @@
       draftDirty = false;
       if (!automatic) { draftButton.disabled = true; draftStatus.textContent = 'Saving…'; }
       try {
-        const result = await options.saveDraft(values);
+        draftInFlight = options.saveDraft(values);
+        const result = await draftInFlight;
         draftSaved = true;
         draftStatus.textContent = (automatic ? 'Draft saved automatically at ' : 'Draft saved at ') + result.savedAt + '. You can close this page and finish later from the home page.';
         draftStatus.classList.remove('bad');
@@ -283,7 +286,8 @@
     async function onSubmit(event) {
       event.preventDefault();
       if (submitting) return;
-      if (page < pageCount - 1) { nextPage(); return; } // Enter on an earlier page moves on rather than submitting
+      if (page < pageCount - 1) { if (!nextButton.disabled) nextPage(); return; } // Enter on an earlier page moves on rather than submitting
+      if (uploadsPending) { setBanner('Wait for the file to finish uploading, then submit again.'); return; }
       submitting = true;
       showAllErrors = true;
       scheduleEvaluate.cancel();
@@ -291,6 +295,7 @@
       submitButton.disabled = true;
       setBanner(null);
       try {
+        if (draftInFlight) await draftInFlight.catch(() => {}); // a first draft save still running would otherwise be left behind
         const mine = ++sequence;
         const result = await options.submit(values);
         applied = mine;
@@ -824,7 +829,7 @@
         let response;
         try {
           response = await fetch('/api/attachments', { method: 'POST', credentials: 'same-origin', body: data, redirect: 'manual',
-            headers: { Accept: 'application/json', RequestVerificationToken: document.querySelector('meta[name="csrf-token"]')?.content || '' } });
+            headers: { Accept: 'application/json', RequestVerificationToken: csrf() } });
         } catch (e) {
           throw new Error('“' + file.name + '” could not be uploaded. Check your connection and try again.');
         }
@@ -843,6 +848,7 @@
         const room = limit - files.length;
         if (chosen.length > room) errors.push('Only ' + limit + ' file' + (limit === 1 ? '' : 's') + ' can be added here; the extra ones were left out.');
         uploading++;
+        uploadsPending++;
         render();
         for (const file of chosen.slice(0, Math.max(0, room))) {
           try {
@@ -854,6 +860,7 @@
           }
         }
         uploading--;
+        uploadsPending--;
         store(true);
         render();
         uploadNote.textContent = errors.join(' ');
@@ -932,22 +939,31 @@
         h('p', { class: 'sf-help' }, 'Approvers decide in this order. If the request has a department, its final approver is added automatically at the end.'));
     }
 
-    function buildPersonLookup(field, id, control) {
-      const box = h('input', { id, type: 'text', autocomplete: 'off', placeholder: field.placeholder || 'Start typing a name…', role: 'combobox', 'aria-expanded': 'false' });
+    /**
+     * A search box with suggestions under it; only a picked item counts as the answer (typing clears it).
+     * o: placeholder, search(query) → { items, empty }, label(item), detail(item), value(item) → stored answer,
+     * valid(v) for saved answers, showDetail to keep the pick's detail line under the box.
+     */
+    function typeahead(field, id, control, o) {
+      const box = h('input', { id, type: 'text', autocomplete: 'off', placeholder: field.placeholder || o.placeholder, role: 'combobox', 'aria-expanded': 'false', 'aria-autocomplete': 'list' });
       const list = h('div', { class: 'sf-suggest', hidden: true, role: 'listbox' });
+      const chosen = o.showDetail ? h('p', { class: 'sf-help sf-student no-tip', hidden: true }) : null;
+      const show = (item) => { if (chosen) { chosen.textContent = item ? o.detail(item) : ''; chosen.hidden = !item; } };
       let latest = 0;
       const search = debounce(async () => {
         const query = box.value.trim();
         const mine = ++latest;
         if (query.length < 2) { list.hidden = true; return; }
         try {
-          const items = await loadLookup(field.source, query);
+          const found = await o.search(query);
           if (mine !== latest) return;
           list.textContent = '';
-          if (items.length === 0) list.appendChild(h('div', { class: 'sf-suggest-empty' }, 'No matches'));
-          for (const item of items.slice(0, 12)) {
-            list.appendChild(h('button', { type: 'button', class: 'sf-suggest-item', role: 'option', onclick: () => choose(item) },
-              h('strong', null, item.name), item.email ? h('small', null, item.email) : null));
+          if (found.empty) list.appendChild(h('div', { class: 'sf-suggest-empty' }, found.empty));
+          for (const item of found.items) {
+            const detail = o.detail(item);
+            // mousedown would blur the box first, and the blur closes the list before a slow click or tap lands.
+            list.appendChild(h('button', { type: 'button', class: 'sf-suggest-item', role: 'option', onmousedown: (e) => e.preventDefault(), onclick: () => choose(item) },
+              h('strong', null, o.label(item)), detail ? h('small', null, detail) : null));
           }
           list.hidden = false;
           box.setAttribute('aria-expanded', 'true');
@@ -957,20 +973,22 @@
         }
       }, 250);
       function choose(item) {
-        values[field.key] = { id: item.id, name: item.name, email: item.email || undefined };
-        box.value = item.name;
+        values[field.key] = o.value(item);
+        box.value = o.label(item) || '';
+        show(item);
         close();
         changed(field.key, true);
       }
       function close() { list.hidden = true; box.setAttribute('aria-expanded', 'false'); }
       control.set = (v) => {
-        if (!v || typeof v !== 'object' || !v.name || v.id === undefined || v.id === null) return;
-        values[field.key] = { id: v.id, name: v.name, email: v.email || undefined };
-        box.value = v.name;
+        if (!v || typeof v !== 'object' || !o.valid(v)) return;
+        values[field.key] = o.value(v);
+        box.value = o.label(v) || '';
+        show(v);
       };
       box.addEventListener('input', () => {
-        // Typing after a choice clears it: only a picked person counts as a value.
-        if (values[field.key]) { values[field.key] = null; changed(field.key, false); }
+        if (control.readOnly) return;
+        if (values[field.key]) { values[field.key] = null; show(null); changed(field.key, false); }
         search();
       });
       box.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
@@ -979,7 +997,21 @@
         if (!values[field.key]) box.value = '';
         if (!touched.has(field.key)) changed(field.key, true);
       }, 180));
-      return h('div', { class: 'sf-typeahead' }, box, list);
+      return h('div', { class: 'sf-typeahead' }, box, list, chosen);
+    }
+
+    function buildPersonLookup(field, id, control) {
+      return typeahead(field, id, control, {
+        placeholder: 'Start typing a name…',
+        search: async (query) => {
+          const items = (await loadLookup(field.source, query)).slice(0, 12);
+          return { items, empty: items.length ? '' : 'No matches' };
+        },
+        label: (p) => p.name,
+        detail: (p) => p.email || '',
+        value: (p) => ({ id: p.id, name: p.name, email: p.email || undefined }),
+        valid: (v) => v.name && v.id !== undefined && v.id !== null,
+      });
     }
 
     /** The district a location, department, staff or student field is limited to right now ('' = any). */
@@ -1001,63 +1033,21 @@
 
     /** A member of staff from the district's staff list. Value: { email, name, title, location, department, district }. */
     function buildStaffLookup(field, id, control) {
-      const box = h('input', { id, type: 'text', autocomplete: 'off', placeholder: field.placeholder || 'Type a name or email…', role: 'combobox', 'aria-expanded': 'false', 'aria-autocomplete': 'list' });
-      const list = h('div', { class: 'sf-suggest', hidden: true, role: 'listbox' });
-      const chosen = h('p', { class: 'sf-help sf-student no-tip', hidden: true });
-      const detail = (p) => [p.email, p.title, p.location].filter(Boolean).join(' · ');
-      const show = (p) => { chosen.textContent = p ? detail(p) : ''; chosen.hidden = !p; };
-      let latest = 0;
-      const search = debounce(async () => {
-        const query = box.value.trim();
-        const mine = ++latest;
-        if (query.length < 2) { list.hidden = true; return; }
-        // The server knows the district names; a location/department answer's district comes from its list.
-        const district = (field.district || field.districtField) ? districtWanted(field, (t) => String(t || '').trim()) : '';
-        try {
+      return typeahead(field, id, control, {
+        placeholder: 'Type a name or email…',
+        showDetail: true,
+        search: async (query) => {
+          // The server knows the district names; a location/department answer's district comes from its list.
+          const district = (field.district || field.districtField) ? districtWanted(field, (t) => String(t || '').trim()) : '';
           const data = await api('GET', '/api/staff?q=' + encodeURIComponent(query) + (district ? '&district=' + encodeURIComponent(district) : ''));
-          if (mine !== latest) return;
-          list.textContent = '';
           const items = data.items || [];
-          if (data.connected === false) list.appendChild(h('div', { class: 'sf-suggest-empty' }, 'The staff list is not connected on this site.'));
-          else if (items.length === 0) list.appendChild(h('div', { class: 'sf-suggest-empty' }, district ? 'No matches in ' + district : 'No matches'));
-          for (const item of items) {
-            list.appendChild(h('button', { type: 'button', class: 'sf-suggest-item', role: 'option', onclick: () => choose(item) },
-              h('strong', null, item.name || item.email), h('small', null, detail(item))));
-          }
-          list.hidden = false;
-          box.setAttribute('aria-expanded', 'true');
-        } catch (e) {
-          control.error.textContent = e.message;
-          control.error.hidden = false;
-        }
-      }, 250);
-      function choose(item) {
-        values[field.key] = { email: item.email, name: item.name, title: item.title, location: item.location, department: item.department, district: item.district };
-        box.value = item.name || item.email;
-        show(item);
-        close();
-        changed(field.key, true);
-      }
-      function close() { list.hidden = true; box.setAttribute('aria-expanded', 'false'); }
-      control.set = (v) => {
-        if (!v || typeof v !== 'object' || !v.email) return;
-        values[field.key] = v;
-        box.value = v.name || v.email;
-        show(v);
-      };
-      box.addEventListener('input', () => {
-        if (control.readOnly) return;
-        // Typing after a choice clears it: only a person picked from the staff list counts.
-        if (values[field.key]) { values[field.key] = null; show(null); changed(field.key, false); }
-        search();
+          return { items, empty: data.connected === false ? 'The staff list is not connected on this site.' : items.length ? '' : district ? 'No matches in ' + district : 'No matches' };
+        },
+        label: (p) => p.name || p.email,
+        detail: (p) => [p.email, p.title, p.location].filter(Boolean).join(' · '),
+        value: (p) => ({ email: p.email, name: p.name, title: p.title, location: p.location, department: p.department, district: p.district }),
+        valid: (v) => v.email,
       });
-      box.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
-      box.addEventListener('blur', () => setTimeout(() => {
-        close();
-        if (!values[field.key]) box.value = '';
-        if (!touched.has(field.key)) changed(field.key, true);
-      }, 180));
-      return h('div', { class: 'sf-typeahead' }, box, list, chosen);
     }
 
     /** Search the student roster by name or ID. Only people an admin has given student access get results. */
@@ -1130,61 +1120,21 @@
     }
 
     function buildStudentLookup(field, id, control) {
-      const box = h('input', { id, type: 'text', autocomplete: 'off', placeholder: field.placeholder || 'Type a student\'s name or ID…', role: 'combobox', 'aria-expanded': 'false', 'aria-autocomplete': 'list' });
-      const list = h('div', { class: 'sf-suggest', hidden: true, role: 'listbox' });
-      const chosen = h('p', { class: 'sf-help sf-student no-tip', hidden: true });
-      const detail = (s) => ['ID ' + s.id, s.school, s.grade ? 'Grade ' + s.grade : '', s.academy].filter(Boolean).join(' · ');
-      const show = (s) => { chosen.textContent = s ? detail(s) : ''; chosen.hidden = !s; };
-      let latest = 0;
-      const search = debounce(async () => {
-        const query = box.value.trim();
-        const mine = ++latest;
-        if (query.length < 2) { list.hidden = true; return; }
-        try {
+      return typeahead(field, id, control, {
+        placeholder: 'Type a student\'s name or ID…',
+        showDetail: true,
+        // Errors are most often: this person has not been given access to student information.
+        search: async (query) => {
           // Limited to one district (queue #76): the server matches the code or full name.
           const district = (field.district || field.districtField) ? districtWanted(field, (t) => String(t || '').trim()) : '';
           const items = (await api('GET', '/api/students?q=' + encodeURIComponent(query) + (district ? '&district=' + encodeURIComponent(district) : ''))).items || [];
-          if (mine !== latest) return;
-          list.textContent = '';
-          if (items.length === 0) list.appendChild(h('div', { class: 'sf-suggest-empty' }, district ? 'No matches in ' + district : 'No matches'));
-          for (const item of items) {
-            list.appendChild(h('button', { type: 'button', class: 'sf-suggest-item', role: 'option', onclick: () => choose(item) },
-              h('strong', null, item.name), h('small', null, detail(item))));
-          }
-          list.hidden = false;
-          box.setAttribute('aria-expanded', 'true');
-        } catch (e) {
-          // Most often: this person has not been given access to student information.
-          control.error.textContent = e.message;
-          control.error.hidden = false;
-        }
-      }, 250);
-      function choose(item) {
-        values[field.key] = { id: item.id, name: item.name, first: item.first, last: item.last, school: item.school, grade: item.grade, academy: item.academy };
-        box.value = item.name;
-        show(item);
-        close();
-        changed(field.key, true);
-      }
-      function close() { list.hidden = true; box.setAttribute('aria-expanded', 'false'); }
-      control.set = (v) => {
-        if (!v || typeof v !== 'object' || !v.id) return;
-        values[field.key] = v;
-        box.value = v.name || '';
-        show(v);
-      };
-      box.addEventListener('input', () => {
-        // Typing after a choice clears it: only a student picked from the roster counts.
-        if (values[field.key]) { values[field.key] = null; show(null); changed(field.key, false); }
-        search();
+          return { items, empty: items.length ? '' : district ? 'No matches in ' + district : 'No matches' };
+        },
+        label: (s) => s.name,
+        detail: (s) => ['ID ' + s.id, s.school, s.grade ? 'Grade ' + s.grade : '', s.academy].filter(Boolean).join(' · '),
+        value: (s) => ({ id: s.id, name: s.name, first: s.first, last: s.last, school: s.school, grade: s.grade, academy: s.academy }),
+        valid: (v) => v.id,
       });
-      box.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
-      box.addEventListener('blur', () => setTimeout(() => {
-        close();
-        if (!values[field.key]) box.value = '';
-        if (!touched.has(field.key)) changed(field.key, true);
-      }, 180));
-      return h('div', { class: 'sf-typeahead' }, box, list, chosen);
     }
 
     function buildTable(field, control) {

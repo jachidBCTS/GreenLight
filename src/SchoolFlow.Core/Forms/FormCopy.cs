@@ -37,7 +37,7 @@ public static class FormCopy
         var result = Values.NewDict();
         foreach (var field in form.Fields.Where(f => IsCopyable(f, fromSomeoneElse)))
         {
-            if (!TryGet(previous, field.Key, out var value) || Values.IsBlank(value)) continue;
+            if (!Values.TryGet(previous, field.Key, out var value) || Values.IsBlank(value)) continue;
             result[field.Key] = value;
         }
         return result;
@@ -51,7 +51,7 @@ public static class FormCopy
         {
             if (parts.Count >= maxParts) break;
             if (field.Type is FieldTypes.TextArea or FieldTypes.Table or FieldTypes.Checkbox or FieldTypes.MultiSelect or FieldTypes.ApprovalChain) continue;
-            if (!TryGet(previous, field.Key, out var value) || Values.IsBlank(value)) continue;
+            if (!Values.TryGet(previous, field.Key, out var value) || Values.IsBlank(value)) continue;
             var text = field.Type == FieldTypes.Date && Values.TryToDate(value, out var date)
                 ? date.ToString("MMM d, yyyy", Values.DisplayCulture)
                 : Values.ToText(value).Trim();
@@ -72,14 +72,4 @@ public static class FormCopy
         _ => Values.ToText(value),
     };
 
-    private static bool TryGet(IDictionary<string, object?> values, string key, out object? value)
-    {
-        if (values.TryGetValue(key, out value)) return true;
-        foreach (var kv in values)
-        {
-            if (string.Equals(kv.Key, key, StringComparison.OrdinalIgnoreCase)) { value = kv.Value; return true; }
-        }
-        value = null;
-        return false;
-    }
 }

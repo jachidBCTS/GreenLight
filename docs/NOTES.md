@@ -12,9 +12,8 @@ The full design notes moved out of CLAUDE.md (Nov 22, 2026) to keep every sessio
   (singleton, in-memory, definitions are immutable) fills it after loading — call
   `DefinitionStore.FillAsync(db, run(s))` wherever a run is read and its definition used (reading it
   unfilled throws, on purpose). New runs get `DefinitionId` in `RunService.StartAsync` (`IdForAsync`).
-  `DefinitionStore.MoveLegacy` runs on every start and moves runs that still have their own copy (old
-  column "DefinitionJson", now `LegacyDefinitionJson`, emptied) — a one-time cost after the upgrade
-  (6,000 runs ≈ 5 s). Retention deletes definitions no run uses (after a day's grace) and `Forget`s them.
+  The old per-run copy (`LegacyDefinitionJson`, `MoveLegacy`) was removed Dec 20, 2026 (#155, migration
+  `DropLegacyDefinitionJson`). Retention deletes definitions no run uses (after a day's grace) and `Forget`s them.
   Migration `ShareRunDefinitions` (also indexes `Runs.CreatedAt`, `ApprovalTasks.DecidedBy`).
 - **Formulas are evaluated on the server only.** The browser posts current answers to
   `/api/forms/evaluate` and renders what comes back; submit re-runs the same `FormEvaluator`.
@@ -1072,7 +1071,7 @@ Four findings, all checked against the code and fixed (unit tests in `RunService
   `helpers.js` holds S (out dir), base (url), problems, note, check, login; `run.js` opens the browser and runs
   the areas in order, passing a context object `c` (page, ctx, browser, field, getJson, submitTrip, post).
 - Same checks, messages, screenshot names and "ALL CHECKS PASSED" output. Areas depend on earlier ones (database
-  state and values in `c`), so there is no option to run only some; `smoke.js` is a 3-line shim that runs run.js.
+  state and values in `c`), so there is no option to run only some; `smoke.js` (a 3-line shim) was deleted Dec 20, 2026.
 - To find a check: `grep -rn "<message>" tests/e2e/areas`. New checks go into the matching area (or a new numbered
   file added to the list in run.js); a value a later area needs goes into `c` with `Object.assign(c, { ... })`.
 
@@ -1610,3 +1609,46 @@ machine and passed on every rerun; if CI ever fails on it, raise that limit.
   (`.pf-label`); a blank answer (`.is-blank`) keeps a thin bottom line to write on. Tables, worksheets and signatures
   unchanged. Applies to the printout, its PDFs and the builder's print preview. Browser checks in `13-travel.js` and
   `30-print-preview.js`.
+
+## Dec 20, 2026 batch (queue #135–#155: full code audit fixes, made with the Ponytail skill)
+- **#135** Printout layout rules live in `DetailModel.HeldByWorksheet` / `LayoutEntry` / `IsHalf`, used by the request
+  printout and the builder's print preview. Change them there only.
+- **#136** A save clash in the ticket check or webhook loops drops only that request's unsaved changes
+  (`RunService.DetachChanges`, shared with the stand-in clean-up); the rest of the batch is saved, the clashed request is
+  tried again next pass. The "still waiting" save no longer throws out of the worker.
+- **#137** Districts can be comma lists ("BCTS, BA", e.g. a staff answer). `PlaceDistricts.Same` matches when the whole
+  text or any part on each side names the same district.
+- **#138** Builder: an edit counter bumps on every `markDirty()`; a save clears "unsaved" only if nothing was edited while it ran.
+- **#139** Forms: form-level `uploadsPending`; Submit says "Wait for the file to finish uploading, then submit again."
+  while > 0. Save for later is not blocked (autosave catches up).
+- **#140** Builder Check runs the same checks as Save/Publish/Import (`BuilderController.AllIssuesAsync`).
+- **#141** "Waiting on me" (home, Approvals, menu badge) is `StandIns.WaitingOnAsync`, with the request page's rules
+  (stand-in's principal already approved, or stand-in over → not counted). Detail's `GroupWaitingOnMe` is still its own copy.
+- **#142** "Start a new request from this one" uses the picker's rule (`AccessService.CopyableRuns` + may submit the form).
+- **#143** The checker's loop finder uses `FormEvaluator.Dependencies`, so loops through calculated table columns are reported.
+- **#144** Help-desk message log trimmed to 30 days by the daily retention pass, whatever `Retention:Years` is.
+- **#145** Pretend help desk logs attach_files as ticket number + file names only.
+- **#146** Drafts: `saveDraft` keeps `draftInFlight`; Submit waits for it, so no leftover draft.
+- **#147** Person/staff/student boxes share `typeahead()` in form-runtime.js; suggestion buttons block mousedown so a
+  slow click/tap keeps the pick; read-only boxes ignore typing for all three.
+- **#148** Form check through one `RunService.EvaluateFormAsync` (submit, resubmit, corrections, live check); "which form"
+  is `AccessService.FormToFillAsync` (+ `FormsController.FillingInAsync` for sent-back requests). Corrections and builder
+  preview take student / "Earlier request" answers as given (`linkTest: null`). Live check on a sent-back request uses the
+  stored submitter name, as resubmit does.
+- **#149** Admin → People refuses to change a group's Object ID while a workflow's "who can submit" uses it.
+- **#150** Builder Publish and Check have Save's request size limit.
+- **#151** Home page no longer loads drafts; version history compares with the draft inside the query.
+- **#152** Every background job reads its timing from `JobHeartbeats.Jobs` (`For(key)`); retention and upload clean-up
+  share one `DailyJobWorker` (registered once per job with `AddSingleton<IHostedService>`).
+- **#153** One of each Core helper: `Template.Pieces` ({{ }} scanner; `GetExpressionsLenient` stays separate, it never
+  throws), `Values.TryGet`, `Emails.IsEmail` / `Emails.DomainAllowed` (domains ignore case), `WorkflowEngine.Name`,
+  `ResubmitGuard.Label`. `ApproverSignatures.StepName` stays separate (different fallback).
+- **#154** "Which workflows use this?" is `WorkflowUsage` over parsed definitions. A rate is in use only when
+  `rates.<key>` appears as a whole name (`meal` no longer blocked by `meal_extra`; help text mentioning it still blocks).
+- **#155** Removed: `FrozenMemo.HasLiveParts`, `wasDigest`, `RunEvent.At` (SaveAsync stamps the time), `MoveLegacy` +
+  `LegacyDefinitionJson`, egg frames fwave/s2-g, `tests/e2e/smoke.js`, `SF.tipify` export. Merged: PDF download block
+  (`DetailModel.PdfDownloadAsync`), Requests/Reports scope (`AccessService.RunScopes`), district code
+  (`SchoolCalendar.DistrictCode`), `Auth:Admins` (`ConfiguredAdmins()`). Duplicate column keys: first wins (no crash).
+  Enter ignored while a page check runs. `ticket_form_fields` fetched once and shared (30 min). Daily summary picks
+  people with a held email ready, ordered by email. CI's IIS job runs `deploy/Install-SchoolFlow.ps1 -HostName localhost`
+  (port 80, checks use `http://localhost`) — first real run is this batch's PR.

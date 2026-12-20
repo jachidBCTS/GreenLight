@@ -174,4 +174,38 @@ public sealed partial class RunServiceTests
             Assert.Equal(RunStatus.WaitingTicket, (await db.Runs.AsNoTracking().SingleAsync(r => r.Id == c)).Status);
         }
     }
+
+    [Fact]
+    public async Task TicketCheck_ChangedRequests_DoNotHoldUpTheRestOfTheBatch()
+    {
+        // Queue #136: a save clash on one request (moving on, or just "still waiting") must not lose the others in the pass.
+        var live = new LiveFreshservice();
+        var now = new DateTime(2026, 11, 16, 12, 0, 0, DateTimeKind.Utc);
+        async Task<int> Submit()
+        {
+            await using var db = Db();
+            var workflow = await db.Workflows.SingleAsync(w => w.Name == "Technology Purchase Request");
+            return (await Service(db, live).SubmitFormAsync(workflow, PurchaseInput(300), "t@school.org", "T Teacher", default)).RunId!.Value;
+        }
+        var (closedClash, openClash, closed) = (await Submit(), await Submit(), await Submit());
+        live.Tickets[90001] = new() { ["status"] = 5m };
+        live.Tickets[90003] = new() { ["status"] = 5m };
+        await using (var db = Db())
+        {
+            db.SavingChanges += (_, _) =>
+            {
+                foreach (var id in new[] { closedClash, openClash })
+                    if (db.ChangeTracker.Entries<WorkflowRun>().Any(e => e.Entity.Id == id && e.State == EntityState.Modified))
+                    {
+                        using var other = Db();
+                        other.Database.ExecuteSqlRaw("UPDATE Runs SET Version = Version + 7 WHERE Id = {0}", id);
+                    }
+            };
+            Assert.Equal(1, await Service(db, live).CheckWaitingTicketsAsync(now, default));
+        }
+        await using var check = Db();
+        Assert.Equal(RunStatus.Completed, (await check.Runs.SingleAsync(r => r.Id == closed)).Status);
+        Assert.Equal(RunStatus.WaitingTicket, (await check.Runs.SingleAsync(r => r.Id == closedClash)).Status);
+        Assert.Null((await check.Runs.SingleAsync(r => r.Id == openClash)).LastPolledAt);
+    }
 }

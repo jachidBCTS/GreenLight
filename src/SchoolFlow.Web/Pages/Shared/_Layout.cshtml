@@ -18,8 +18,7 @@
     if (signedIn && email.Length > 0)
     {
         signatureId = await Db.Users.Where(u => u.Email == email).Select(u => u.SignatureImageId).FirstOrDefaultAsync();
-        var needle = ";" + email + ";";
-        pendingCount = await Db.ApprovalTasks.CountAsync(t => t.Status == ApprovalStatus.Pending && (t.Assignees.Contains(needle) || t.Extra.Contains(needle)) && !t.ApprovedBy.Contains(needle));
+        pendingCount = (await StandIns.WaitingOnAsync(Db, email, Context.RequestAborted)).Count;
         unreadCount = await Db.Notifications.CountAsync(n => n.UserEmail == email && n.ReadAt == null);
     }
     var wide = ViewData["Wide"] as bool? == true;

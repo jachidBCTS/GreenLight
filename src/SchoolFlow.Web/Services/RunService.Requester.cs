@@ -64,17 +64,8 @@ public sealed partial class RunService
         if (run.Status != RunStatus.ChangesRequested) return (null, ActionResult.Fail("This request is not waiting for changes."));
 
         var def = ApproverSignatures.LockForRequester(Json.ParseDefinition(run.DefinitionJson));
-        var ambient = Values.NewDict();
-        ambient["submitter"] = SubmitterRecord(email, run.SubmitterName);
-        ambient["rates"] = await _calendar.RatesAsync(ct);
-        var form = FormEvaluator.Evaluate(def.Form, input, ambient, departments: await ActiveDepartmentsAsync(ct), locations: await ActiveLocationsAsync(ct),
-            attachments: await _attachments.UsableForRunAsync(email, run, ct), closedDays: await _calendar.ClosedDaysAsync(ct),
-            students: await new AccessService(_db, _roster).StudentsForAsync(def.Form, input, email, ct, _scope), allowedDomains: _domains,
-            perDiem: _perDiem is null ? null : await _perDiem.DirectoryForAsync(def.Form, input, ct),
-            staff: await StaffForAsync(def.Form.Fields, input, ct, email), places: await _calendar.PlacesAsync(ct),
-            locked: Json.ToValues(run.ContextJson),   // read-only answers keep what the request was submitted with
-            // Queue #107: the same earlier request keeps the answers it had when picked.
-            links: await Links.DirectoryAsync(def.Form, input, email, run.IsTest, ct, kept: Json.ToValues(run.ContextJson), exceptRunId: run.Id));
+        var form = await EvaluateFormAsync(def.Form, input, email, email, run.SubmitterName, await _attachments.UsableForRunAsync(email, run, ct), run.IsTest, ct,
+            locked: Json.ToValues(run.ContextJson), exceptRunId: run.Id);   // read-only answers keep what the request was submitted with
         DistrictAddresses.Check(def, form, _domains);
         if (!form.IsValid) return (form, ActionResult.Fail("Please fix the highlighted fields."));
 
@@ -113,7 +104,7 @@ public sealed partial class RunService
         if (removedFiles.Count > 0)
         {
             _db.Attachments.RemoveRange(removedFiles);
-            state.NewEvents.Add(new RunEvent(DateTime.Now, state.CurrentNodeId, "info",
+            state.NewEvents.Add(new RunEvent(state.CurrentNodeId, "info",
                 $"Removed {removedFiles.Count} file{(removedFiles.Count == 1 ? "" : "s")} taken off the request: {string.Join(", ", removedFiles.Select(f => f.FileName))}."));
         }
 
@@ -130,10 +121,10 @@ public sealed partial class RunService
             run.DepartmentName = "";
         }
 
-        state.NewEvents.Add(new RunEvent(DateTime.Now, state.CurrentNodeId, "info",
+        state.NewEvents.Add(new RunEvent(state.CurrentNodeId, "info",
             $"Resubmitted with changes by {name}{Adjusted(adjusted)}."));
         if (PerDiemService.WarningFor(def.Form, form.Values) is string perDiemWarning)
-            state.NewEvents.Add(new RunEvent(DateTime.Now, state.CurrentNodeId, "warning", perDiemWarning));
+            state.NewEvents.Add(new RunEvent(state.CurrentNodeId, "warning", perDiemWarning));
         await (await EngineAsync(run, ct)).ReenterApprovalAsync(def.Flow, state, ct, restart);
         if (!await TrySaveAsync(run, state, ct))
             return (form, ActionResult.Fail("The request changed while you were editing. Refresh and try again."));
@@ -156,7 +147,7 @@ public sealed partial class RunService
         var state = await LoadAsync(run, ct);
         state.Status = RunStatus.Cancelled;
         state.PendingApproval = null;
-        state.NewEvents.Add(new RunEvent(DateTime.Now, null, "cancelled", $"Withdrawn by {name}."));
+        state.NewEvents.Add(new RunEvent(null, "cancelled", $"Withdrawn by {name}."));
         await NotifyAsync(run, approvers, $"Withdrawn: {run.Label}",
             $"{name} withdrew this request, so it no longer needs your decision.", $"/Requests/Detail/{run.Id}", ct,
             card: Card(run, "Withdrawn", EmailTones.Grey, $"{run.Label} was withdrawn",
@@ -183,8 +174,8 @@ public sealed partial class RunService
         if (people.Count == 0) return ActionResult.Fail("Enter at least one email address.");
         if (people.Count > 10) return ActionResult.Fail("Up to 10 people at a time.");
         if (people.FirstOrDefault(p => !EmailShape.IsMatch(p) || p.Length > 254) is { } bad) return ActionResult.Fail($"“{bad}” is not an email address.");
-        if (allowedDomains is { Count: > 0 } domains && people.FirstOrDefault(p => !domains.Any(d => p.EndsWith("@" + d, StringComparison.OrdinalIgnoreCase))) is { } outsider)
-            return ActionResult.Fail($"Only district addresses can be chosen ({string.Join(" or ", domains.Select(d => "@" + d))}); “{outsider}” is not one.");
+        if (people.FirstOrDefault(p => !Emails.DomainAllowed(p, allowedDomains)) is { } outsider)
+            return ActionResult.Fail($"Only district addresses can be chosen ({string.Join(" or ", allowedDomains!.Select(d => "@" + d))}); “{outsider}” is not one.");
         people.Remove(email);
         if (people.Count == 0) return ActionResult.Fail("You already have this request.");
         note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();

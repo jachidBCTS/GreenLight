@@ -129,8 +129,7 @@ public sealed class PeopleController : ControllerBase
         if (q.Length < 2) return Ok(new { connected = true, items = Array.Empty<object>() });
         if (q.Length > 100) q = q[..100];
         var aliases = SchoolCalendar.DistrictAliases(HttpContext.RequestServices.GetService<IConfiguration>());
-        string Code(string? text) { var t = (text ?? "").Trim(); return aliases.TryGetValue(t, out var c) ? c : t; }
-        var wanted = Code(district);
+        var wanted = SchoolCalendar.DistrictCode(aliases, district);
         IReadOnlyList<StaffMember> rows;
         try { rows = await _staff.SearchAsync(q.Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries).Take(3).ToList(), 50, ct); }
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException)
@@ -141,7 +140,7 @@ public sealed class PeopleController : ControllerBase
         var people = rows.Where(r => r.Email.Contains('@') && _domains.IsAllowed(r.Email))
             .GroupBy(r => r.Email, StringComparer.OrdinalIgnoreCase)
             .Select(g => StaffLookup.Merge(g.ToList())!)
-            .Where(p => wanted.Length == 0 || p.District.Split(',', StringSplitOptions.TrimEntries).Any(d => string.Equals(Code(d), wanted, StringComparison.OrdinalIgnoreCase)))
+            .Where(p => wanted.Length == 0 || p.District.Split(',', StringSplitOptions.TrimEntries).Any(d => string.Equals(SchoolCalendar.DistrictCode(aliases, d), wanted, StringComparison.OrdinalIgnoreCase)))
             .Take(MaxResults)
             .Select(p => new { email = p.Email, name = p.Name, title = p.Title, location = p.Location, department = p.Department, district = p.District });
         return Ok(new { connected = true, items = people });

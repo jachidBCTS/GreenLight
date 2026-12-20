@@ -46,10 +46,9 @@ public class IndexModel : PageModel
 
     public async Task<IActionResult> OnGetAsync()
     {
-        var managed = await _access.ManagedWorkflowIdsAsync(User);
-        var myDepartments = await _access.DepartmentsApprovedByAsync(User);
-        CanSeeManaged = managed is null || managed.Count > 0;
-        CanSeeDepartment = myDepartments.Count > 0;
+        var scopes = await _access.RunScopesAsync(User);
+        CanSeeManaged = scopes.CanSeeManaged;
+        CanSeeDepartment = scopes.CanSeeDepartment;
         // Reports are about other people's requests, so they need one of the wider views.
         if (!CanSeeManaged && !CanSeeDepartment) return Redirect("/Account/Denied");
         if (Scope is not ("managed" or "department") || (Scope == "managed" && !CanSeeManaged) || (Scope == "department" && !CanSeeDepartment))
@@ -69,9 +68,7 @@ public class IndexModel : PageModel
             PeriodLabel = $"in the last {Period} days";
         }
         var query = _db.Runs.AsNoTracking().Where(r => r.CreatedAt >= since && r.CreatedAt < until && !r.IsTest);
-        query = Scope == "department"
-            ? query.Where(r => r.DepartmentId != null && myDepartments.Contains(r.DepartmentId.Value))
-            : managed is null ? query : query.Where(r => managed.Contains(r.WorkflowId));
+        query = scopes.Filter(query, Scope);
         var runs = await query.Select(r => new { r.Id, r.WorkflowId, r.WorkflowName, r.Status, r.DepartmentId, r.DepartmentName, r.CreatedAt, r.UpdatedAt }).ToListAsync();
 
         var closed = await _calendar.ClosedDaysAsync();

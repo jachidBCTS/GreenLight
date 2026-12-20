@@ -87,18 +87,16 @@ public sealed class FormsController : ControllerBase
     private readonly RunService _runs;
     private readonly IFreshserviceClient _freshservice;
     private readonly AttachmentService _attachments;
-    private readonly SchoolCalendar _calendar;
     private readonly DomainPolicy _domains;
     /// <summary>A form's answers are small; anything larger than this is refused before it is read.</summary>
     private const int MaxAnswersBytes = 1_000_000;
     private readonly IMemoryCache _cache;
 
-    public FormsController(AppDbContext db, RunService runs, IFreshserviceClient freshservice, AttachmentService attachments, SchoolCalendar calendar,
+    public FormsController(AppDbContext db, RunService runs, IFreshserviceClient freshservice, AttachmentService attachments,
         DomainPolicy domains, IMemoryCache cache)
     {
         _domains = domains;
         _cache = cache;
-        _calendar = calendar;
         _attachments = attachments;
         _db = db;
         _runs = runs;
@@ -109,22 +107,19 @@ public sealed class FormsController : ControllerBase
     /// The published form with this ID, if it exists, is switched on and this person is allowed to
     /// submit it. A form limited to other groups looks the same as one that does not exist.
     /// </summary>
-    private async Task<Workflow?> LiveFormAsync(int workflowId, CancellationToken ct)
-    {
-        var workflow = await _db.Workflows.AsNoTracking().FirstOrDefaultAsync(w => w.Id == workflowId, ct);
-        return workflow is not null && workflow.IsLive && workflow.TriggerType == TriggerTypes.Form && AccessService.CanSubmit(User, workflow)
-            ? workflow : null;
-    }
+    private async Task<Workflow?> LiveFormAsync(int workflowId, CancellationToken ct) =>
+        (await new AccessService(_db).FormToFillAsync(User, workflowId, test: false, ct))?.Workflow;
 
     /// <summary>
-    /// A form workflow this person may test (queue #28): its owners and admins, whether or not it is
-    /// published, switched on, open or limited to other groups. Its draft is what gets tested.
+    /// Queue #148: the form this person is filling in, as the requester sees it: a request sent back to them (its own
+    /// version of the form), else the live form (the draft when testing). Null when it is not theirs to fill in.
     /// </summary>
-    private async Task<Workflow?> TestableFormAsync(int workflowId, CancellationToken ct)
+    private async Task<(WorkflowDefinition Definition, int WorkflowId, WorkflowRun? Revising)?> FillingInAsync(int workflowId, bool test, int? runId, CancellationToken ct)
     {
-        var workflow = await _db.Workflows.AsNoTracking().FirstOrDefaultAsync(w => w.Id == workflowId, ct);
-        return workflow is not null && Json.ParseDefinition(workflow.DraftJson).Trigger.Type == TriggerTypes.Form && AccessService.CanManage(User, workflow)
-            ? workflow : null;
+        if (runId is int revisingId)
+            return await RevisableAsync(revisingId, ct) is { } run
+                ? (SchoolFlow.Core.Workflows.ApproverSignatures.LockForRequester(Json.ParseDefinition(run.DefinitionJson)), run.WorkflowId, run) : null;
+        return await new AccessService(_db).FormToFillAsync(User, workflowId, test, ct) is { } found ? (found.Definition, workflowId, null) : null;
     }
 
     /// <summary>A request the current person submitted that an approver has sent back for changes.</summary>
@@ -145,14 +140,6 @@ public sealed class FormsController : ControllerBase
         return new JsonResult(new { ok = result.Ok, runId = result.Ok ? request.RunId : (int?)null, error = result.Ok ? null : result.Error, state = Shape(form) }, Json.Options);
     }
 
-    private async Task<Dictionary<string, object?>> AmbientAsync(CancellationToken ct)
-    {
-        var ambient = Values.NewDict();
-        ambient["submitter"] = RunService.SubmitterRecord(User.Email(), User.DisplayName());
-        ambient["rates"] = await _calendar.RatesAsync(ct);
-        return ambient;
-    }
-
     private static object Shape(FormResult result) => new
     {
         valid = result.IsValid,
@@ -170,55 +157,29 @@ public sealed class FormsController : ControllerBase
     [RequestSizeLimit(MaxAnswersBytes)]
     public async Task<IActionResult> Evaluate([FromBody] EvaluateRequest request, CancellationToken ct)
     {
-        FormDefinition form;
-        WorkflowDefinition? whole = null;   // for the district-address check; not for the builder's preview
-        Dictionary<string, AttachmentInfo>? usableFiles = null;
-        Dictionary<string, object?>? locked = null;
-        var linkTest = request.Test;
-        if (request.RunId is int revisingId)
+        var email = User.Email();
+        var values = Json.ToValues(request.Values);
+        if (request.RunId is not null || request.Definition is null)
         {
-            var revising = await RevisableAsync(revisingId, ct);
-            if (revising is null) return NotFound();
-            linkTest = revising.IsTest;
-            locked = Json.ToValues(revising.ContextJson);
-            whole = SchoolFlow.Core.Workflows.ApproverSignatures.LockForRequester(Json.ParseDefinition(revising.DefinitionJson));
-            form = whole.Form;
-            usableFiles = await _attachments.UsableForRunAsync(User.Email(), revising, ct);
+            if (await FillingInAsync(request.WorkflowId, request.Test, request.RunId, ct) is not { } found) return NotFound();
+            var revising = found.Revising;
+            // Editing a request that was sent back: checked as on resubmit (its read-only answers, its requester's name).
+            var result = await _runs.EvaluateFormAsync(found.Definition.Form, values, email, email, revising?.SubmitterName ?? User.DisplayName(),
+                revising is null ? await _attachments.PendingForAsync(email, request.WorkflowId, ct) : await _attachments.UsableForRunAsync(email, revising, ct),
+                revising?.IsTest ?? request.Test, ct, locked: revising is null ? null : Json.ToValues(revising.ContextJson), exceptRunId: revising?.Id, applyDefaults: request.Init);
+            DistrictAddresses.Check(found.Definition, result, _domains.Domains);
+            return new JsonResult(Shape(result), Json.Options);
         }
-        else if (request.Definition is not null)
-        {
-            if (!User.IsBuilder() && !await new AccessService(_db).OwnsAnyWorkflowAsync(User, ct)) return NotFound();
-            form = request.Definition;
-            form.Fields ??= new List<FieldDef>();
-            form.Fields.RemoveAll(f => f is null);
-            if (form.Fields.Count > DefinitionValidator.MaxFields)
-                return BadRequest(new { error = $"A form can have at most {DefinitionValidator.MaxFields} fields." });
-        }
-        else
-        {
-            var workflow = request.Test ? await TestableFormAsync(request.WorkflowId, ct) : await LiveFormAsync(request.WorkflowId, ct);
-            if (workflow is null) return NotFound();
-            whole = SchoolFlow.Core.Workflows.ApproverSignatures.LockForRequester(Json.ParseDefinition(request.Test ? workflow.DraftJson : workflow.PublishedJson!));
-            form = whole.Form;
-        }
-        var result = FormEvaluator.Evaluate(form, Json.ToValues(request.Values), await AmbientAsync(ct), applyDefaults: request.Init,
-            departments: await _runs.ActiveDepartmentsAsync(ct), locations: await _runs.ActiveLocationsAsync(ct),
-            // In the builder's preview there is no real form to upload to, so files are taken as given.
-            attachments: usableFiles ?? (request.Definition is not null ? null : await _attachments.PendingForAsync(User.Email(), request.WorkflowId, ct)),
-            closedDays: await _calendar.ClosedDaysAsync(ct),
-            // The builder's preview is not checked against the roster (and cannot search it without access).
-            students: request.Definition is not null ? null : await new AccessService(_db, HttpContext.RequestServices.GetService<IStudentRoster>()).StudentsForAsync(form, Json.ToValues(request.Values), User.Email(), ct,
-                HttpContext.RequestServices.GetService<StudentScopeService>()),
-            allowedDomains: _domains.Domains,
-            perDiem: await HttpContext.RequestServices.GetRequiredService<PerDiemService>().DirectoryForAsync(form, Json.ToValues(request.Values), ct),
-            // The staff list is open to anyone signed in, so the builder's preview checks it too (and fills in names).
-            staff: await HttpContext.RequestServices.GetRequiredService<StaffLookup>().ForAsync(form.Fields, Json.ToValues(request.Values), ct, User.Email()),
-            places: await _calendar.PlacesAsync(ct), locked: locked,
-            // Queue #107: the builder's preview takes a picked request as given (it shows the person's own list all the same).
-            links: request.Definition is not null ? null : await HttpContext.RequestServices.GetRequiredService<RequestLinkService>()
-                .DirectoryAsync(form, Json.ToValues(request.Values), User.Email(), linkTest, ct, kept: locked, exceptRunId: request.RunId));
-        if (whole is not null) DistrictAddresses.Check(whole, result, _domains.Domains);
-        return new JsonResult(Shape(result), Json.Options);
+        if (!User.IsBuilder() && !await new AccessService(_db).OwnsAnyWorkflowAsync(User, ct)) return NotFound();
+        var form = request.Definition;
+        form.Fields ??= new List<FieldDef>();
+        form.Fields.RemoveAll(f => f is null);
+        if (form.Fields.Count > DefinitionValidator.MaxFields)
+            return BadRequest(new { error = $"A form can have at most {DefinitionValidator.MaxFields} fields." });
+        // The builder's preview: files, students and picked earlier requests are taken as given (no real form to upload
+        // to; no roster search without access). The staff list is open to anyone signed in, so it is checked (and fills in names).
+        var preview = await _runs.EvaluateFormAsync(form, values, email, email, User.DisplayName(), attachments: null, linkTest: null, ct, applyDefaults: request.Init);
+        return new JsonResult(Shape(preview), Json.Options);
     }
 
     [HttpPost("forms/submit")]
@@ -229,7 +190,7 @@ public sealed class FormsController : ControllerBase
         if (email.Length == 0) return BadRequest(new { error = "Your account has no email address, so the request cannot be submitted." });
         if (request.Test)
         {
-            var testing = await TestableFormAsync(request.WorkflowId, ct);
+            var testing = (await new AccessService(_db).FormToFillAsync(User, request.WorkflowId, test: true, ct))?.Workflow;
             if (testing is null) return NotFound(new { error = "This workflow is not one you can test." });
             if (DefinitionValidator.Validate(Json.ParseDefinition(testing.DraftJson)).Any(i => i.IsError))
                 return BadRequest(new { error = "The draft has problems the checker lists in the builder. Fix them, then test again." });
@@ -316,19 +277,13 @@ public sealed class FormsController : ControllerBase
             form = target.Value.Form;
             workflowId = target.Value.Run.WorkflowId;
         }
-        else if (runId is int revisingId)
-        {
-            // Adding a file while editing a request that was sent back: use that request's own form.
-            var revising = await RevisableAsync(revisingId, ct);
-            if (revising is null) return NotFound(new { error = "This request is not waiting for changes." });
-            form = SchoolFlow.Core.Workflows.ApproverSignatures.LockForRequester(Json.ParseDefinition(revising.DefinitionJson)).Form;
-            workflowId = revising.WorkflowId;
-        }
         else
         {
-            var workflow = test ? await TestableFormAsync(workflowId, ct) : await LiveFormAsync(workflowId, ct);
-            if (workflow is null) return NotFound(new { error = "This form is no longer available." });
-            form = SchoolFlow.Core.Workflows.ApproverSignatures.LockForRequester(Json.ParseDefinition(test ? workflow.DraftJson : workflow.PublishedJson!)).Form;
+            // Editing a request that was sent back uses that request's own form.
+            if (await FillingInAsync(workflowId, test, runId, ct) is not { } found)
+                return NotFound(new { error = runId is null ? "This form is no longer available." : "This request is not waiting for changes." });
+            form = found.Definition.Form;
+            workflowId = found.WorkflowId;
         }
         // Uploads are only accepted for a form that actually asks for files.
         if (!form.Fields.Any(f => f.Type == FieldTypes.Attachments && string.Equals(f.Key, field, StringComparison.OrdinalIgnoreCase)))
@@ -430,25 +385,18 @@ public sealed class FormsController : ControllerBase
     {
         FormDefinition form;
         var test = request.Test;
-        if (request.RunId is int revisingId)
+        if (request.RunId is not null || request.Definition is null)
         {
-            var revising = await RevisableAsync(revisingId, ct);
-            if (revising is null) return null;
-            form = Json.ParseDefinition(revising.DefinitionJson).Form;
-            test = revising.IsTest;
+            if (await FillingInAsync(request.WorkflowId, request.Test, request.RunId, ct) is not { } found) return null;
+            form = found.Definition.Form;
+            test = found.Revising?.IsTest ?? test;
         }
-        else if (request.Definition is not null)
+        else
         {
             if (!User.IsBuilder() && !await new AccessService(_db).OwnsAnyWorkflowAsync(User, ct)) return null;
             form = request.Definition;
             form.Fields ??= new List<FieldDef>();
             if (form.Fields.Count > DefinitionValidator.MaxFields) return null;   // PR #29 review: same cap as everywhere else
-        }
-        else
-        {
-            var workflow = request.Test ? await TestableFormAsync(request.WorkflowId, ct) : await LiveFormAsync(request.WorkflowId, ct);
-            if (workflow is null) return null;
-            form = Json.ParseDefinition(request.Test ? workflow.DraftJson : workflow.PublishedJson!).Form;
         }
         var field = form.Fields.FirstOrDefault(f => f is not null && f.Type == FieldTypes.Request && string.Equals(f.Key, request.Field, StringComparison.OrdinalIgnoreCase));
         return field?.Link is null ? null : (form, field, test, request.RunId);
@@ -488,17 +436,8 @@ public sealed class FormsController : ControllerBase
         var workflow = await LiveFormAsync(workflowId, ct);
         if (workflow is null) return null;
         var form = Json.ParseDefinition(workflow.PublishedJson!).Form;
-        if (!CopyModes.IsOn(form.AllowCopy)) return null;
-
-        var email = User.Email();
-        var runs = _db.Runs.AsNoTracking()
-            .Where(r => r.WorkflowId == workflowId && r.SubmitterEmail != "" && r.Status != RunStatus.Cancelled && !r.IsTest);
-        // "own" (and anyone without an email) only ever sees their own requests.
-        if (form.AllowCopy != CopyModes.Everyone || email.Length == 0) runs = runs.Where(r => r.SubmitterEmail == email && email != "");
-        // Other people's requests are offered only once they have been completed (approved and done),
-        // never while they are in progress, sent back, rejected or failed.
-        else runs = runs.Where(r => r.SubmitterEmail == email || r.Status == RunStatus.Completed);
-        return (form, runs);
+        if (AccessService.CopyableRuns(form.AllowCopy, User.Email()) is not { } copyable) return null;
+        return (form, _db.Runs.AsNoTracking().Where(r => r.WorkflowId == workflowId).Where(copyable));
     }
 
     [HttpGet("forms/{workflowId:int}/previous")]

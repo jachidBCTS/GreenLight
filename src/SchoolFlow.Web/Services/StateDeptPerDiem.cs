@@ -165,7 +165,7 @@ public sealed class ForeignPerDiemWorker : BackgroundService
             _beats.Off(JobHeartbeats.ForeignRates, "Off (ForeignPerDiem:AutoUpdate): upload the rates on Admin → Rates each month.");
             return;
         }
-        var first = JobHeartbeats.Jobs.First(j => j.Key == JobHeartbeats.ForeignRates);
+        var first = JobHeartbeats.For(JobHeartbeats.ForeignRates);
         while (!stoppingToken.IsCancellationRequested)
         {
             try

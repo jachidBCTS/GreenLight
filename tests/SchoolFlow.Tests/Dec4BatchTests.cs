@@ -63,6 +63,20 @@ public class Dec4BatchTests
     }
 
     [Fact]
+    public void A_staff_answer_in_two_districts_matches_either()   // queue #137
+    {
+        var form = new FormDefinition { Fields =
+        {
+            new FieldDef { Key = "who", Label = "Who", Type = FieldTypes.Staff },
+            new FieldDef { Key = "dept", Label = "Dept", Type = FieldTypes.Department, DistrictField = "who" },
+        } };
+        Dictionary<string, object?> Staff(string district) => new() { ["email"] = "pat.example@example.org", ["name"] = "Pat Example", ["district"] = district };
+        Assert.True(Eval(form, new() { ["who"] = Staff("BCTS, Bergen County Special Services"), ["dept"] = Pick(1) }).IsValid);
+        Assert.True(Eval(form, new() { ["who"] = Staff("BCTS, Bergen County Special Services"), ["dept"] = Pick(3) }).IsValid);
+        Assert.False(Eval(form, new() { ["who"] = Staff("BCTS"), ["dept"] = Pick(3) }).IsValid);
+    }
+
+    [Fact]
     public void The_checker_knows_a_departments_district_field()
     {
         var def = new WorkflowDefinition();

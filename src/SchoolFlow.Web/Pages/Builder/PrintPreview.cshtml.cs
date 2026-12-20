@@ -51,34 +51,15 @@ public class PrintPreviewModel : PageModel
 
     private void Add(List<FieldDef> all)
     {
-        var byKey = new Dictionary<string, FieldDef>(StringComparer.OrdinalIgnoreCase);
-        foreach (var x in all.Where(x => !string.IsNullOrWhiteSpace(x.Key))) byKey.TryAdd(x.Key, x);
-        var held = all.Where(x => x.Type == FieldTypes.Worksheet).SelectMany(x => x.Rows ?? new List<WorksheetRow>())
-            .SelectMany(r => r.FieldKeys()).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var f in all)
+        var held = Requests.DetailModel.HeldByWorksheet(all);
+        foreach (var f in all.Where(f => !held.Contains(f.Key)))
         {
-            if (held.Contains(f.Key)) continue;
-            switch (f.Type)
+            if (Requests.DetailModel.LayoutEntry(f, all, _ => "", out var entry))
             {
-                case FieldTypes.Section or FieldTypes.Page:
-                    Fields.Add(new Answer(f.Label, f.Help ?? "") { Kind = f.Type == FieldTypes.Page ? "page" : "section" });
-                    continue;
-                case FieldTypes.Break:
-                    Fields.Add(new Answer("", "") { Kind = "break" });
-                    continue;
-                case FieldTypes.Instructions:
-                    if (!FieldTypes.IsWarningBlock(f)) Fields.Add(new Answer(f.Label, f.Help ?? "") { Kind = "instructions" });
-                    continue;
-                case FieldTypes.Worksheet:
-                    var title = all.Any(x => x.Type == FieldTypes.Page && x.Label == f.Label) ? "" : f.Label;
-                    Fields.Add(new Answer(title, f.Help ?? "") { Kind = "worksheet", Lines = Requests.DetailModel.BuildWorksheetLines(f, byKey, _ => "") });
-                    continue;
+                if (entry is not null) Fields.Add(entry);
+                continue;
             }
-            Fields.Add(new Answer(f.Label, "")
-            {
-                Blank = true,
-                Half = f.Width == "half" && f.Type is not (FieldTypes.Table or FieldTypes.TextArea or FieldTypes.ApprovalChain or FieldTypes.Attachments),
-            });
+            Fields.Add(new Answer(f.Label, "") { Blank = true, Half = Requests.DetailModel.IsHalf(f) });
         }
     }
 }

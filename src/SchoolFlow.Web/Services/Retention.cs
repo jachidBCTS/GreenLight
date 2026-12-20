@@ -121,6 +121,9 @@ public sealed class RetentionService
         var readCutoff = nowUtc - KeepReadNotificationsFor;
         var read = await _db.Notifications.Where(n => n.ReadAt != null && n.ReadAt < readCutoff
             && n.EmailStatus != EmailStatus.Pending && n.EmailStatus != EmailStatus.Held).ExecuteDeleteAsync(ct);
+        // Queue #144: the help-desk message log (Settings shows the last 10) keeps 30 days.
+        var webhookCutoff = nowUtc.AddDays(-30);
+        await _db.WebhookLogs.Where(l => l.At < webhookCutoff).ExecuteDeleteAsync(ct);
 
         if (Years <= 0) return new PurgeResult(0, 0, 0, 0, tests.Requests, read);
         var cutoff = nowUtc.AddYears(-Years);
@@ -149,44 +152,34 @@ public sealed class RetentionService
     }
 }
 
-/// <summary>Applies the retention policy once a day.</summary>
-public sealed class RetentionWorker : BackgroundService
+/// <summary>
+/// Queue #152: a job that runs once a day (registered once per job: the retention policy and the clean-up of
+/// unused uploads). Its timing comes from <see cref="JobHeartbeats.Jobs"/>; <c>run</c> returns the heartbeat summary.
+/// </summary>
+public sealed class DailyJobWorker(string key, Func<IServiceProvider, CancellationToken, Task<string>> run,
+    IServiceScopeFactory scopes, ILogger<DailyJobWorker> log, DatabaseHealth health, JobHeartbeats beats) : BackgroundService
 {
-    private readonly IServiceScopeFactory _scopes;
-    private readonly ILogger<RetentionWorker> _log;
-    private readonly DatabaseHealth _health;
-    private readonly JobHeartbeats _beats;
-
-    public RetentionWorker(IServiceScopeFactory scopes, ILogger<RetentionWorker> log, DatabaseHealth health, JobHeartbeats beats)
-    {
-        _scopes = scopes;
-        _log = log;
-        _health = health;
-        _beats = beats;
-    }
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var job = JobHeartbeats.For(key);
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                await Task.Delay(TimeSpan.FromMinutes(20), stoppingToken); // not during start-up
-                await _health.WaitUntilReadyAsync(stoppingToken);
-                while (_health.IsDown) await Task.Delay(TimeSpan.FromMinutes(5), stoppingToken);
-                using var scope = _scopes.CreateScope();
-                var result = await scope.ServiceProvider.GetRequiredService<RetentionService>().PurgeAsync(DateTime.UtcNow, stoppingToken);
-                if (result.Any)
-                    _log.LogInformation("Retention: deleted {Requests} request(s), {Files} file(s), {Notifications} notification(s), {Drafts} draft(s), {Tests} test request(s)",
-                        result.Requests, result.Files, result.Notifications, result.Drafts, result.TestRequests);
-                _beats.Ran(JobHeartbeats.Retention, result.Any ? $"Last run deleted {result.Requests} old and {result.TestRequests} test request(s)." : "");
-                await Task.Delay(TimeSpan.FromHours(24), stoppingToken);
+                await Task.Delay(job.FirstAfter, stoppingToken); // not during start-up
+                await health.WaitUntilReadyAsync(stoppingToken);
+                while (health.IsDown) await Task.Delay(TimeSpan.FromMinutes(5), stoppingToken);
+                using var scope = scopes.CreateScope();
+                var summary = await run(scope.ServiceProvider, stoppingToken);
+                if (summary.Length > 0) log.LogInformation("{Job}: {Summary}", job.Name, summary);
+                beats.Ran(key, summary);
+                await Task.Delay(job.Every, stoppingToken);
             }
             catch (OperationCanceledException) { break; }
             catch (Exception ex)
             {
-                _beats.Failed(JobHeartbeats.Retention, ex);
-                _log.LogError(ex, "Retention pass failed");
+                beats.Failed(key, ex);
+                log.LogError(ex, "{Job} failed", job.Name);
                 try { await Task.Delay(TimeSpan.FromHours(1), stoppingToken); } catch (OperationCanceledException) { break; }
             }
         }
