@@ -47,8 +47,7 @@ public class StudentAccessModel : PageModel
             }
             catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException) { WorksAt[u.Email] = "Staff list could not be read"; }
         }
-        FormsUsingStudents = (await _db.Workflows.AsNoTracking().Select(w => new { w.Name, w.DraftJson, w.PublishedJson }).ToListAsync())
-            .Where(w => (w.DraftJson + w.PublishedJson).Contains("\"type\":\"student\"")).Select(w => w.Name).OrderBy(n => n).ToList();
+        FormsUsingStudents = (await WorkflowUsage.NamesAsync(_db, d => SchoolFlow.Core.Forms.StudentData.KeysOf(d).Count > 0)).OrderBy(n => n).ToList();
     }
 
     /// <summary>Reads the roster once and says how many students it offers, or why it cannot be read.</summary>

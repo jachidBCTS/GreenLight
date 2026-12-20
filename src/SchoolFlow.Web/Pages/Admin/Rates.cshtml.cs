@@ -101,6 +101,12 @@ public class RatesModel : PageModel
     private static bool TryAmount(string? text, out decimal amount) =>
         decimal.TryParse((text ?? "").Trim().TrimStart('$'), NumberStyles.Number, CultureInfo.GetCultureInfo("en-US"), out amount) && amount >= 0 && amount <= 1_000_000;
 
+    /// <summary>Whether a formula anywhere in the definition reads rates.<paramref name="key"/> (queue #154: a whole name, so
+    /// removing "meal" is not blocked by "meal_extra").</summary>
+    public static bool UsesRate(SchoolFlow.Core.WorkflowDefinition def, string key) =>
+        System.Text.RegularExpressions.Regex.IsMatch(SchoolFlow.Core.Json.Serialize(def), @"\brates\." + System.Text.RegularExpressions.Regex.Escape(key) + "(?![A-Za-z0-9_])",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
     private static string Show(decimal value) => value.ToString("0.00##", CultureInfo.GetCultureInfo("en-US"));
 
     public async Task<IActionResult> OnPostSaveAsync(int id, string? label, string? value)
@@ -150,8 +156,7 @@ public class RatesModel : PageModel
         if (rate.Key is PerDiemService.StandardMealsKey or PerDiemService.StandardLodgingKey)
             return Flash($"“{rate.Label}” is used whenever gsa.gov cannot be reached, so it cannot be removed. Keep it up to date instead.", false);
         // A form that still uses it would quietly work out to nothing.
-        var users = (await _db.Workflows.AsNoTracking().Select(w => new { w.Name, w.DraftJson, w.PublishedJson }).ToListAsync())
-            .Where(w => (w.DraftJson + w.PublishedJson).Contains("rates." + rate.Key, StringComparison.OrdinalIgnoreCase)).Select(w => w.Name).ToList();
+        var users = await WorkflowUsage.NamesAsync(_db, d => UsesRate(d, rate.Key));
         if (users.Count > 0) return Flash($"“{rate.Label}” is used by {string.Join(", ", users)}. Change those forms first.", false);
         _db.Rates.Remove(rate);
         _audit.Record(User, "rate.removed", rate.Label, $"rates.{rate.Key} was {Show(rate.Value)}.");

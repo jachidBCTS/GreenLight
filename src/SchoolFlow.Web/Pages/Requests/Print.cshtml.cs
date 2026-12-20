@@ -30,7 +30,6 @@ public class PrintModel : DetailModel
     /// <summary>For the combined PDF: the request's files, and whether each is added after the printout.</summary>
     public List<(string Name, bool Added)> Files { get; } = new();
     public bool WithFiles { get; private set; }
-    public string? PdfError { get; private set; }
 
     /// <summary>The three printouts are offered once the request is complete; before that, just the request.</summary>
     public static bool OffersChoices(WorkflowRun run) => run.Status == RunStatus.Completed;
@@ -65,28 +64,7 @@ public class PrintModel : DetailModel
         if (!await LoadAsync(id)) return NotFound();
         if (!OffersChoices(Run) || PdfExportPasses.RunOf(User) is not null) return NotFound();
         await FillAsync("memo", null);
-        if (!SeesStudents)
-        {
-            PdfError = "The PDF shows the student details, which you cannot see. Use “Print” instead.";
-            return Page();
-        }
-        using var lease = MemoModel.PdfLimit.AttemptAcquire(User.Email());
-        if (!lease.IsAcquired)
-        {
-            PdfError = "Too many PDFs in a short time. Wait a minute and try again, or use “Print” instead.";
-            return Page();
-        }
-        try
-        {
-            var pdf = await HttpContext.RequestServices.GetRequiredService<PdfExportService>()
-                .BundlePdfAsync(Run.Id, Run.IsTest, FileList(), HttpContext.RequestServices.GetRequiredService<AttachmentService>(), ct);
-            var name = PdfFileName.Make($"{Run.WorkflowName} - {Run.Id} - complete".Replace("{", "(").Replace("}", ")"), new Dictionary<string, string>(), Run.Id);
-            return File(pdf, "application/pdf", name);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception or HttpRequestException or PdfSharp.PdfSharpException)
-        {
-            PdfError = "The PDF could not be made: " + ex.Message + " Use “Print” and choose “Save as PDF” instead.";
-            return Page();
-        }
+        return await PdfDownloadAsync(SeesStudents, "complete", () => HttpContext.RequestServices.GetRequiredService<PdfExportService>()
+            .BundlePdfAsync(Run.Id, Run.IsTest, FileList(), HttpContext.RequestServices.GetRequiredService<AttachmentService>(), ct));
     }
 }

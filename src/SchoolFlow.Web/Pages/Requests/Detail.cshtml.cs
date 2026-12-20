@@ -81,6 +81,43 @@ public class DetailModel : PageModel
         }
         return lines;
     }
+    /// <summary>Queue #135: the printout's layout rules, shared with the builder's print preview. Fields a worksheet
+    /// draws inside its rows are shown there, not again on their own.</summary>
+    public static HashSet<string> HeldByWorksheet(IEnumerable<FieldDef> all) =>
+        all.Where(x => x.Type == FieldTypes.Worksheet).SelectMany(x => x.Rows ?? new List<WorksheetRow>()).SelectMany(r => r.FieldKeys())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    /// <summary>A "half" field is drawn next to its neighbour on the printout, as on the form (wide types never are).</summary>
+    public static bool IsHalf(FieldDef f) =>
+        f.Width == "half" && f.Type is not (FieldTypes.Table or FieldTypes.TextArea or FieldTypes.ApprovalChain or FieldTypes.Attachments);
+    /// <summary>The printout entry of a layout piece: true for one (<paramref name="entry"/> null when it is left out),
+    /// false for a question. <paramref name="cell"/> gives the answer drawn in a worksheet cell.</summary>
+    public static bool LayoutEntry(FieldDef f, List<FieldDef> all, Func<FieldDef, string> cell, out Answer? entry)
+    {
+        entry = null;
+        switch (f.Type)
+        {
+            case FieldTypes.Section or FieldTypes.Page:
+                // Queue #133: a page break on the form also starts a new printed page.
+                entry = new Answer(f.Label, f.Help ?? "") { Kind = f.Type == FieldTypes.Page ? "page" : "section" };
+                return true;
+            case FieldTypes.Break:
+                entry = new Answer("", "") { Kind = "break" };
+                return true;
+            case FieldTypes.Instructions:
+                // Queue #130: a red warning is advice for whoever fills in the form, not part of the printout.
+                if (!FieldTypes.IsWarningBlock(f)) entry = new Answer(f.Label, f.Help ?? "") { Kind = "instructions" };
+                return true;
+            case FieldTypes.Worksheet:
+                var byKey = new Dictionary<string, FieldDef>(StringComparer.OrdinalIgnoreCase);
+                foreach (var x in all.Where(x => !string.IsNullOrWhiteSpace(x.Key))) byKey.TryAdd(x.Key, x);
+                // A page break just above with the same title already names it (as on the form).
+                var title = all.Any(x => x.Type == FieldTypes.Page && x.Label == f.Label) ? "" : f.Label;
+                entry = new Answer(title, f.Help ?? "") { Kind = "worksheet", Lines = BuildWorksheetLines(f, byKey, cell) };
+                return true;
+            default:
+                return false;
+        }
+    }
     /// <summary>Printout (queue #103): lay the answers out like the form — sections, side-by-side fields, worksheets,
     /// empty boxes for questions left blank; fields hidden by a "show only when" rule stay out. The request page keeps
     /// its compact list.</summary>
@@ -170,8 +207,8 @@ public class DetailModel : PageModel
         if (run is null) return false;
         await HttpContext.RequestServices.GetRequiredService<DefinitionStore>().FillAsync(_db, run);
         var email = User.Email();
-        var tasks = await _db.ApprovalTasks.AsNoTracking().Where(t => t.RunId == id).ToListAsync();
         if (!await _access.CanViewRunAsync(User, run)) return false;
+        var tasks = await _db.ApprovalTasks.AsNoTracking().Where(t => t.RunId == id).ToListAsync();
         CanManage = await _access.CanManageRunAsync(User, run);
         CanShareLink = RunStatus.IsFinished(run.Status) && !run.IsTest && (CanManage || run.SubmitterEmail == email);
         if (User.IsAdmin())
@@ -229,13 +266,11 @@ public class DetailModel : PageModel
             TicketUrl = new Uri(FreshserviceClient.BaseAddressFor(_config["Freshservice:Domain"]!), $"a/tickets/{ticketId}").ToString();
 
         var workflow = await _db.Workflows.AsNoTracking().FirstOrDefaultAsync(w => w.Id == run.WorkflowId);
-        if (workflow is { IsLive: true, TriggerType: TriggerTypes.Form } && run.Status != RunStatus.Cancelled && run.SubmitterEmail.Length > 0 && !run.IsTest)
-        {
-            // Same rule as the picker on the form: the current published setting decides.
-            var mode = Json.ParseDefinition(workflow.PublishedJson!).Form.AllowCopy;
-            if (mode == CopyModes.Everyone || (mode == CopyModes.Own && run.SubmitterEmail == email))
-                CopyUrl = $"/Start/{workflow.Id}?copy={run.Id}";
-        }
+        // Queue #142: same rule as the picker on the form (the current published setting decides), so the link never fails.
+        if (workflow is { IsLive: true, TriggerType: TriggerTypes.Form } && AccessService.CanSubmit(User, workflow)
+            && AccessService.CopyableRuns(Json.ParseDefinition(workflow.PublishedJson!).Form.AllowCopy, email) is { } copyable
+            && await _db.Runs.Where(r => r.Id == run.Id).AnyAsync(copyable))
+            CopyUrl = $"/Start/{workflow.Id}?copy={run.Id}";
 
         var def = Json.ParseDefinition(run.DefinitionJson);
         var context = Json.ToValues(run.ContextJson);
@@ -359,13 +394,7 @@ public class DetailModel : PageModel
         void AddAnswers(IEnumerable<FieldDef> answered, DateTime signedAt)
         {
         var all = answered.ToList();
-        var byKey = new Dictionary<string, FieldDef>(StringComparer.OrdinalIgnoreCase);
-        foreach (var x in all.Where(x => !string.IsNullOrWhiteSpace(x.Key))) byKey.TryAdd(x.Key, x);
-        // Printout: fields a worksheet draws inside its rows are shown there, not again on their own.
-        var held = LayoutLikeForm
-            ? all.Where(x => x.Type == FieldTypes.Worksheet).SelectMany(x => x.Rows ?? new List<WorksheetRow>()).SelectMany(r => r.FieldKeys())
-                .ToHashSet(StringComparer.OrdinalIgnoreCase)
-            : new HashSet<string>();
+        var held = LayoutLikeForm ? HeldByWorksheet(all) : new HashSet<string>();
         FieldDef listed = null!;
         foreach (var item in all.Where(f => LayoutLikeForm || !FieldTypes.IsLayout(f.Type) || f.Type == FieldTypes.TaskAnswer))
         {
@@ -373,25 +402,10 @@ public class DetailModel : PageModel
             if (LayoutLikeForm)
             {
                 if (held.Contains(listed.Key) || !Shown(listed)) continue;
-                switch (listed.Type)
+                if (LayoutEntry(listed, all, WorksheetCell, out var entry))
                 {
-                    case FieldTypes.Section or FieldTypes.Page:
-                        // Queue #133: a page break on the form also starts a new printed page.
-                        Fields.Add(new Answer(listed.Label, listed.Help ?? "") { Kind = listed.Type == FieldTypes.Page ? "page" : "section" });
-                        continue;
-                    case FieldTypes.Break:
-                        Fields.Add(new Answer("", "") { Kind = "break" });
-                        continue;
-                    case FieldTypes.Instructions:
-                        // Queue #130: a red warning is advice for whoever fills in the form, not part of the printout.
-                        if (!FieldTypes.IsWarningBlock(listed))
-                            Fields.Add(new Answer(listed.Label, listed.Help ?? "") { Kind = "instructions" });
-                        continue;
-                    case FieldTypes.Worksheet:
-                        // A page break just above with the same title already names it (as on the form).
-                        var sheetTitle = all.Any(x => x.Type == FieldTypes.Page && x.Label == listed.Label) ? "" : listed.Label;
-                        Fields.Add(new Answer(sheetTitle, listed.Help ?? "") { Kind = "worksheet", Lines = WorksheetLines(listed, byKey) });
-                        continue;
+                    if (entry is not null) Fields.Add(entry);
+                    continue;
                 }
             }
             var f = listed;
@@ -471,8 +485,7 @@ public class DetailModel : PageModel
         }
 
         void Add(Answer answer) =>
-            Fields.Add(LayoutLikeForm && listed.Width == "half" && listed.Type is not (FieldTypes.Table or FieldTypes.TextArea or FieldTypes.ApprovalChain or FieldTypes.Attachments)
-                ? answer with { Half = true } : answer);
+            Fields.Add(LayoutLikeForm && IsHalf(listed) ? answer with { Half = true } : answer);
 
         // A "show only when" rule decides as on the form; a broken rule shows the field (as FormEvaluator does).
         bool Shown(FieldDef field)
@@ -482,9 +495,41 @@ public class DetailModel : PageModel
             catch (Exception) { return true; }
         }
 
-        List<WorksheetLine> WorksheetLines(FieldDef sheet, Dictionary<string, FieldDef> fieldsByKey) =>
-            BuildWorksheetLines(sheet, fieldsByKey, cell => Shown(cell) && context.GetValueOrDefault(cell.Key) is { } v && !Values.IsBlank(v)
-                ? Ui.Display(v, cell.Type, cell.Format, cell.Decimals) : "");
+        string WorksheetCell(FieldDef cell) => Shown(cell) && context.GetValueOrDefault(cell.Key) is { } v && !Values.IsBlank(v)
+            ? Ui.Display(v, cell.Type, cell.Format, cell.Decimals) : "";
+        }
+    }
+
+    /// <summary>Print and memo pages: why the server's PDF could not be downloaded, shown instead of an error page.</summary>
+    public string? PdfError { get; private set; }
+
+    /// <summary>
+    /// The server-made PDF download of the print and memo pages: only for people who may see the students
+    /// (<paramref name="allowed"/>), rate limited, and a message (not an error page) when Edge fails.
+    /// </summary>
+    protected async Task<IActionResult> PdfDownloadAsync(bool allowed, string title, Func<Task<byte[]>> make)
+    {
+        if (!allowed)
+        {
+            PdfError = "The PDF shows the student details, which you cannot see. Use “Print” instead.";
+            return Page();
+        }
+        using var lease = MemoModel.PdfLimit.AttemptAcquire(User.Email());
+        if (!lease.IsAcquired)
+        {
+            PdfError = "Too many PDFs in a short time. Wait a minute and try again, or use “Print” instead.";
+            return Page();
+        }
+        try
+        {
+            var pdf = await make();
+            var name = PdfFileName.Make($"{Run.WorkflowName} - {Run.Id} - {title}".Replace("{", "(").Replace("}", ")"), new Dictionary<string, string>(), Run.Id);
+            return File(pdf, "application/pdf", name);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception or HttpRequestException or PdfSharp.PdfSharpException)
+        {
+            PdfError = "The PDF could not be made: " + ex.Message + " Use “Print” and choose “Save as PDF” instead.";
+            return Page();
         }
     }
 

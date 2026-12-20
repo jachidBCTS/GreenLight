@@ -45,12 +45,7 @@ public static class ChainCheck
             .Select(n => (n, n.Get("chainId"), long.TryParse(n.Get("chainId").Trim(), out var id) ? id : (long?)null));
 
     /// <summary>The chain numbers a stored definition (draft or published JSON) uses; empty when it cannot be read.</summary>
-    public static HashSet<long> IdsIn(string? json)
-    {
-        if (string.IsNullOrWhiteSpace(json)) return new();
-        try { return Referenced(Json.ParseDefinition(json), anySource: true).Select(r => r.Id).OfType<long>().ToHashSet(); }
-        catch (Exception) { return new(); }   // unreadable: it cannot run either
-    }
+    public static IEnumerable<long> IdsIn(WorkflowDefinition def) => Referenced(def, anySource: true).Select(r => r.Id).OfType<long>();
 
     public static async Task<List<Issue>> IssuesAsync(AppDbContext db, WorkflowDefinition def, CancellationToken ct = default)
     {

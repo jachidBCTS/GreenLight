@@ -242,14 +242,21 @@ public sealed class BuilderController : ControllerBase
         var error = Apply(w, request, User.Email(), out var def) ?? HelpDeskRule(def!) ?? FormRule(locked, w, def!, request) ?? await ApplyAccessAsync(w, request);
         if (error is not null) return BadRequest(new { error });
         await _db.SaveChangesAsync(ct);
-        var saved = DefinitionValidator.Validate(def!);
-        saved.AddRange(await TeamCheck.IssuesAsync(_db, def!, ct));
-        saved.AddRange(await LinkCheck.IssuesAsync(_db, def!, ct));
-        saved.AddRange(await ChainCheck.IssuesAsync(_db, def!, ct));
-        return Ok(new { ok = true, hasUnpublishedChanges = w.HasUnpublishedChanges, issues = IssueShape(saved) });
+        return Ok(new { ok = true, hasUnpublishedChanges = w.HasUnpublishedChanges, issues = IssueShape(await AllIssuesAsync(def!, ct)) });
+    }
+
+    /// <summary>Queue #140: every check Save, Publish, Import and Check run, so Check never says less than Publish.</summary>
+    private async Task<List<Issue>> AllIssuesAsync(WorkflowDefinition def, CancellationToken ct)
+    {
+        var issues = DefinitionValidator.Validate(def);
+        issues.AddRange(await TeamCheck.IssuesAsync(_db, def, ct));
+        issues.AddRange(await LinkCheck.IssuesAsync(_db, def, ct));
+        issues.AddRange(await ChainCheck.IssuesAsync(_db, def, ct));
+        return issues;
     }
 
     [HttpPost("{id:int}/publish")]
+    [RequestSizeLimit(MaxDefinitionBytes * 2)]
     public async Task<IActionResult> Publish(int id, [FromBody] SaveWorkflowRequest request, CancellationToken ct)
     {
         var w = await ManagedAsync(id, tracked: true, ct);
@@ -258,10 +265,7 @@ public sealed class BuilderController : ControllerBase
         var error = Apply(w, request, User.Email(), out var def) ?? HelpDeskRule(def!) ?? FormRule(locked, w, def!, request) ?? await ApplyAccessAsync(w, request);
         if (error is not null) return BadRequest(new { error });
 
-        var issues = DefinitionValidator.Validate(def!);
-        issues.AddRange(await TeamCheck.IssuesAsync(_db, def!, ct));
-        issues.AddRange(await LinkCheck.IssuesAsync(_db, def!, ct));
-        issues.AddRange(await ChainCheck.IssuesAsync(_db, def!, ct));
+        var issues = await AllIssuesAsync(def!, ct);
         if (issues.Any(i => i.IsError))
         {
             // Keep the draft (so no work is lost) but do not publish something broken.
@@ -294,14 +298,14 @@ public sealed class BuilderController : ControllerBase
         var w = await ManagedAsync(id, tracked: false, ct);
         if (w is null) return NotFound();
         var rows = await _db.WorkflowVersions.AsNoTracking().Where(v => v.WorkflowId == id).OrderByDescending(v => v.Version)
-            .Select(v => new { v.Version, v.PublishedAt, v.PublishedBy, v.Json }).ToListAsync(ct);
+            .Select(v => new { v.Version, v.PublishedAt, v.PublishedBy, SameAsDraft = v.Json == w.DraftJson }).ToListAsync(ct);
         return Ok(new
         {
             versions = rows.Select(v => new
             {
                 version = v.Version, publishedBy = v.PublishedBy,
                 publishedAt = Ui.Local(v.PublishedAt).ToString("MMM d, yyyy h:mm tt"),
-                isLive = v.Version == w.PublishedVersion, sameAsDraft = v.Json == w.DraftJson,
+                isLive = v.Version == w.PublishedVersion, sameAsDraft = v.SameAsDraft,
             }),
         });
     }
@@ -362,10 +366,7 @@ public sealed class BuilderController : ControllerBase
         var outcome = WorkflowImport.Merge(current, w.PublishedJson is null ? null : Json.ParseDefinition(w.PublishedJson), file.Definition);
         var json = Json.Serialize(outcome.Definition);
         if (json.Length > MaxDefinitionBytes) return BadRequest(new { error = "This workflow is too large to save." });
-        var issues = DefinitionValidator.Validate(outcome.Definition);
-        issues.AddRange(await TeamCheck.IssuesAsync(_db, outcome.Definition, ct));
-        issues.AddRange(await LinkCheck.IssuesAsync(_db, outcome.Definition, ct));
-        issues.AddRange(await ChainCheck.IssuesAsync(_db, outcome.Definition, ct));
+        var issues = await AllIssuesAsync(outcome.Definition, ct);
         var savedDrafts = await _db.FormDrafts.CountAsync(d => d.WorkflowId == id, ct);
 
         if (request.Confirm && json != w.DraftJson)
@@ -422,7 +423,8 @@ public sealed class BuilderController : ControllerBase
     }
 
     [HttpPost("validate")]
-    public IActionResult Validate([FromBody] JsonElement definition)
+    [RequestSizeLimit(MaxDefinitionBytes * 2)]
+    public async Task<IActionResult> Validate([FromBody] JsonElement definition, CancellationToken ct)
     {
         if (definition.ValueKind != JsonValueKind.Object) return BadRequest(new { error = "The workflow definition is missing." });
         var raw = definition.GetRawText();
@@ -436,7 +438,7 @@ public sealed class BuilderController : ControllerBase
         {
             return BadRequest(new { error = "The workflow definition could not be read." });   // queue #86: a message, not a 500
         }
-        return Ok(new { issues = IssueShape(DefinitionValidator.Validate(parsed)) });
+        return Ok(new { issues = IssueShape(await AllIssuesAsync(parsed, ct)) });
     }
 
     [HttpPost("check-formula")]
