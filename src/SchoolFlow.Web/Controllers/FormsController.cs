@@ -488,17 +488,8 @@ public sealed class FormsController : ControllerBase
         var workflow = await LiveFormAsync(workflowId, ct);
         if (workflow is null) return null;
         var form = Json.ParseDefinition(workflow.PublishedJson!).Form;
-        if (!CopyModes.IsOn(form.AllowCopy)) return null;
-
-        var email = User.Email();
-        var runs = _db.Runs.AsNoTracking()
-            .Where(r => r.WorkflowId == workflowId && r.SubmitterEmail != "" && r.Status != RunStatus.Cancelled && !r.IsTest);
-        // "own" (and anyone without an email) only ever sees their own requests.
-        if (form.AllowCopy != CopyModes.Everyone || email.Length == 0) runs = runs.Where(r => r.SubmitterEmail == email && email != "");
-        // Other people's requests are offered only once they have been completed (approved and done),
-        // never while they are in progress, sent back, rejected or failed.
-        else runs = runs.Where(r => r.SubmitterEmail == email || r.Status == RunStatus.Completed);
-        return (form, runs);
+        if (AccessService.CopyableRuns(form.AllowCopy, User.Email()) is not { } copyable) return null;
+        return (form, _db.Runs.AsNoTracking().Where(r => r.WorkflowId == workflowId).Where(copyable));
     }
 
     [HttpGet("forms/{workflowId:int}/previous")]

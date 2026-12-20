@@ -104,6 +104,20 @@ public sealed class AccessService
         return await _db.Workflows.AsNoTracking().AnyAsync(w => w.Owners.Contains(needle), ct);
     }
 
+    /// <summary>
+    /// Queue #142: which earlier requests of a form someone may start a new one from, under its "start from a previous
+    /// request" setting (null when that is off). The form's picker and the request page's link both use it.
+    /// "own" (and anyone without an email) only ever copies their own requests; other people's only once completed
+    /// (approved and done), never while in progress, sent back, rejected or failed.
+    /// </summary>
+    public static System.Linq.Expressions.Expression<Func<WorkflowRun, bool>>? CopyableRuns(string? mode, string email)
+    {
+        if (!CopyModes.IsOn(mode)) return null;
+        var others = mode == CopyModes.Everyone && email.Length > 0;
+        return r => r.SubmitterEmail != "" && r.Status != SchoolFlow.Core.Workflows.RunStatus.Cancelled && !r.IsTest
+            && (r.SubmitterEmail == email || (others && r.Status == SchoolFlow.Core.Workflows.RunStatus.Completed));
+    }
+
     public static bool CanSubmit(ClaimsPrincipal user, Workflow workflow)
     {
         if (workflow.AudienceGroups.Length == 0) return true;
@@ -122,6 +136,29 @@ public sealed class AccessService
         return (await _db.Departments.AsNoTracking().Where(d => d.FinalApprovers.Contains(needle)).Select(d => d.Id).ToListAsync(ct))
             .Select(id => (long)id).ToList();
     }
+
+    /// <summary>Queue #155: the wider request views of the Requests list and Reports, from one place.</summary>
+    public sealed record RunScopes(List<int>? Managed, List<long> Departments)
+    {
+        public bool CanSeeManaged => Managed is null || Managed.Count > 0;
+        public bool CanSeeDepartment => Departments.Count > 0;
+
+        /// <summary>The requests of the workflows they manage ("managed"; all for an admin) or of the departments they
+        /// give final approval for ("department"). Any other scope leaves the query as it is.</summary>
+        public IQueryable<WorkflowRun> Filter(IQueryable<WorkflowRun> query, string? scope)
+        {
+            var (managed, departments) = (Managed, Departments);
+            return scope switch
+            {
+                "managed" => managed is null ? query : query.Where(r => managed.Contains(r.WorkflowId)),
+                "department" => query.Where(r => r.DepartmentId != null && departments.Contains(r.DepartmentId.Value)),
+                _ => query,
+            };
+        }
+    }
+
+    public async Task<RunScopes> RunScopesAsync(ClaimsPrincipal user, CancellationToken ct = default) =>
+        new(await ManagedWorkflowIdsAsync(user, ct), await DepartmentsApprovedByAsync(user, ct));
 
     /// <summary>IDs of workflows this person may manage; null means "all of them" (an admin).</summary>
     public async Task<List<int>?> ManagedWorkflowIdsAsync(ClaimsPrincipal user, CancellationToken ct = default)
@@ -309,6 +346,21 @@ public static class StandIns
         var me = email.Trim().ToLowerInvariant();
         return check.Where(t => !t.StandInPairs.Any(p => p.StandIn.ToLowerInvariant() == me && active.Contains(p.For.ToLowerInvariant())))
             .Select(t => t.Id).ToHashSet();
+    }
+
+    /// <summary>
+    /// Queue #141: the waiting steps that need <paramref name="email"/>, by the request page's rules — not ones they (or the
+    /// person they stand in for) already approved, nor ones open to them only through a stand-in that is over. Used by
+    /// the home page, Approvals and the menu badge, oldest first.
+    /// </summary>
+    public static async Task<List<ApprovalTask>> WaitingOnAsync(AppDbContext db, string email, CancellationToken ct = default)
+    {
+        if (email.Length == 0) return new List<ApprovalTask>();
+        var needle = ";" + email + ";";
+        var tasks = (await db.ApprovalTasks.AsNoTracking()
+            .Where(t => t.Status == ApprovalStatus.Pending && (t.Assignees.Contains(needle) || t.Extra.Contains(needle)) && !t.ApprovedBy.Contains(needle))
+            .OrderBy(t => t.CreatedAt).ToListAsync(ct)).Where(t => !t.IsDoneFor(email)).ToList();
+        return await WithoutEndedAsync(db, tasks, email, ct);
     }
 
     /// <summary>The tasks without those <see cref="EndedOnlyAsync"/> finds.</summary>

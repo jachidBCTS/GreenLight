@@ -164,10 +164,9 @@ public class IndexModel : PageModel
     private async Task<IQueryable<WorkflowRun>> FilteredAsync()
     {
         var email = User.Email();
-        var managed = await _access.ManagedWorkflowIdsAsync(User);          // null = everything (admin)
-        var myDepartments = await _access.DepartmentsApprovedByAsync(User);
-        CanSeeManaged = managed is null || managed.Count > 0;
-        CanSeeDepartment = myDepartments.Count > 0;
+        var scopes = await _access.RunScopesAsync(User);
+        CanSeeManaged = scopes.CanSeeManaged;
+        CanSeeDepartment = scopes.CanSeeDepartment;
         MyBuildings = await Buildings.WatchedByAsync(_db, email);
 
         if (All && Scope is null) Scope = "managed";
@@ -180,9 +179,7 @@ public class IndexModel : PageModel
         query = Scope switch
         {
             // Test requests (queue #28) appear only in their tester's own list.
-            "managed" when managed is null => query.Where(r => !r.IsTest),
-            "managed" => query.Where(r => !r.IsTest && managed!.Contains(r.WorkflowId)),
-            "department" => query.Where(r => !r.IsTest && r.DepartmentId != null && myDepartments.Contains(r.DepartmentId.Value)),
+            "managed" or "department" => scopes.Filter(query.Where(r => !r.IsTest), Scope),
             "buildings" => query.Where(r => !r.IsTest).Where(Buildings.SentFromAny(
                 Building is { Length: > 0 } one && MyBuildings.Contains(one, StringComparer.OrdinalIgnoreCase) ? new[] { one } : MyBuildings)),
             _ => query.Where(r => r.SubmitterEmail == email && email != ""),
@@ -224,7 +221,7 @@ public class IndexModel : PageModel
         if (Workflow is int workflowId) query = query.Where(r => r.WorkflowId == workflowId);
 
         var departments = await _db.Departments.AsNoTracking().OrderBy(d => d.Name).ToListAsync();
-        Departments = Scope == "department" ? departments.Where(d => myDepartments.Contains(d.Id)).ToList() : departments;
+        Departments = Scope == "department" ? departments.Where(d => scopes.Departments.Contains(d.Id)).ToList() : departments;
 
         return query;
     }

@@ -33,7 +33,6 @@ public class MemoModel : DetailModel
     public bool Restricted => View.Restricted;
     /// <summary>"Download PDF" is offered: the server's PDF shows students, so only to people who may see them.</summary>
     public bool CanDownload { get; private set; }
-    public string? PdfError { get; private set; }
 
     private async Task<bool> LoadMemoAsync(int id)
     {
@@ -55,27 +54,7 @@ public class MemoModel : DetailModel
     public async Task<IActionResult> OnGetPdfAsync(int id, CancellationToken ct)
     {
         if (!await LoadMemoAsync(id)) return NotFound();
-        if (!CanDownload)
-        {
-            PdfError = "The PDF shows the student details, which you cannot see. Use “Print” instead.";
-            return Page();
-        }
-        using var lease = PdfLimit.AttemptAcquire(User.Email());
-        if (!lease.IsAcquired)
-        {
-            PdfError = "Too many PDFs in a short time. Wait a minute and try again, or use “Print” instead.";
-            return Page();
-        }
-        try
-        {
-            var pdf = await HttpContext.RequestServices.GetRequiredService<PdfExportService>().MemoPdfAsync(Run.Id, Memo.Id, Run.IsTest, ct);
-            var name = PdfFileName.Make($"{Run.WorkflowName} - {Run.Id} - {Memo.Title}".Replace("{", "(").Replace("}", ")"), new Dictionary<string, string>(), Run.Id);
-            return File(pdf, "application/pdf", name);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception or HttpRequestException)
-        {
-            PdfError = "The PDF could not be made: " + ex.Message + " Use “Print” and choose “Save as PDF” instead.";
-            return Page();
-        }
+        return await PdfDownloadAsync(CanDownload, Memo.Title,
+            () => HttpContext.RequestServices.GetRequiredService<PdfExportService>().MemoPdfAsync(Run.Id, Memo.Id, Run.IsTest, ct));
     }
 }

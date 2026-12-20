@@ -50,8 +50,7 @@ public sealed class StudentsController : ControllerBase
             // A Student field limited to one district (queue #76): only that district's students, on top of the
             // person's own access. The district is matched by code or full name and never sent to the browser.
             var aliases = SchoolCalendar.DistrictAliases(HttpContext.RequestServices.GetService<IConfiguration>());
-            string Code(string? text) { var t = (text ?? "").Trim(); return aliases.TryGetValue(t, out var c) ? c : t; }
-            var wanted = Code(district);
+            var wanted = SchoolCalendar.DistrictCode(aliases, district);
             if (wanted.Length == 0) rows = await _roster.SearchAsync(words, 15, filter, ct);
             else
             {
@@ -59,7 +58,7 @@ public sealed class StudentsController : ControllerBase
                 var names = aliases.Where(a => string.Equals(a.Value, wanted, StringComparison.OrdinalIgnoreCase)).Select(a => a.Key)
                     .Append(wanted).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                 rows = (await _roster.SearchAsync(words, 15, filter, ct, names))
-                    .Where(s => string.Equals(Code(s.District), wanted, StringComparison.OrdinalIgnoreCase)).ToList();
+                    .Where(s => string.Equals(SchoolCalendar.DistrictCode(aliases, s.District), wanted, StringComparison.OrdinalIgnoreCase)).ToList();
             }
         }
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException)

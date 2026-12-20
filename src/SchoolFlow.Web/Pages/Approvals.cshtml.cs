@@ -81,10 +81,7 @@ public class ApprovalsModel : PageModel
     {
         var email = User.Email();
         if (email.Length == 0) return;
-        var needle = ";" + email + ";";
-        var tasks = await _db.ApprovalTasks.AsNoTracking()
-            .Where(t => t.Status == ApprovalStatus.Pending && (t.Assignees.Contains(needle) || t.Extra.Contains(needle)) && !t.ApprovedBy.Contains(needle)).OrderBy(t => t.CreatedAt).ToListAsync();
-        tasks = await StandIns.WithoutEndedAsync(_db, tasks, email, HttpContext.RequestAborted);
+        var tasks = await StandIns.WaitingOnAsync(_db, email, HttpContext.RequestAborted);
         var runIds = tasks.Select(t => t.RunId).ToList();
         var runs = await _db.Runs.AsNoTracking().Where(r => runIds.Contains(r.Id)).Select(WorkflowRun.ListColumns).ToDictionaryAsync(r => r.Id);
         Pending = tasks.Where(t => runs.ContainsKey(t.RunId)).Select(t => (t, runs[t.RunId])).ToList();

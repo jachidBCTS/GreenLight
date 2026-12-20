@@ -63,7 +63,6 @@ public class NotificationsModel : PageModel
             int? minute = int.TryParse(digest, out var m) && m >= 0 && m < 24 * 60 ? m : null;
             // Unticking email keeps the chosen summary time for when it is ticked again (the box is not posted then).
             if (email) user.DigestMinute = minute;
-            var wasDigest = user.EmailNotifications && user.DigestMinute is not null;
             user.EmailNotifications = email;
             // Anything already held follows the new choice: sent now, or not emailed at all.
             if (!email || user.DigestMinute is null)

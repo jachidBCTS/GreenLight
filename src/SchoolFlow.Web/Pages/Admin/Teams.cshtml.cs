@@ -32,16 +32,12 @@ public class TeamsModel : PageModel
     private async Task<Dictionary<string, List<string>>> UsageAsync()
     {
         var usage = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var w in await _db.Workflows.AsNoTracking().Select(w => new { w.Name, w.DraftJson, w.PublishedJson }).ToListAsync())
-        {
-            var named = new[] { w.DraftJson, w.PublishedJson }.Where(j => !string.IsNullOrEmpty(j))
-                .SelectMany(j => SchoolFlow.Core.Workflows.WorkflowEngine.TeamsNamedBy(Json.ParseDefinition(j!))).ToList();
+        foreach (var (workflow, named) in await WorkflowUsage.ScanAsync(_db, d => SchoolFlow.Core.Workflows.WorkflowEngine.TeamsNamedBy(d), StringComparer.OrdinalIgnoreCase))
             foreach (var name in named)
             {
                 if (!usage.TryGetValue(name, out var list)) usage[name] = list = new List<string>();
-                if (!list.Contains(w.Name)) list.Add(w.Name);
+                if (!list.Contains(workflow)) list.Add(workflow);
             }
-        }
         return usage;
     }
 
