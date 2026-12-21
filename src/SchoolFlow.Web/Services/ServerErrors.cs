@@ -58,14 +58,23 @@ public sealed class ServerErrorLog
 
     private static readonly Regex Emails = new(@"[^\s@'""<>()]+@[^\s@'""<>()]+", RegexOptions.Compiled);
     private static readonly Regex LongNumbers = new(@"\d{5,}", RegexOptions.Compiled);
-    public static string Redact(string text) => LongNumbers.Replace(Emails.Replace(text, "[email]"), "[number]");
+    /// <summary>Scan fix: "token=…", "password=…" and the like in a query string are hidden too.</summary>
+    private static readonly Regex Secrets = new(@"(?i)\b(secret|password|passwd|pwd|token|access_token|apikey|api_key|key|sig|signature|code)=[^&\s#]*", RegexOptions.Compiled);
+    public static string Redact(string text) => LongNumbers.Replace(Emails.Replace(Secrets.Replace(text, "$1=[hidden]"), "[email]"), "[number]");
+
+    /// <summary>The path as stored: redacted first, then clipped to the column's 200 characters (redacting can make it longer).</summary>
+    public static string StoredPath(string path)
+    {
+        path = Redact(path.Length > 2000 ? path[..2000] : path);
+        return path.Length > 200 ? path[..200] : path;
+    }
 
     /// <summary>Records one error; never throws (the error page must still show).</summary>
     public async Task<string> RecordAsync(Exception ex, string method, string path, string? person)
     {
         var code = NewCode();
         var summary = Summarize(ex);
-        path = Redact(path.Length > 200 ? path[..200] : path);
+        path = StoredPath(path);
         // The full error (with its stack) goes to the event log with the code, so the two can be matched.
         _log.LogError(new EventId(EventIdNumber, "ServerError"), ex, "Greenlight error {Code} on {Method} {Path} for {Person}", code, method, path, person ?? "(signed out)");
         var atUtc = DateTime.UtcNow;

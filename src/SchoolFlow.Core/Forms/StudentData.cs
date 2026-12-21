@@ -22,6 +22,12 @@ public static class StudentData
             foreach (var r in FormulaRefs(expression)) yield return r;
     }
 
+    /// <summary>Scan fix: the fields a per diem field reads (its answer keeps the place as typed), as FormEvaluator.Dependencies.</summary>
+    private static IEnumerable<string> PerDiemRefs(FieldDef f) =>
+        f.Type == FieldTypes.PerDiem && f.PerDiem is { } p
+            ? new[] { p.Zip, p.Place, p.From, p.To }.Where(k => !string.IsNullOrWhiteSpace(k)).Select(k => k!.Trim())
+            : Enumerable.Empty<string>();
+
     /// <summary>The keys whose values carry student information. Empty when the workflow has no Student field.</summary>
     public static HashSet<string> KeysOf(WorkflowDefinition def)
     {
@@ -40,7 +46,8 @@ public static class StudentData
             {
                 var refs = FormulaRefs(f.Type == FieldTypes.Calculated ? f.Formula : null)
                     .Concat(FormulaRefs(f.Default))
-                    .Concat((f.Columns ?? new List<ColumnDef>()).Where(c => c.Type == FieldTypes.Calculated).SelectMany(c => FormulaRefs(c.Formula)));
+                    .Concat((f.Columns ?? new List<ColumnDef>()).Where(c => c.Type == FieldTypes.Calculated).SelectMany(c => FormulaRefs(c.Formula)))
+                    .Concat(PerDiemRefs(f));
                 if (refs.Any(tainted.Contains)) changed |= tainted.Add(f.Key);
             }
             foreach (var n in def.Flow.Nodes.Where(n => n.Type == NodeTypes.SetVariable))

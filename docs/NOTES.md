@@ -1652,3 +1652,27 @@ machine and passed on every rerun; if CI ever fails on it, raise that limit.
   Enter ignored while a page check runs. `ticket_form_fields` fetched once and shared (30 min). Daily summary picks
   people with a held email ready, ordered by email. CI's IIS job runs `deploy/Install-SchoolFlow.ps1 -HostName localhost`
   (port 80, checks use `http://localhost`) — first real run is this batch's PR.
+
+## Dec 21, 2026 batch (security & bug scan of the #110–#155 work)
+Tests: `tests/SchoolFlow.Tests/RunServiceTests.Dec21.cs` (+ one in `ChainTemplateTests`).
+1. **Builder Check** (`POST /api/builder/validate`): only builders, admins and workflow owners (others 404). The
+   "Earlier request" check (names published workflows) runs there for admins only, as LinkSources (`AllIssuesAsync(links:)`).
+2. **Import into a workflow** keeps "Hide requests from building viewers" when the file leaves it out and the draft or
+   live version has it on; a file that turns it off shows a bold warning in the confirm box (`Outcome.Warnings`). A memo
+   step with the same id keeps its library letterhead when the file has none.
+3. **Student data**: a per diem field that reads a student-derived field (ZIP, place, dates) counts as student data
+   (`StudentData.KeysOf`, same list as `FormEvaluator.Dependencies`).
+4. **In-use locks**: (a) a department/school a step picks directly ("fixed") cannot be deleted; (b) team names may hold
+   an apostrophe ("Principal's Office"); only quoted formula lists are skipped (`WorkflowEngine.LooksLikeFormulaList`),
+   new team names cannot hold `"` or start/end with `'`; (c) `WorkflowUsage.ScanAsync` also reads the version every
+   unfinished request runs on (chains, teams, letterheads, rates, student access, fixed departments); a letterhead on a
+   memo already made cannot be removed (`LetterheadsModel.RequestsWithMemosOnAsync`).
+5. **Resubmit guard**: every "Set value" branch with the same name counts, and a later memo step's reviewers count.
+6. **Recent errors**: the path is redacted, then clipped to 200 (`ServerErrorLog.StoredPath`); `token=`, `password=`,
+   `key=`, `code=` and similar values are hidden.
+7. **Definitions**: explicit JSON nulls (key/type/id, null items in fields, columns, rules, rows, options, edges) read as
+   blanks (`Json.ParseDefinition`). Import's "fields that disappear" ignores capitals. `Emails.IsEmail` is a one-pass
+   check (no regex), false above 320 characters.
+8. **Version history** "same as draft" compares in C# (SQL Server's `=` ignores capitals).
+9. **Admin → Departments** staff-list errors go to the event log (plain message on screen); the audit log names
+   `department.deleted` and `workflow.imported-into`. Not done (optional in the scan): a size limit on CONCAT/JOIN/&.

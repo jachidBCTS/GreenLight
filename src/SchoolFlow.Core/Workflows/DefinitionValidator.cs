@@ -85,7 +85,7 @@ public static class DefinitionValidator
         {
             var rest = Regex.Replace(form.NotifyWhenDone, @"\[[^\]]*\]", " ");
             var odd = rest.Split(new[] { ',', ';', ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries)
-                .FirstOrDefault(p => !Emails.IsEmail(p));
+                .FirstOrDefault(p => p.Length > Emails.MaxLength || !Emails.IsEmail(p));
             if (odd is not null)
                 issues.Add(new Issue("error", "form", null, $"“When a request is finished, also email”: '{odd}' is not an email address or a [Team name]."));
         }

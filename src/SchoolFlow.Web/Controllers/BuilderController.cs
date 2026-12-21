@@ -246,11 +246,12 @@ public sealed class BuilderController : ControllerBase
     }
 
     /// <summary>Queue #140: every check Save, Publish, Import and Check run, so Check never says less than Publish.</summary>
-    private async Task<List<Issue>> AllIssuesAsync(WorkflowDefinition def, CancellationToken ct)
+    /// <param name="links">False skips the "Earlier request" check, which names published workflows (admins only, see LinkSources).</param>
+    private async Task<List<Issue>> AllIssuesAsync(WorkflowDefinition def, CancellationToken ct, bool links = true)
     {
         var issues = DefinitionValidator.Validate(def);
         issues.AddRange(await TeamCheck.IssuesAsync(_db, def, ct));
-        issues.AddRange(await LinkCheck.IssuesAsync(_db, def, ct));
+        if (links) issues.AddRange(await LinkCheck.IssuesAsync(_db, def, ct));
         issues.AddRange(await ChainCheck.IssuesAsync(_db, def, ct));
         return issues;
     }
@@ -297,15 +298,18 @@ public sealed class BuilderController : ControllerBase
     {
         var w = await ManagedAsync(id, tracked: false, ct);
         if (w is null) return NotFound();
+        // Scan fix: compare in C# (ordinal). In SQL Server "=" ignores capitals, so a capitals-only edit looked the same.
+        // Only versions of the same length come back with their text.
+        var draftLen = w.DraftJson.Length;
         var rows = await _db.WorkflowVersions.AsNoTracking().Where(v => v.WorkflowId == id).OrderByDescending(v => v.Version)
-            .Select(v => new { v.Version, v.PublishedAt, v.PublishedBy, SameAsDraft = v.Json == w.DraftJson }).ToListAsync(ct);
+            .Select(v => new { v.Version, v.PublishedAt, v.PublishedBy, Json = v.Json.Length == draftLen ? v.Json : null }).ToListAsync(ct);
         return Ok(new
         {
             versions = rows.Select(v => new
             {
                 version = v.Version, publishedBy = v.PublishedBy,
                 publishedAt = Ui.Local(v.PublishedAt).ToString("MMM d, yyyy h:mm tt"),
-                isLive = v.Version == w.PublishedVersion, sameAsDraft = v.SameAsDraft,
+                isLive = v.Version == w.PublishedVersion, sameAsDraft = string.Equals(v.Json, w.DraftJson, StringComparison.Ordinal),
             }),
         });
     }
@@ -391,6 +395,7 @@ public sealed class BuilderController : ControllerBase
             savedDrafts,
             gone = outcome.Gone.Select(g => new { key = g.Key, label = g.Label }),
             kept = outcome.Kept,
+            warnings = outcome.Warnings,
             problems = issues.Count(i => i.IsError),
         });
     }
@@ -426,6 +431,8 @@ public sealed class BuilderController : ControllerBase
     [RequestSizeLimit(MaxDefinitionBytes * 2)]
     public async Task<IActionResult> Validate([FromBody] JsonElement definition, CancellationToken ct)
     {
+        // Scan fix: the checks look up workflows, teams and chains, so only people who build or look after a workflow may ask.
+        if (!User.IsBuilder() && !await new AccessService(_db).OwnsAnyWorkflowAsync(User, ct)) return NotFound();
         if (definition.ValueKind != JsonValueKind.Object) return BadRequest(new { error = "The workflow definition is missing." });
         var raw = definition.GetRawText();
         if (raw.Length > MaxDefinitionBytes) return BadRequest(new { error = "This workflow is too large." });
@@ -438,7 +445,7 @@ public sealed class BuilderController : ControllerBase
         {
             return BadRequest(new { error = "The workflow definition could not be read." });   // queue #86: a message, not a 500
         }
-        return Ok(new { issues = IssueShape(await AllIssuesAsync(parsed, ct)) });
+        return Ok(new { issues = IssueShape(await AllIssuesAsync(parsed, ct, links: AccessService.CanEditForm(User))) });
     }
 
     [HttpPost("check-formula")]

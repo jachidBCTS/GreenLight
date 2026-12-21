@@ -112,9 +112,9 @@ public static class ResubmitGuard
     private static void Collect(FlowDefinition flow, HashSet<string> nodeIds, string? skipStepOf, HashSet<string> names, bool includeTasks = false)
     {
         // Calculated steps anywhere in the flow: a condition may read one set elsewhere.
-        var variables = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var node in flow.Nodes.Where(n => n.Type == NodeTypes.SetVariable))
-            variables[node.Get("name").Trim()] = node.Get("expression");
+        // Scan fix: a list, not a dictionary: two branches may each set the same name, and both count.
+        var variables = flow.Nodes.Where(n => n.Type == NodeTypes.SetVariable)
+            .Select(n => (Name: n.Get("name").Trim(), Expression: n.Get("expression"))).ToList();
         foreach (var node in flow.Nodes.Where(n => nodeIds.Contains(n.Id)))
         {
             switch (node.Type)
@@ -131,6 +131,10 @@ public static class ResubmitGuard
                     break;
                 case NodeTypes.Task when includeTasks:
                     names.UnionWith(StepNames(node));
+                    break;
+                case NodeTypes.Memo when includeTasks:
+                    // Scan fix: who checks a memo's wording is worked out when the step runs, like a task's assignees.
+                    foreach (var expression in Template.GetExpressionsLenient(node.Get("reviewers"))) AddFormula(names, expression);
                     break;
             }
         }

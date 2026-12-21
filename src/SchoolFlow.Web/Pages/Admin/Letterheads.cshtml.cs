@@ -39,6 +39,19 @@ public class LetterheadsModel : PageModel
             memos.Where(w => w.Used.Contains(l.Id)).Select(w => w.Name).OrderBy(n => n).ToList())).ToList();
     }
 
+    /// <summary>Scan fix: requests whose memos (made, kept with the request) show this letterhead.</summary>
+    public static async Task<List<int>> RequestsWithMemosOnAsync(AppDbContext db, int letterheadId, CancellationToken ct = default)
+    {
+        // A text search narrows it down; each memo found is then read to be sure.
+        var text = "\"letterheadId\":" + letterheadId;
+        var memos = await db.RunMemos.AsNoTracking().Where(m => m.ContentJson.Contains(text)).Select(m => new { m.RunId, m.ContentJson }).ToListAsync(ct);
+        return memos.Where(m =>
+        {
+            try { return System.Text.Json.JsonSerializer.Deserialize<SchoolFlow.Core.Workflows.FrozenMemo>(m.ContentJson, SchoolFlow.Core.Json.Options)?.LetterheadId == letterheadId; }
+            catch (System.Text.Json.JsonException) { return false; }
+        }).Select(m => m.RunId).Distinct().OrderBy(i => i).ToList();
+    }
+
     /// <summary>The letterheads the definition's memo steps pick.</summary>
     private static IEnumerable<int> MemoLetterheads(SchoolFlow.Core.WorkflowDefinition def) => def.Flow.Nodes.Select(n => n.Memo?.Letterhead).OfType<int>();
 
@@ -92,6 +105,10 @@ public class LetterheadsModel : PageModel
         var users = (await _db.Workflows.AsNoTracking().Where(w => w.LetterheadId == id).Select(w => w.Name).ToListAsync(ct))
             .Union(await WorkflowUsage.NamesAsync(_db, d => MemoLetterheads(d).Contains(id), ct)).ToList();
         if (users.Count > 0) return Fail($"“{row.Name}” is in use: {string.Join(", ", users)}. Choose another letterhead there first.");
+        var memoRequests = await RequestsWithMemosOnAsync(_db, id, ct);
+        if (memoRequests.Count > 0)
+            return Fail($"“{row.Name}” is on memos already made for {memoRequests.Count} request{(memoRequests.Count == 1 ? "" : "s")} "
+                + $"(#{string.Join(", #", memoRequests.Take(10))}{(memoRequests.Count > 10 ? ", …" : "")}), so it is kept for them.");
         _db.Letterheads.Remove(row);
         _audit.Record(User, "letterhead.removed", row.Name, "Removed from the library.");
         await _db.SaveChangesAsync(ct);
