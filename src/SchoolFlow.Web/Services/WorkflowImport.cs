@@ -48,6 +48,8 @@ public static class WorkflowImport
         public List<GoneField> Gone { get; } = new();
         /// <summary>This site's own settings that were kept because the file leaves them blank, in plain words.</summary>
         public List<string> Kept { get; } = new();
+        /// <summary>Settings the file changes that the admin should look at before replacing the draft, in plain words.</summary>
+        public List<string> Warnings { get; } = new();
     }
 
     /// <summary>The keys that hold answers: form fields and Task step fields (layout pieces hold none).</summary>
@@ -87,10 +89,26 @@ public static class WorkflowImport
         KeepForm(f => f.SavePdfFolder, (f, v) => f.SavePdfFolder = v, "the folder finished PDFs are saved to");
         KeepForm(f => f.SavePdfName, (f, v) => f.SavePdfName = v, "the saved PDF's file name");
 
+        // Scan fix: "Hide from building viewers" is read from the live version, also for requests sent earlier, so a file
+        // that leaves it out must not quietly show an HR form's requests to secretaries and principals.
+        var hidden = current.Form.HideFromBuildingViewers == true || live?.Form.HideFromBuildingViewers == true;
+        if (hidden && def.Form.HideFromBuildingViewers is null)
+        {
+            def.Form.HideFromBuildingViewers = true;
+            result.Kept.Add("“Hide requests from building viewers”");
+        }
+        else if (hidden && def.Form.HideFromBuildingViewers == false)
+            result.Warnings.Add("The file turns off “Hide requests from building viewers”. Once published, building viewers can see every request of this form, also the ones sent before.");
+
         var before = current.Flow.Nodes.GroupBy(n => n.Id).ToDictionary(g => g.Key, g => g.First());
         foreach (var node in def.Flow.Nodes)
         {
             if (!before.TryGetValue(node.Id, out var old) || old.Type != node.Type) continue;
+            if (node.Memo is not null && node.Memo.Letterhead is null && old.Memo?.Letterhead is int letterhead)
+            {
+                node.Memo.Letterhead = letterhead;
+                result.Kept.Add($"the memo letterhead chosen on “{(string.IsNullOrWhiteSpace(node.Label) ? node.Id : node.Label)}”");
+            }
             foreach (var (key, source, sourceValue, words) in SiteStepSettings)
             {
                 if (node.Get(source) != sourceValue || node.Get(key).Trim().Length > 0 || old.Get(source) != sourceValue || old.Get(key).Trim().Length == 0) continue;
@@ -99,9 +117,10 @@ public static class WorkflowImport
             }
         }
 
-        var now = AnswerFields(def).Select(f => f.Key).ToHashSet(StringComparer.Ordinal);
+        // Field keys are matched without regard to capitals everywhere else (formulas, answers), so here too.
+        var now = AnswerFields(def).Select(f => f.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var f in AnswerFields(current).Concat(live is null ? Enumerable.Empty<FieldDef>() : AnswerFields(live)))
-            if (!now.Contains(f.Key) && result.Gone.All(g => g.Key != f.Key))
+            if (!now.Contains(f.Key) && result.Gone.All(g => !string.Equals(g.Key, f.Key, StringComparison.OrdinalIgnoreCase)))
                 result.Gone.Add(new GoneField(f.Key, string.IsNullOrWhiteSpace(f.Label) ? f.Key : f.Label));
         return result;
     }

@@ -453,10 +453,24 @@ public static class Json
         def.Flow.Edges ??= new List<EdgeDef>();
         def.Flow.Nodes.RemoveAll(n => n is null);
         def.Flow.Edges.RemoveAll(e => e is null);
+        foreach (var f in def.Form.Fields) CleanField(f);
+        foreach (var e in def.Flow.Edges)
+        {
+            e.From ??= "";
+            e.To ??= "";
+            e.Port ??= "next";
+        }
         foreach (var n in def.Flow.Nodes)
         {
+            n.Id ??= "";
+            n.Type ??= "";
             n.Config ??= new Dictionary<string, string>();
             n.CustomFields ??= new Dictionary<string, string>();
+            if (n.Fields is not null)
+            {
+                n.Fields.RemoveAll(f => f is null);
+                foreach (var f in n.Fields) CleanField(f);
+            }
             if (n.Memo is not null)
             {
                 n.Memo.Paragraphs ??= new List<Workflows.MemoParagraph>();
@@ -465,6 +479,32 @@ public static class Json
             }
         }
         return def;
+    }
+
+    /// <summary>Scan fix: explicit nulls in a field ("key": null, "columns": [null]) became a 500 further on.</summary>
+    private static void CleanField(FieldDef f)
+    {
+        f.Key ??= "";
+        f.Label ??= "";
+        f.Type ??= FieldTypes.Text;
+        f.Options?.RemoveAll(o => o is null);
+        f.Rules?.RemoveAll(r => r is null);
+        if (f.Rules is not null)
+            foreach (var r in f.Rules)
+            {
+                r.Check ??= "";
+                r.Message ??= "";
+            }
+        f.Rows?.RemoveAll(r => r is null);
+        f.Columns?.RemoveAll(c => c is null);
+        if (f.Columns is not null)
+            foreach (var c in f.Columns)
+            {
+                c.Key ??= "";
+                c.Label ??= "";
+                c.Type ??= FieldTypes.Text;
+                c.Options?.RemoveAll(o => o is null);
+            }
     }
 
     public static string Serialize(object value) => JsonSerializer.Serialize(value, Options);

@@ -126,8 +126,15 @@ public sealed class WorkflowEngine
     /// <summary>The [Team name] references in one people setting (also the form's "When finished, also email").</summary>
     public static IEnumerable<string> TeamsNamedIn(string? text) =>
         TeamReference.Matches(text ?? "").Select(m => m.Groups[1].Value.Trim())
-            // A formula list such as ["Open", "Closed"] is not a team: team names are never quoted inside the brackets.
-            .Where(name => name.Length > 0 && !name.Contains('"') && !name.Contains('\''));
+            // A formula list such as ["Open", "Closed"] or ['a', 'b'] is not a team. Scan fix: an apostrophe inside a
+            // name ("Principal's Office") is allowed in team names, so only quoted text is skipped, not every apostrophe.
+            .Where(name => name.Length > 0 && !LooksLikeFormulaList(name));
+
+    private static readonly System.Text.RegularExpressions.Regex QuotedListItem = new(@"'\s*,|,\s*'");
+
+    /// <summary>Text in square brackets that is a formula list of quoted words rather than a team name.</summary>
+    public static bool LooksLikeFormulaList(string name) =>
+        name.Contains('"') || name.StartsWith('\'') || name.EndsWith('\'') || QuotedListItem.IsMatch(name);
 
     /// <summary>Every team a workflow names: in its steps and in the form's "When finished, also email".</summary>
     public static IEnumerable<string> TeamsNamedBy(WorkflowDefinition def) =>

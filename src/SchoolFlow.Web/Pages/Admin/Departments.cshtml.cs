@@ -17,9 +17,12 @@ public class DepartmentsModel : PageModel
     private readonly SchoolFlow.Web.Services.IStaffDirectory _staff;
 
     private readonly IConfiguration _config;
+    private readonly ILogger<DepartmentsModel> _log;
 
-    public DepartmentsModel(AppDbContext db, SchoolFlow.Web.Services.AuditService audit, SchoolFlow.Web.Services.IStaffDirectory staff, IConfiguration config)
+    public DepartmentsModel(AppDbContext db, SchoolFlow.Web.Services.AuditService audit, SchoolFlow.Web.Services.IStaffDirectory staff, IConfiguration config,
+        ILogger<DepartmentsModel> log)
     {
+        _log = log;
         _db = db;
         _audit = audit;
         _staff = staff;
@@ -42,7 +45,7 @@ public class DepartmentsModel : PageModel
         try { names = await _staff.DepartmentsAsync(ct); }
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException)
         {
-            return Fail("Could not read the staff list: " + ex.Message);
+            return Fail("Could not read the staff list. " + SchoolFlow.Web.Services.ConnectionProblem.LogAndDescribe(_log, "Staff list", ex));
         }
         var existing = new HashSet<string>(await _db.Departments.Select(d => d.Name).ToListAsync(ct), StringComparer.OrdinalIgnoreCase);
         var added = names.Select(n => n.Trim()).Where(n => n.Length is > 0 and <= 200 && existing.Add(n)).ToList();
@@ -69,7 +72,7 @@ public class DepartmentsModel : PageModel
         try { places = await _staff.PlacesAsync(ct); }
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException)
         {
-            return Fail("Could not read the staff list: " + ex.Message);
+            return Fail("Could not read the staff list. " + SchoolFlow.Web.Services.ConnectionProblem.LogAndDescribe(_log, "Staff list", ex));
         }
         var aliases = SchoolFlow.Web.Services.SchoolCalendar.DistrictAliases(_config);
         string? Code(string? district)
@@ -105,21 +108,28 @@ public class DepartmentsModel : PageModel
     public async Task<IActionResult> OnPostDeleteAsync(int[]? ids, bool allOff, CancellationToken ct)
     {
         var used = (await _db.Runs.Where(r => r.DepartmentId != null).Select(r => r.DepartmentId!.Value).Distinct().ToListAsync(ct)).ToHashSet();
+        // Scan fix: a step can also name one department ("fixed"); deleting it would stop that workflow.
+        foreach (var (_, named) in await SchoolFlow.Web.Services.WorkflowUsage.ScanAsync(_db, FixedDepartmentsIn, ct: ct)) used.UnionWith(named);
         var wanted = allOff
             ? await _db.Departments.Where(d => !d.IsActive).ToListAsync(ct)
             : await _db.Departments.Where(d => (ids ?? Array.Empty<int>()).Contains(d.Id)).ToListAsync(ct);
         var gone = wanted.Where(d => !used.Contains(d.Id)).ToList();
         var kept = wanted.Count - gone.Count;
         if (gone.Count == 0)
-            return Fail(wanted.Count == 0 ? "Nothing was chosen to delete." : "Those are used by requests, so they can only be switched off.");
+            return Fail(wanted.Count == 0 ? "Nothing was chosen to delete." : "Those are used by requests or chosen in a workflow step, so they can only be switched off.");
         _db.Departments.RemoveRange(gone);
         _audit.Record(User, "department.deleted", gone.Count == 1 ? gone[0].Name : "several",
             $"Deleted {gone.Count} department(s)/school(s): {string.Join(", ", gone.Select(d => d.Name))}.");
         await _db.SaveChangesAsync(ct);
         TempData["Flash"] = $"Deleted {(gone.Count == 1 ? gone[0].Name : $"{gone.Count} entries")}."
-            + (kept > 0 ? $" {kept} used by requests {(kept == 1 ? "was" : "were")} kept (switch {(kept == 1 ? "it" : "them")} off instead)." : "");
+            + (kept > 0 ? $" {kept} used by requests or workflows {(kept == 1 ? "was" : "were")} kept (switch {(kept == 1 ? "it" : "them")} off instead)." : "");
         return RedirectToPage();
     }
+
+    /// <summary>The departments a definition's approval-chain steps name directly ("A department I choose").</summary>
+    public static IEnumerable<long> FixedDepartmentsIn(SchoolFlow.Core.WorkflowDefinition def) =>
+        def.Flow.Nodes.Where(n => n.Type == SchoolFlow.Core.NodeTypes.ApprovalChain && n.Get("departmentSource") == "fixed")
+            .Select(n => DefinitionValidator.TryParseId(n.Get("departmentId"), out var id) ? id : (long?)null).OfType<long>();
 
     public List<Department> Departments { get; private set; } = new();
     public Dictionary<int, int> RunCounts { get; private set; } = new();

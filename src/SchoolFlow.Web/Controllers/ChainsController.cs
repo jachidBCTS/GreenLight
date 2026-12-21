@@ -54,7 +54,7 @@ public sealed class ChainsController : ControllerBase
     }
 
     /// <summary>
-    /// The workflows (draft or published) whose flow uses each shared template. Owner, Nov 30, 2026: a template
+    /// The workflows (draft, published, or a request still in progress) whose flow uses each shared template. Owner, Nov 30, 2026: a template
     /// a workflow uses can only be changed or deleted by an administrator, because it decides who approves.
     /// </summary>
     private async Task<Dictionary<int, List<string>>> UsedByAsync(IEnumerable<int> chainIds, CancellationToken ct)

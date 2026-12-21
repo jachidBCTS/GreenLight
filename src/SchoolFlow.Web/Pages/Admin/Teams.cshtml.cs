@@ -61,8 +61,8 @@ public class TeamsModel : PageModel
     public async Task<IActionResult> OnPostAddAsync(string? name, string? members)
     {
         name = (name ?? "").Trim();
-        if (name.Length == 0 || name.Length > 200 || name.Contains('[') || name.Contains(']'))
-            return Flash("Give the team a name (up to 200 characters, without square brackets).", false);
+        if (name.Length == 0 || name.Length > 200 || name.Contains('[') || name.Contains(']') || SchoolFlow.Core.Workflows.WorkflowEngine.LooksLikeFormulaList(name))
+            return Flash("Give the team a name (up to 200 characters, without square brackets or double quotes, not starting or ending with an apostrophe).", false);
         if (await _db.Teams.AnyAsync(t => t.Name == name)) return Flash($"There is already a team called “{name}”.", false);
         var (list, error) = ParseMembers(members);
         if (error is not null) return Flash(error, false);

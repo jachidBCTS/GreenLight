@@ -860,6 +860,7 @@
         points.push(h('span', null, 'These fields are not in the file, so they disappear' + (data.savedDrafts ? ' and the ' + data.savedDrafts + ' saved draft' + (data.savedDrafts === 1 ? '' : 's') + ' (“Save for later”) lose those answers' : '') + ': ',
           data.gone.map((g, i) => h('span', null, i ? ', ' : '', h('strong', null, g.label), ' ', h('code', null, g.key)))));
       } else points.push('Every field of the draft is still in the file' + (data.savedDrafts ? ', so the ' + data.savedDrafts + ' saved draft' + (data.savedDrafts === 1 ? '' : 's') + ' keep their answers.' : '.'));
+      (data.warnings || []).forEach((w) => points.push(h('strong', null, w)));
       if (data.kept.length) points.push('Kept from this site because the file leaves it blank: ' + data.kept.join('; ') + '.');
       points.push('Kept as it is: the name, description, colour, owners, who can submit, the letterhead, the link and every request already sent (they keep their own version).');
       if (data.problems) points.push(data.problems + ' thing' + (data.problems === 1 ? '' : 's') + ' to fix before it can be published — often an approval chain, department or group that does not exist on this site.');

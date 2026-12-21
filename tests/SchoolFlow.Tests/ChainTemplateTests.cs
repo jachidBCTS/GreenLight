@@ -69,4 +69,24 @@ public sealed class ChainTemplateTests : IDisposable
         Assert.IsType<OkObjectResult>(await admin.Update(_used, Request("Trips"), default));
         Assert.Contains(await db.AuditEntries.ToListAsync(), a => a.Action == "chain.updated" && a.Target == "Trips");
     }
+
+    [Fact]
+    public async Task ABuilder_CannotDelete_ATemplateARequestStillInProgressUses()
+    {
+        // Scan fix: the workflow's new version dropped the chain, but a request sent on the old one still runs on it.
+        await using var db = new AppDbContext(_options);
+        var stored = new RunDefinition { Hash = "old", Json = $"{{\"flow\":{{\"nodes\":[{{\"id\":\"c\",\"type\":\"approval_chain\",\"config\":{{\"chainId\":\"{_unused}\"}}}}]}}}}", CreatedAt = DateTime.UtcNow };
+        db.RunDefinitions.Add(stored);
+        await db.SaveChangesAsync();
+        var workflowId = await db.Workflows.Select(w => w.Id).FirstAsync();
+        var run = new WorkflowRun { WorkflowId = workflowId, WorkflowName = "Field Trip", DefinitionId = stored.Id, Status = "WaitingApproval", SubmitterEmail = "t@school.org", CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+        db.Runs.Add(run);
+        await db.SaveChangesAsync();
+
+        var builder = Controller(db, "builder@school.org", Roles.Builder);
+        Assert.IsType<BadRequestObjectResult>(await builder.Delete(_unused, default));
+        run.Status = "Completed";
+        await db.SaveChangesAsync();
+        Assert.IsNotType<BadRequestObjectResult>(await builder.Delete(_unused, default));
+    }
 }

@@ -8,6 +8,7 @@ Ask clarifying questions for unclear items in ONE message before starting.
 ## Open
 
 ## Done
+- **Scan fixes Dec 21** (owner, Dec 21, 2026; done Dec 21): security & bug scan of #110–#155, nine findings; see NOTES "Dec 21, 2026 batch".
 - **#135–#155 Full code audit fixes** (owner, Dec 20, 2026; done Dec 20, made with the Ponytail skill): see NOTES "Dec 20, 2026 batch".
 - **#134 Printout: no borders, bold field names** (owner, Dec 18, 2026; done Dec 18): answers without a box, labels bold;
   blank answers keep a thin line to write on. See NOTES.
