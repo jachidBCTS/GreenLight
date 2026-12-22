@@ -6,6 +6,17 @@ When the owner says **"start making the changes"**, do every open item in one ba
 Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
+- **#156 Someone leaves: their own requests and access** (owner, Dec 22, 2026; feature review item 1): Admin → Replace a
+  Person also lists the leaver's own open requests (cancel, or hand to someone) and their student access and building-viewer
+  access (remove). 🔒
+- **#157 Staff-only sign-in inside the app** (owner, Dec 22, 2026; item 2): today only Entra "Assignment required" keeps
+  students/outsiders out. Add an in-app check (staff group or staff list) so a changed Entra setting cannot open the site. 🔒
+- **#158 Alert: requests stuck on someone who is away** (owner, Dec 22, 2026; item 3): admin alert / System check line for
+  requests waiting on people who have not signed in for 10+ school days, with a link to set a stand-in.
+- **#159 Submit for someone else** (owner, Dec 22, 2026; item 6): per-form setting "may submit for another staff member"
+  (e.g. secretary for the principal); the named person is the requester and is emailed; submitter's access while open only.
+- **#160 Step timing report** (owner, Dec 22, 2026; item 7): Reports shows average days per step (and per approver) for
+  each form, to find where requests slow down.
 
 ## Done
 - **Scan fixes Dec 21** (owner, Dec 21, 2026; done Dec 21): security & bug scan of #110–#155, nine findings; see NOTES "Dec 21, 2026 batch".

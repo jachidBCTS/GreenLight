@@ -503,7 +503,8 @@ Waiting on the owner:
 
 - **SQL Server data.** The owner has existing data on their SQL Server and said they would provide
   it. Unknown: what it contains (staff? departments and heads? budget codes?) and whether
-  SchoolFlow should read it live or import it. If it includes departments and their heads, use it
+  SchoolFlow should read it live or import it. (Dec 22, 2026: still coming, extent to be seen; the purchase-order side may be
+  paused for good, as a vendor application may take it over.) If it includes departments and their heads, use it
   to fill `Departments` (name + final approvers) instead of manual entry. Ask before designing.
 - **Admin templates needing a specific interface.** The owner will add "a few templates" that
   "warrant a specific user interface for best adaptation by staff". The travel form is done (paper
@@ -523,7 +524,7 @@ Known gaps (not requested yet, worth raising):
   person can use lookups, including the Freshservice people search.
 - Group membership is read from the sign-in token, so it is as fresh as the person's last sign-in,
   and people in more than ~200 groups get none (no Graph fallback is implemented).
-- The owner has Entra groups but did not have their IDs to hand; none are registered yet.
+- Roles stay as named people, not Entra groups (owner, Dec 22, 2026).
 - Reminders, escalation and the missed-ticket check run inside the web process: the IIS app pool
   must be AlwaysRunning (see the deploy guide) or they are late.
 - Departments cannot be deleted (only switched off); chain templates in use by a workflow cannot
@@ -546,6 +547,15 @@ Log each review here (date, area, one line per item: queued as #N / declined / l
   10 fiscal year = July–June; 11 new hires/long-term subs reach the staff list sometimes, up to a week before they
   start (late arrivals get no school/department or student access until then); 12 attachments visible only to some
   steps → parked (Open items).
+- **Dec 21, 2026, whole app** (light pass; owner answered Dec 22): 1 someone leaves (own requests, student/building
+  access) → #156; 2 🔒 staff-only check inside the app → #157; 3 alert for requests stuck on someone away → #158; 4 pilot
+  week with real systems → not picked; 5 backup restore test → not picked; 6 submit for someone else → #159; 7 step timing
+  report → #160; 8 Teams notifications → not picked; 9 SQL Server data → still coming, extent unknown (purchase-order side may
+  be paused for good, a vendor application may take it over); 10 GitHub default branch → owner switches it (settings
+  writes are blocked from Claude's sessions); 11 roles stay as named people, no Entra groups (owner).
+- **Dec 21, 2026, Qwen on a DGX Spark** (plan only, owner to answer): local model, suggestions only, never decides; ideas:
+  builder helper, "which form" finder, Guide answers, error explanations, approver summary (crosses "no AI in workflows"),
+  ticket wording. No decision yet.
 
 ## Working agreements with the owner
 
