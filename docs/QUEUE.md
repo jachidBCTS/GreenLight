@@ -17,6 +17,9 @@ Ask clarifying questions for unclear items in ONE message before starting.
   (e.g. secretary for the principal); the named person is the requester and is emailed; submitter's access while open only.
 - **#160 Step timing report** (owner, Dec 22, 2026; item 7): Reports shows average days per step (and per approver) for
   each form, to find where requests slow down.
+- **#161 Go live: clean up chosen requests only** (owner, Dec 22, 2026): a supervisor is already using the site with real
+  data, so Go live must not wipe everything. Let the owner pick which requests to delete (e.g. "requests I made" plus a
+  tick list, with their files, drafts, notifications, memos) and keep the rest. Today Go live clears all requests or none.
 
 ## Done
 - **Scan fixes Dec 21** (owner, Dec 21, 2026; done Dec 21): security & bug scan of #110–#155, nine findings; see NOTES "Dec 21, 2026 batch".
