@@ -20,6 +20,11 @@ Ask clarifying questions for unclear items in ONE message before starting.
 - **#161 Go live: clean up chosen requests only** (owner, Dec 22, 2026): a supervisor is already using the site with real
   data, so Go live must not wipe everything. Let the owner pick which requests to delete (e.g. "requests I made" plus a
   tick list, with their files, drafts, notifications, memos) and keep the rest. Today Go live clears all requests or none.
+- **#162 Training videos on the site** (owner, Dec 23, 2026): put the two how-to videos made on Dec 22–23 (staff 1:30,
+  admin 1:44; ElevenLabs voice, captions, music; made-up test people only) on the site. Likely: staff video on the Help
+  Guide page (and maybe a link on Home for first sign-in), admin video for admins only. Ask at batch time: where exactly,
+  and where the files live (~13 MB each; in the site folder vs. the repo, which is public). The owner keeps the MP4s; the
+  recording scripts were in a temporary folder, so ask the owner to re-send the files if they are gone.
 
 ## Done
 - **Scan fixes Dec 21** (owner, Dec 21, 2026; done Dec 21): security & bug scan of #110–#155, nine findings; see NOTES "Dec 21, 2026 batch".
