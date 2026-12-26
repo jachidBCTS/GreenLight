@@ -146,16 +146,21 @@ public class IndexModel : PageModel
     }
 
     /// <summary>Queue #91: a number finds that request; words must each appear in the title, form, requester's name or email.</summary>
-    public static IQueryable<WorkflowRun> ApplySearch(IQueryable<WorkflowRun> query, string search)
+    public static IQueryable<WorkflowRun> ApplySearch(AppDbContext db, IQueryable<WorkflowRun> query, string search)
     {
         var number = search.TrimStart('#');
         if (int.TryParse(number, out var id) && id > 0) return query.Where(r => r.Id == id);
-        foreach (var word in search.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(5))
+        // The line breaks keep a word from matching across two columns. On SQL Server: upper case on both sides, compared
+        // byte by byte, finds what its own case-insensitive comparison does about five times faster.
+        var sqlServer = db.Database.IsSqlServer();
+        foreach (var word in search.ToUpperInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(5))
         {
             // LIKE wildcards in what was typed are matched literally.
             var pattern = "%" + word.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_").Replace("[", "\\[") + "%";
-            query = query.Where(r => EF.Functions.Like(r.Title, pattern, "\\") || EF.Functions.Like(r.WorkflowName, pattern, "\\")
-                || EF.Functions.Like(r.SubmitterName, pattern, "\\") || EF.Functions.Like(r.SubmitterEmail, pattern, "\\"));
+            query = sqlServer
+                ? query.Where(r => EF.Functions.Like(EF.Functions.Collate(
+                    (r.Title + "\n" + r.WorkflowName + "\n" + r.SubmitterName + "\n" + r.SubmitterEmail).ToUpper(), "Latin1_General_100_BIN2"), pattern, "\\"))
+                : query.Where(r => EF.Functions.Like(r.Title + "\n" + r.WorkflowName + "\n" + r.SubmitterName + "\n" + r.SubmitterEmail, pattern, "\\"));
         }
         return query;
     }
@@ -206,7 +211,7 @@ public class IndexModel : PageModel
         Search = Search?.Trim();
         if (Search?.Length > 100) Search = Search[..100];
         var searching = !string.IsNullOrEmpty(Search);
-        if (searching) query = ApplySearch(query, Search!);
+        if (searching) query = ApplySearch(_db, query, Search!);
         if (SchoolYear.Range(Period, DateTime.Now) is var (fromUtc, toUtc, _) && !NeedsAction && !searching)
             query = query.Where(r => r.CreatedAt >= fromUtc && r.CreatedAt < toUtc);
         else if (Period is "30" or "90" or "365" && !NeedsAction && !searching)

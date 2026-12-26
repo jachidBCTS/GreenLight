@@ -261,6 +261,9 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AllowAnonymousToPage("/Error");
 });
 builder.Services.AddControllers();
+// Pages, scripts and styles travel compressed (about a fifth of the size). Safe over HTTPS here: the form tokens in a
+// page are encrypted afresh every time, so its compressed size gives nothing away about them.
+builder.Services.AddResponseCompression(o => o.EnableForHttps = true);
 builder.Services.AddAntiforgery(o => o.HeaderName = "RequestVerificationToken");
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
     o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
@@ -304,7 +307,16 @@ app.Use(async (context, next) =>
     });
     await next();
 });
-app.UseStaticFiles();
+app.UseResponseCompression();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = file =>
+    {
+        // A "?v=" address changes whenever its file does, so the browser may keep it for good. The font never changes.
+        if (file.Context.Request.Query.ContainsKey("v") || file.Context.Request.Path.StartsWithSegments("/fonts"))
+            file.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+    },
+});
 // Queue #22: before sign-in (which reads roles from the database). While the database is down every page
 // is the plain outage page; a database error thrown by a page is checked, and if the database really is
 // unreachable the outage page replaces the error.

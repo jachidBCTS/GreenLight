@@ -784,7 +784,7 @@ public class AppDbContext : DbContext
             e.Property(x => x.Position).HasMaxLength(40);
             e.HasIndex(x => x.RunId);
             e.HasIndex(x => x.Status);
-            e.HasIndex(x => x.DecidedBy);                       // "your recent decisions"
+            e.HasIndex(x => new { x.DecidedBy, x.DecidedAt });  // "your recent decisions", newest first
         });
         b.Entity<RunDefinition>(e =>
         {
@@ -967,4 +967,21 @@ public sealed class SqliteAppDbContext : AppDbContext
 public sealed class SqlServerAppDbContext : AppDbContext
 {
     public SqlServerAppDbContext(DbContextOptions<SqlServerAppDbContext> options) : base(options) { }
+
+    /// <summary>
+    /// Two indexes carry extra columns. Without them SQL Server read the whole table instead: every task for the menu
+    /// badge (on every page), every request with its answers for the lists, Reports and search (measured Dec 26, 2026).
+    /// </summary>
+    protected override void OnModelCreating(ModelBuilder b)
+    {
+        base.OnModelCreating(b);
+        b.Entity<ApprovalTask>().HasIndex(x => x.Status).IncludeProperties(x => new { x.RunId, x.CreatedAt, x.Title, x.Assignees, x.Extra, x.ApprovedBy });
+        b.Entity<WorkflowRun>().HasIndex(x => new { x.IsTest, x.CreatedAt }).IncludeProperties(x => new
+        {
+            x.WorkflowId, x.WorkflowName, x.DefinitionId, x.Status, x.DepartmentId, x.DepartmentName, x.UpdatedAt,
+            x.Title, x.SubmitterName, x.SubmitterEmail,
+        });
+        // "Linked requests": only the few requests that link to another one.
+        b.Entity<WorkflowRun>().HasIndex(x => x.LinksTo).HasFilter("[LinksTo] <> N''").IncludeProperties(x => new { x.Status, x.IsTest });
+    }
 }

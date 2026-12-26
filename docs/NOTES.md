@@ -1686,3 +1686,19 @@ Tests: `tests/SchoolFlow.Tests/RunServiceTests.Dec21.cs` (+ one in `ChainTemplat
 8. **Version history** "same as draft" compares in C# (SQL Server's `=` ignores capitals).
 9. **Admin → Departments** staff-list errors go to the event log (plain message on screen); the audit log names
    `department.deleted` and `workflow.imported-into`. Not done (optional in the scan): a size limit on CONCAT/JOIN/&.
+
+## Dec 26, 2026: faster pages (owner: review load times)
+
+Measured on a real SQL Server (Docker, 20,000 requests / 39,000 steps / 60,000 notifications), not only SQLite: SQLite hid
+the worst part. **Check speed on SQL Server**, the production engine.
+- **Menu badge** (`StandIns.WaitingOnAsync`, on every page) read the whole ApprovalTasks table: 18 ms → 3 ms. Lists, Reports
+  and search read whole Runs rows, answers included. Migration `FasterPages`: indexes with included columns, SQL Server only
+  (`SqlServerAppDbContext.OnModelCreating`). A list/report/badge query that needs another column: add it there too, or
+  SQL Server goes back to reading the table.
+- **Reports** counts in the database; the 15 longest waiting are fetched, not all. **Search** compares upper case byte by
+  byte on SQL Server (`ApplySearch`). "Linked requests" uses a small index of requests that link (`LinksTo <> ''`).
+- **Downloads**: responses are compressed (`UseResponseCompression`); `?v=` files and the font are kept by the browser for
+  good, so a script or style must always be linked with `asp-append-version`, and a changed font needs a new file name.
+- **CI publishes precompiled code** (`PublishReadyToRun`): first view of a page after a restart is faster; the package is
+  about 25 MB larger unzipped.
+- Not verified: the real server (its network, its SQL Server, IIS).

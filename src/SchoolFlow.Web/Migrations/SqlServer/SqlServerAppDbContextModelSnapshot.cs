@@ -252,11 +252,13 @@ namespace SchoolFlow.Web.Migrations.SqlServer
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DecidedBy");
-
                     b.HasIndex("RunId");
 
                     b.HasIndex("Status");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("Status"), new[] { "RunId", "CreatedAt", "Title", "Assignees", "Extra", "ApprovedBy" });
+
+                    b.HasIndex("DecidedBy", "DecidedAt");
 
                     b.ToTable("ApprovalTasks");
                 });
@@ -1333,11 +1335,18 @@ namespace SchoolFlow.Web.Migrations.SqlServer
 
                     b.HasIndex("GroupId");
 
+                    b.HasIndex("LinksTo")
+                        .HasFilter("[LinksTo] <> N''");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("LinksTo"), new[] { "Status", "IsTest" });
+
                     b.HasIndex("SubmitterEmail");
 
                     b.HasIndex("WaitingTicketId");
 
                     b.HasIndex("IsTest", "CreatedAt");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("IsTest", "CreatedAt"), new[] { "WorkflowId", "WorkflowName", "DefinitionId", "Status", "DepartmentId", "DepartmentName", "UpdatedAt", "Title", "SubmitterName", "SubmitterEmail" });
 
                     b.HasIndex("WorkflowId", "TriggerTicketId");
 

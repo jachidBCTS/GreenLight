@@ -160,7 +160,7 @@ public sealed class RequestLinkService
     public async Task<List<Shown>> LinkedFromAsync(System.Security.Claims.ClaimsPrincipal viewer, WorkflowRun run, CancellationToken ct)
     {
         var needle = ";" + run.Id + ";";
-        var ids = await _db.Runs.AsNoTracking().Where(r => r.LinksTo.Contains(needle) && r.Status != RunStatus.Cancelled && (!r.IsTest || run.IsTest))
+        var ids = await _db.Runs.AsNoTracking().Where(r => r.LinksTo != "" && r.LinksTo.Contains(needle) && r.Status != RunStatus.Cancelled && (!r.IsTest || run.IsTest))
             .OrderBy(r => r.Id).Select(r => r.Id).Take(100).ToListAsync(ct);
         var shown = await ShowAsync(viewer, ids, ct);
         return ids.Where(shown.ContainsKey).Select(i => shown[i]).ToList();

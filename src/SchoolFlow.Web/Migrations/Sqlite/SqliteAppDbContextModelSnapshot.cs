@@ -243,11 +243,11 @@ namespace SchoolFlow.Web.Migrations.Sqlite
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DecidedBy");
-
                     b.HasIndex("RunId");
 
                     b.HasIndex("Status");
+
+                    b.HasIndex("DecidedBy", "DecidedAt");
 
                     b.ToTable("ApprovalTasks");
                 });
