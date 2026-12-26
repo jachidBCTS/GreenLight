@@ -6,8 +6,28 @@ When the owner says **"start making the changes"**, do every open item in one ba
 Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
+- **#156 Someone leaves: their own requests and access** (owner, Dec 22, 2026; feature review item 1): Admin → Replace a
+  Person also lists the leaver's own open requests (cancel, or hand to someone) and their student access and building-viewer
+  access (remove). 🔒
+- **#157 Staff-only sign-in inside the app** (owner, Dec 22, 2026; item 2): today only Entra "Assignment required" keeps
+  students/outsiders out. Add an in-app check (staff group or staff list) so a changed Entra setting cannot open the site. 🔒
+- **#158 Alert: requests stuck on someone who is away** (owner, Dec 22, 2026; item 3): admin alert / System check line for
+  requests waiting on people who have not signed in for 10+ school days, with a link to set a stand-in.
+- **#159 Submit for someone else** (owner, Dec 22, 2026; item 6): per-form setting "may submit for another staff member"
+  (e.g. secretary for the principal); the named person is the requester and is emailed; submitter's access while open only.
+- **#160 Step timing report** (owner, Dec 22, 2026; item 7): Reports shows average days per step (and per approver) for
+  each form, to find where requests slow down.
+- **#161 Go live: clean up chosen requests only** (owner, Dec 22, 2026): a supervisor is already using the site with real
+  data, so Go live must not wipe everything. Let the owner pick which requests to delete (e.g. "requests I made" plus a
+  tick list, with their files, drafts, notifications, memos) and keep the rest. Today Go live clears all requests or none.
+- **#162 Training videos on the site** (owner, Dec 23, 2026): put the two how-to videos made on Dec 22–23 (staff 1:30,
+  admin 1:44; ElevenLabs voice, captions, music; made-up test people only) on the site. Likely: staff video on the Help
+  Guide page (and maybe a link on Home for first sign-in), admin video for admins only. Ask at batch time: where exactly,
+  and where the files live (~13 MB each; in the site folder vs. the repo, which is public). The owner keeps the MP4s; the
+  recording scripts were in a temporary folder, so ask the owner to re-send the files if they are gone.
 
 ## Done
+- **Faster pages** (owner, Dec 26, 2026; done Dec 26): see NOTES "Dec 26, 2026: faster pages".
 - **Scan fixes Dec 21** (owner, Dec 21, 2026; done Dec 21): security & bug scan of #110–#155, nine findings; see NOTES "Dec 21, 2026 batch".
 - **#135–#155 Full code audit fixes** (owner, Dec 20, 2026; done Dec 20, made with the Ponytail skill): see NOTES "Dec 20, 2026 batch".
 - **#134 Printout: no borders, bold field names** (owner, Dec 18, 2026; done Dec 18): answers without a box, labels bold;

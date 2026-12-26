@@ -187,13 +187,13 @@ public sealed partial class RunServiceTests
         (await db.Runs.SingleAsync(r => r.Id == a)).Title = "Museum 50% day";
         await db.SaveChangesAsync();
         var all = db.Runs.AsNoTracking();
-        Assert.Equal(new[] { b }, await SchoolFlow.Web.Pages.Requests.IndexModel.ApplySearch(all, "#" + b).Select(r => r.Id).ToArrayAsync());
-        Assert.Equal(new[] { a }, await SchoolFlow.Web.Pages.Requests.IndexModel.ApplySearch(all, "museum 50%").Select(r => r.Id).ToArrayAsync());
-        Assert.Empty(await SchoolFlow.Web.Pages.Requests.IndexModel.ApplySearch(all, "museum 5_").ToListAsync());   // wildcards typed are literal
-        Assert.Equal(new[] { b }, await SchoolFlow.Web.Pages.Requests.IndexModel.ApplySearch(all, "optout").Select(r => r.Id).ToArrayAsync());
+        Assert.Equal(new[] { b }, await SchoolFlow.Web.Pages.Requests.IndexModel.ApplySearch(db, all, "#" + b).Select(r => r.Id).ToArrayAsync());
+        Assert.Equal(new[] { a }, await SchoolFlow.Web.Pages.Requests.IndexModel.ApplySearch(db, all, "museum 50%").Select(r => r.Id).ToArrayAsync());
+        Assert.Empty(await SchoolFlow.Web.Pages.Requests.IndexModel.ApplySearch(db, all, "museum 5_").ToListAsync());   // wildcards typed are literal
+        Assert.Equal(new[] { b }, await SchoolFlow.Web.Pages.Requests.IndexModel.ApplySearch(db, all, "optout").Select(r => r.Id).ToArrayAsync());
         // Only within the list it is given (the person's own requests here).
         var mine = all.Where(r => r.SubmitterEmail == "t@school.org");
-        Assert.Empty(await SchoolFlow.Web.Pages.Requests.IndexModel.ApplySearch(mine, "optout").ToListAsync());
+        Assert.Empty(await SchoolFlow.Web.Pages.Requests.IndexModel.ApplySearch(db, mine, "optout").ToListAsync());
     }
 
     [Theory]
