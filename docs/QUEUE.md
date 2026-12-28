@@ -25,6 +25,10 @@ Ask clarifying questions for unclear items in ONE message before starting.
   Guide page (and maybe a link on Home for first sign-in), admin video for admins only. Ask at batch time: where exactly,
   and where the files live (~13 MB each; in the site folder vs. the repo, which is public). The owner keeps the MP4s; the
   recording scripts were in a temporary folder, so ask the owner to re-send the files if they are gone.
+- **#163 Random codes in request URLs** (owner, Dec 28, 2026): URLs use a random code per request (existing ones too) instead
+  of the number; people still see and search by "#123". Covers every link: pages, emails, PDFs, memos, file downloads,
+  signatures, Freshservice tickets. Extra layer only; the `AccessService` checks stay. Ask at batch time: when old number
+  links stop working (suggested: after go-live). 🔒
 
 ## Done
 - **Faster pages** (owner, Dec 26, 2026; done Dec 26): see NOTES "Dec 26, 2026: faster pages".
