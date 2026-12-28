@@ -109,6 +109,7 @@ builder.Services.AddSingleton<DomainPolicy>();
 builder.Services.AddScoped<AuditService>();
 builder.Services.AddScoped<SchoolCalendar>();
 builder.Services.AddSingleton<StaffLookup>();
+builder.Services.AddSingleton<StaffGate>();
 builder.Services.AddSingleton<DatabaseOutageAlert>();
 builder.Services.AddSingleton<DatabaseHealth>();
 // Queue #111–#113: reference code on the error page, Recent errors on System check, error alert email.
@@ -237,6 +238,7 @@ var attachmentSettings = new AttachmentSettings(config, builder.Environment.Cont
 Directory.CreateDirectory(attachmentSettings.Folder); // fail at start-up, not on someone's first upload, if the folder cannot be made
 builder.Services.AddSingleton(attachmentSettings);
 builder.Services.AddScoped<AttachmentService>();
+builder.Services.AddSingleton<TrainingVideos>();
 builder.Services.AddSingleton<IHostedService>(sp => ActivatorUtilities.CreateInstance<DailyJobWorker>(sp, JobHeartbeats.Uploads,
     async (IServiceProvider s, CancellationToken ct) => await s.GetRequiredService<AttachmentService>().RemoveAbandonedAsync(AttachmentService.KeepUnsubmittedFor, DateTime.UtcNow, ct) is var removed and > 0
         ? $"Last run removed {removed} file(s)." : ""));
@@ -340,6 +342,8 @@ app.Use(async (context, next) =>
 });
 app.UseRouting();
 app.UseAuthentication();
+// Queue #157: signed in but not staff: the "staff only" page and nothing else.
+app.Use(StaffGate.InvokeAsync);
 // Queue #51: the server's own browser opens one request's printout with a short-lived pass (never anything else).
 app.Use((context, next) => context.RequestServices.GetRequiredService<PdfExportPasses>().InvokeAsync(context, next));
 // Signed-out API calls get a plain 401 whatever the sign-in scheme, never a redirect to a login page.

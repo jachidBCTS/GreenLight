@@ -121,7 +121,10 @@ In the Entra admin center → App registrations → New registration:
 6. **Staff only.** Enterprise applications → SchoolFlow → Properties → *Assignment required* = **Yes**,
    then Users and groups → add your staff group. This is what keeps students and anyone else in your
    tenant out; without it, every account in the tenant can sign in, submit forms and use the people
-   lookup. Do this before going live.
+   lookup. Do this before going live. Greenlight also checks the staff list itself (once `Staff` is connected): someone
+   not on it gets a “staff only” page. If a real staff member is refused, an admin named in `Auth:Admins` lets them in on
+   **Admin → People and Roles**. If the staff list uses other addresses than sign-in does, set `"StaffOnly": false` under
+   `Auth` until that is sorted out.
 7. **Groups.** App registrations → SchoolFlow → **Token configuration → Add groups claim** → tick
    *Security groups*, and under *ID* choose *Group ID*. This lets SchoolFlow see which groups a
    person is in, which it uses for roles and for limiting forms to particular groups.

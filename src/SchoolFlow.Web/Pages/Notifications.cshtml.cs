@@ -33,7 +33,8 @@ public class NotificationsModel : PageModel
             if (note is null) return RedirectToPage();
             note.ReadAt ??= DateTime.UtcNow;
             await _db.SaveChangesAsync();
-            return note.Link.Length > 0 && Url.IsLocalUrl(note.Link) ? LocalRedirect(note.Link) : RedirectToPage();
+            var link = await RunCodes.RefreshAsync(_db, note.Link, HttpContext.RequestAborted);
+            return link.Length > 0 && Url.IsLocalUrl(link) ? LocalRedirect(link) : RedirectToPage();
         }
         // Queue #74: unread and read in separate fold-outs; read ones are removed 7 days after being read.
         var mine = _db.Notifications.AsNoTracking().Where(n => n.UserEmail == email && email != "");

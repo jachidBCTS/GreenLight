@@ -122,7 +122,7 @@ module.exports = async (c) => {
   await page.waitForSelector('.sf-form');
   await field('Which lab?').locator('input').fill('Chemistry 2');
   await page.click('main button[type=submit]');
-  await page.waitForURL(/Requests\/Detail\/\d+/);
+  await page.waitForURL(/Requests\/Detail\/[0-9a-f]{32}/);
   const labRun = page.url();
   check(await page.locator('.actions button:has-text("Cancel request")').count() === 0, 'the requester cannot cancel or retry');
 
@@ -162,7 +162,7 @@ module.exports = async (c) => {
     await field('Number of chaperones').locator('input').fill('2');
     await field('How does this trip').locator('textarea').fill(why);
     await page.click('main button[type=submit]');
-    await page.waitForURL(/Requests\/Detail\/\d+/);
+    await page.waitForURL(/Requests\/Detail\/[0-9a-f]{32}/);
     return page.url();
   };
   const behalfRun = await submitTrip('Planetarium', 'Space unit');

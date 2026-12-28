@@ -195,7 +195,7 @@ public sealed partial class RunService
             return ActionResult.Fail("The request is no longer waiting on this approval.");
         if (run.IsTest && run.SubmitterEmail != email) return ActionResult.Fail("This approval is not assigned to you.");
         // Audit fix (Dec 7, 2026): an admin cannot use the admin override on a request they sent themselves.
-        if (!run.IsTest && !task.CanBeDecidedBy(email) && string.Equals(email, run.SubmitterEmail, StringComparison.OrdinalIgnoreCase))
+        if (!run.IsTest && !task.CanBeDecidedBy(email) && run.IsFrom(email))
             return ActionResult.Fail("You cannot decide your own request. Ask another administrator.");
 
         comment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();
@@ -254,7 +254,7 @@ public sealed partial class RunService
             await NotifyAsync(run, new[] { run.SubmitterEmail }, $"Changes needed: {run.Label}",
                 $"{returner} sent your request back for changes:\n\n{comment}\n\nOpen the request, choose “Edit and resubmit”, and it will go back to " +
                 (restart ? "the first approver." : "the same approver."),
-                $"/Requests/Detail/{run.Id}", ct, urgent: true,
+                run.Url, ct, urgent: true,
                 Card(run, "Changes needed", EmailTones.Amber, "Your request was sent back for changes",
                     $"**{returner}** looked at your request and needs some changes before it can go on.", "Edit and resubmit", WhySubmitter,
                     new[] { new EmailRow("Next", restart ? "Approvals start again from the first approver when you resubmit" : $"Goes back to {returner} when you resubmit") },
@@ -370,7 +370,7 @@ public sealed partial class RunService
             state.NewEvents.Add(new RunEvent(node.Id, "returned", $"Sent back for changes by {who} — “{comment}”"));
             await NotifyAsync(run, new[] { run.SubmitterEmail }, $"Changes needed: {run.Label}",
                 $"{sender} sent your request back for changes:\n\n{comment}\n\nOpen the request, choose “Edit and resubmit”, and it will go back to the same step.",
-                $"/Requests/Detail/{run.Id}", ct, urgent: true,
+                run.Url, ct, urgent: true,
                 Card(run, "Changes needed", EmailTones.Amber, "Your request was sent back for changes",
                     $"**{sender}** looked at your request and needs some changes before it can go on.", "Edit and resubmit", WhySubmitter,
                     new[] { new EmailRow("Next", $"Goes back to “{task.Title}” when you resubmit") },
@@ -403,6 +403,8 @@ public sealed partial class RunService
         // Audit fix (Dec 7, 2026): the requester never chooses who approves their own request, even as its owner or
         // an admin. They may only pass on a task that asks them (for example "upload the receipts").
         var requester = email.Length > 0 && string.Equals(email, run.SubmitterEmail, StringComparison.OrdinalIgnoreCase);
+        if (!requester && run.IsFrom(email) && !task.CanBeDecidedBy(email))
+            return ActionResult.Fail("You sent this request, so you cannot choose who decides it. Ask another administrator or the form's owner.");
         if (requester && (task.Kind != TaskKinds.Task || !task.CanBeDecidedBy(email) || placeOf is not null))
             return ActionResult.Fail("You cannot pass on a step of your own request. Ask another administrator or the form's owner.");
 
@@ -455,7 +457,7 @@ public sealed partial class RunService
         await NotifyAsync(run, new[] { to }.Concat(standIns.Select(p => p.StandIn)), isTask ? $"Task for you: {label}" : $"Approval needed: {label}",
             $"{sender} passed this to you: {StepText(task.Title, task.Position)}." +
             (note is null ? "" : $"\n\nNote: {note}") + (task.Instructions.Length > 0 ? "\n\n" + task.Instructions : ""),
-            $"/Requests/Detail/{run.Id}", ct, card: Card(run, isTask ? "Task for you" : "Approval needed", EmailTones.Blue,
+            run.Url, ct, card: Card(run, isTask ? "Task for you" : "Approval needed", EmailTones.Blue,
                 $"{label} was passed to you", $"**{sender}** passed this {(isTask ? "task" : "approval")} to you. " +
                 (isTask ? "Open it to complete it." : "Nothing happens until you approve, send it back, or reject it."),
                 isTask ? "Open task" : "Review and decide", "You got this because the step was passed to you (or to someone you are standing in for).",

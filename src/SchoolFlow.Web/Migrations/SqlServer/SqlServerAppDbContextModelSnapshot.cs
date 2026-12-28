@@ -70,6 +70,9 @@ namespace SchoolFlow.Web.Migrations.SqlServer
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("HideTraining")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime>("LastSeenAt")
                         .HasColumnType("datetime2");
 
@@ -85,6 +88,9 @@ namespace SchoolFlow.Web.Migrations.SqlServer
 
                     b.Property<int?>("SignatureImageId")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("StaffConfirmedAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<bool>("StudentAccess")
                         .HasColumnType("bit");
@@ -153,6 +159,9 @@ namespace SchoolFlow.Web.Migrations.SqlServer
                     b.Property<string>("Assignees")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("AwayAlertAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("Comment")
                         .HasColumnType("nvarchar(max)");
@@ -256,7 +265,7 @@ namespace SchoolFlow.Web.Migrations.SqlServer
 
                     b.HasIndex("Status");
 
-                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("Status"), new[] { "RunId", "CreatedAt", "Title", "Assignees", "Extra", "ApprovedBy" });
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("Status"), new[] { "RunId", "CreatedAt", "Title", "Assignees", "Extra", "ApprovedBy", "DecidedAt", "DecidedBy" });
 
                     b.HasIndex("DecidedBy", "DecidedAt");
 
@@ -1058,6 +1067,40 @@ namespace SchoolFlow.Web.Migrations.SqlServer
                     b.ToTable("SignatureImages");
                 });
 
+            modelBuilder.Entity("SchoolFlow.Web.Data.StaffException", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Email")
+                        .IsUnique();
+
+                    b.ToTable("StaffExceptions");
+                });
+
             modelBuilder.Entity("SchoolFlow.Web.Data.Team", b =>
                 {
                     b.Property<int>("Id")
@@ -1272,6 +1315,11 @@ namespace SchoolFlow.Web.Migrations.SqlServer
                         .HasMaxLength(400)
                         .HasColumnType("nvarchar(400)");
 
+                    b.Property<string>("PublicId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
                     b.Property<string>("SharedWith")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -1280,6 +1328,20 @@ namespace SchoolFlow.Web.Migrations.SqlServer
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("SubmittedByEmail")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)")
+                        .HasDefaultValue("");
+
+                    b.Property<string>("SubmittedByName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)")
+                        .HasDefaultValue("");
 
                     b.Property<string>("SubmitterEmail")
                         .IsRequired()
@@ -1340,13 +1402,18 @@ namespace SchoolFlow.Web.Migrations.SqlServer
 
                     SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("LinksTo"), new[] { "Status", "IsTest" });
 
+                    b.HasIndex("PublicId")
+                        .IsUnique();
+
+                    b.HasIndex("SubmittedByEmail");
+
                     b.HasIndex("SubmitterEmail");
 
                     b.HasIndex("WaitingTicketId");
 
                     b.HasIndex("IsTest", "CreatedAt");
 
-                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("IsTest", "CreatedAt"), new[] { "WorkflowId", "WorkflowName", "DefinitionId", "Status", "DepartmentId", "DepartmentName", "UpdatedAt", "Title", "SubmitterName", "SubmitterEmail" });
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("IsTest", "CreatedAt"), new[] { "WorkflowId", "WorkflowName", "DefinitionId", "Status", "DepartmentId", "DepartmentName", "UpdatedAt", "Title", "SubmitterName", "SubmitterEmail", "PublicId" });
 
                     b.HasIndex("WorkflowId", "TriggerTicketId");
 

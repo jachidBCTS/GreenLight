@@ -40,7 +40,10 @@ front-end dependencies.
 | Reminders and escalation | Approvers are reminded when a request sits unanswered (default: every 2 school days, at most 5 times). A step can also escalate to someone else after a set number of school days. Both are set per approval step in the builder |
 | Away / stand-in | Anyone can name a colleague to approve in their place for a date range. Admins can set one for someone who is out without warning (audited). The request history records who decided and for whom |
 | Linked requests | Requests that belong together (a team going to one conference) can be linked by number; approvers see them side by side. Each person sees only the requests they could already open |
-| Replace a person | Admin → Replace a Person: someone left or changed role — see where they are named and hand their waiting approvals and tasks, teams, departments and shared approval chains to someone else in one go (workflows that name them are listed to change in the builder) |
+| Replace a person | Admin → Replace a Person: someone left or changed role — see where they are named and hand their waiting approvals and tasks, teams, departments and shared approval chains to someone else in one go (workflows that name them are listed to change in the builder). Also cancels their own open requests or gives them to someone, and removes their student and building access |
+| Submit for someone else | A form can name people or teams (Form settings → Submitting for someone else) who may send it for another staff member, e.g. a secretary for the principal. The person named is the requester and is emailed; the sender can follow it while it is open |
+| Staff-only sign-in | Only people on the district staff list can use the site, whatever Entra allows. Admin → People and Roles → Staff-only sign-in lets in someone the list does not have yet and shows who was refused. If the list is down, people it confirmed before still get in. Off without a staff list, or with `Auth:StaffOnly` = `false` in the settings file |
+| Training videos | Admin → Training Videos: upload an MP4 for staff (Help page, link on Home) and one for admins; kept in the uploads folder |
 | School calendar | Admins list the days the school is closed. "School day" formulas (`DATEADD(…, 'weekdays')`, `WEEKDAYS`, `ISSCHOOLDAY`), reminders and escalation all skip them |
 | Reports and export | A Reports page (counts, time to finish, approvals waiting longest) for admins, workflow owners and department approvers; any request list can be downloaded as a spreadsheet (CSV) with one column per question |
 | Print | A clean printable / save-as-PDF record of a request with its answers, approvals, history and a signature line |
@@ -72,9 +75,9 @@ front-end dependencies.
 | Test requests | The builder's **Test** button fills in the workflow's *draft* as a test request: every approval, task and notification comes to the tester (the timeline says who would really have been asked), help desk steps are pretend, it stays out of other people's lists, reports and exports, and it is deleted after 7 days. Owners and admins |
 | Approve several at once | Approvals & Tasks: tick the approvals you have reviewed and approve them together, with one optional note. Tasks are not included |
 | Database outage | If the database cannot be reached the site still starts and every page shows a red "Database connection failed. Technology has been notified." banner; it returns by itself when the database is back. Technology is emailed once per outage (`Alerts:DatabaseDownEmail`) and the Windows event log records it |
-| System check | Admin → System check: a light for each connection (database, Freshservice, email, GSA, State Department per diem, addresses, student roster, staff list, sign-in, alerts, webhook) and each background job, with when it last ran, which Greenlight build is running (GitHub Actions run number, commit, build date) and on which .NET, plus "New school year" reminders (closed days, rates, teams, letterheads, and people named in the setup who are no longer on the staff list) |
+| System check | Admin → System check: a light for each connection (database, Freshservice, email, GSA, State Department per diem, addresses, student roster, staff list, sign-in, alerts, webhook) and each background job, with when it last ran, which Greenlight build is running (GitHub Actions run number, commit, build date) and on which .NET, plus "New school year" reminders (closed days, rates, teams, letterheads, and people named in the setup who are no longer on the staff list), and requests waiting on someone who has not signed in for 10 school days (admins are also told once) |
 | View as | Admin → View As: see the site as a staff member does, read only, for up to an hour; student details stay "Restricted"; recorded in the audit log |
-| Go live | Admin → Settings → Go live…: a one-way step that ends testing mode, optionally clearing the test data first (requests, drafts, files, notifications, signature pictures…); the set-up is always kept |
+| Go live | Admin → Settings → Go live…: a one-way step that ends testing mode, optionally clearing test data first: only the requests you tick (by person), all, or none, with their files, memos and notifications; the set-up is always kept. From then on, request addresses that use the number (emails sent before Dec 28, 2026) stop working; the random codes work |
 
 Formulas are evaluated **on the server only**. The browser sends the current answers and gets back
 what to show, the calculated values and any errors, and the same code runs again on submit — so
@@ -145,8 +148,8 @@ Leaving the Freshservice domain or key empty keeps the site in simulation mode (
 3. Certificates & secrets → new client secret.
 4. Set `AzureAd:TenantId`, `AzureAd:ClientId`, `AzureAd:ClientSecret`, and add your own email to `Auth:Admins`.
 
-Everyone in the tenant can sign in, submit forms and approve requests sent to them. To limit who
-can sign in at all (for example staff only), turn on *Assignment required* for the enterprise
+With a staff list connected, only people on it (or let in on Admin → People and Roles) can use the site;
+without one, everyone in the tenant can sign in, submit forms and approve requests sent to them. Either way, also turn on *Assignment required* for the enterprise
 application in Entra and assign the right groups (deployment guide, section 5). Do this before going live.
 
 ### Permissions

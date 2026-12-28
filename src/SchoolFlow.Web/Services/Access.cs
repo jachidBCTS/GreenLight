@@ -253,6 +253,8 @@ public sealed class AccessService
         if (run.IsTest) return IsTester(user, run);
         var email = user.Email();
         if (email.Length > 0 && run.SubmitterEmail == email) return true;
+        // Queue #159: whoever submitted it for the requester may read it while it is open.
+        if (email.Length > 0 && run.SubmittedByEmail == email && !SchoolFlow.Core.Workflows.RunStatus.IsFinished(run.Status)) return true;
         if (await CanManageRunAsync(user, run, ct)) return true;
         if (email.Length == 0) return false;
         var needle = ";" + email + ";";

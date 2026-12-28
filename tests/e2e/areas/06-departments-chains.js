@@ -79,7 +79,7 @@ module.exports = async (c) => {
   await field('Number of chaperones').locator('input').fill('3');
   await page.locator('.sf-chain .ce-step').nth(1).locator('button[aria-label="Remove step"]').click();
   await page.click('main button[type=submit]');
-  await page.waitForURL(/Requests\/Detail\/\d+/);
+  await page.waitForURL(/Requests\/Detail\/[0-9a-f]{32}/);
   const tripUrl = page.url();
   const track = () => page.locator('.train-track > li').evaluateAll((els) => els.map((li) => li.className + ' | ' + li.textContent.replace(/\s+/g, ' ')));
   let steps = await track();
@@ -99,7 +99,7 @@ module.exports = async (c) => {
   await page.goto(base + '/Notifications');
   await page.screenshot({ path: S + '/shots/21-notifications.png' });
   await page.click('.note.unread:has-text("Approval needed: Field Trip Request")');
-  await page.waitForURL(/Requests\/Detail\/\d+/);
+  await page.waitForURL(/Requests\/Detail\/[0-9a-f]{32}/);
   check(page.url() === tripUrl, 'notification opens the request');
   check((await page.locator('.approve-box h2').textContent()).includes('Step 1 of 2'), 'approval box shows the step position');
   await page.click('button[name=decision][value=approve]');

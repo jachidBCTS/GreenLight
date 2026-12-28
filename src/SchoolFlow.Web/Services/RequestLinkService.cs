@@ -136,7 +136,7 @@ public sealed class RequestLinkService
     }
 
     /// <summary>A linked request as one viewer sees it: its number always; its form, title and a link only if they may open it.</summary>
-    public sealed record Shown(int Id, bool CanOpen, string WorkflowName, string Title, string Status, string StatusCss)
+    public sealed record Shown(int Id, bool CanOpen, string WorkflowName, string Title, string Status, string StatusCss, string Url = "")
     {
         public string Text => CanOpen ? string.Join(" · ", new[] { $"{WorkflowName} #{Id}", Title }.Where(p => p.Length > 0)) : $"Request #{Id}";
     }
@@ -151,7 +151,7 @@ public sealed class RequestLinkService
         {
             var open = await _access.CanViewRunAsync(viewer, run, ct);
             var (status, css) = open ? Ui.Status(run) : ("", "");
-            shown[run.Id] = new Shown(run.Id, open, run.WorkflowName, open ? run.Title : "", status, css);
+            shown[run.Id] = new Shown(run.Id, open, run.WorkflowName, open ? run.Title : "", status, css, open ? run.Url : "");
         }
         return shown;
     }

@@ -1,0 +1,29 @@
+@page
+@model SchoolFlow.Web.Pages.Admin.TrainingModel
+@{
+    ViewData["Title"] = "Training videos";
+}
+<div class="page-head">
+    <div><h1>Training videos</h1><p class="sub" data-tip>Short how-to videos shown on this site. They are kept on your server with the uploaded files, so back them up the same way. MP4, at most @(TrainingVideos.MaxBytes / 1024 / 1024) MB each.</p></div>
+</div>
+@foreach (var v in Model.Rows)
+{
+    <section class="panel" id="video-@v.Kind">
+        <h2>@v.Title <span class="pill @(v.Url is null ? "muted" : "ok")">@(v.Url is null ? "None yet" : "On the site")</span></h2>
+        <p class="muted small">@v.Where</p>
+        @if (v.Url is not null)
+        {
+            <video class="training-video" controls preload="metadata" playsinline src="@v.Url"></video>
+            <p class="muted small">@AttachmentService.DisplaySize(v.Size) · uploaded @Ui.When(v.SavedUtc!.Value)</p>
+        }
+        <form method="post" enctype="multipart/form-data" asp-page-handler="Upload" class="dept-form">
+            <input type="hidden" name="kind" value="@v.Kind" />
+            <div><label class="lbl" for="file-@v.Kind">@(v.Url is null ? "Upload a video" : "Replace it with")</label><input id="file-@v.Kind" name="file" type="file" accept="video/mp4,.mp4" required /></div>
+            <div class="dept-save"><button class="btn primary">Upload</button></div>
+        </form>
+        @if (v.Url is not null)
+        {
+            <form method="post" asp-page-handler="Remove" data-confirm="Remove this video from the site?"><input type="hidden" name="kind" value="@v.Kind" /><button class="btn small ghost-danger">Remove</button></form>
+        }
+    </section>
+}

@@ -187,7 +187,9 @@ public class IndexModel : PageModel
             "managed" or "department" => scopes.Filter(query.Where(r => !r.IsTest), Scope),
             "buildings" => query.Where(r => !r.IsTest).Where(Buildings.SentFromAny(
                 Building is { Length: > 0 } one && MyBuildings.Contains(one, StringComparer.OrdinalIgnoreCase) ? new[] { one } : MyBuildings)),
-            _ => query.Where(r => r.SubmitterEmail == email && email != ""),
+            // Queue #159: also what they submitted for someone else, while it is open.
+            _ => query.Where(r => email != "" && (r.SubmitterEmail == email || (r.SubmittedByEmail == email
+                && r.Status != RunStatus.Completed && r.Status != RunStatus.Rejected && r.Status != RunStatus.Cancelled))),
         };
         if (Scope == "buildings") query = await Buildings.VisibleOnlyAsync(_db, query);
         else Building = null;

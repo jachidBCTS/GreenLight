@@ -56,6 +56,11 @@ public sealed class FormDefinition
     /// </summary>
     public string? NotifyWhenDone { get; set; }
     /// <summary>
+    /// Queue #159 (owner, Dec 28, 2026): who may submit this form for another staff member (a secretary for the principal):
+    /// emails and [Team name]s. Blank: everyone submits only for themselves. The person named is the requester.
+    /// </summary>
+    public string? SubmitForOthers { get; set; }
+    /// <summary>
     /// When a request of this form is completed, save a PDF of its printout in this network folder (queue #51),
     /// e.g. \\imageserver\ingest\Greenlight, for the document repository to pick up. Administrators only. Blank for off.
     /// </summary>

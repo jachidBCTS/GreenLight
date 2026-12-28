@@ -81,7 +81,7 @@ module.exports = async (c) => {
   check((await page.locator('.ws .sf-error:not([hidden])').first().textContent()).includes('required'), 'miscellaneous expenses must say what they are for');
   await page.fill('[aria-label="Miscellaneous expenses: what for"]', 'Poster printing');
   await page.click('.sf-form button[type=submit]');
-  await page.waitForURL(/Requests\/Detail\/\d+/);
+  await page.waitForURL(/Requests\/Detail\/[0-9a-f]{32}/);
   const travelUrl = page.url();
   const travelAnswers = await page.locator('.answers').textContent();
   check(travelAnswers.includes('$841.40') && travelAnswers.includes('Poster printing') && !travelAnswers.includes('Estimated Cost Worksheet'), 'the request shows the worksheet answers and the total');
@@ -305,7 +305,7 @@ module.exports = async (c) => {
   await field('Bus quote').locator('input').fill('520');
   await field('How does this trip').locator('textarea').fill('Evolution unit');
   await page.click('main button[type=submit]');
-  await page.waitForURL(/Requests\/Detail\/\d+/);
+  await page.waitForURL(/Requests\/Detail\/[0-9a-f]{32}/);
   const busTrip = page.url();
   await login(page, 'principal@example.org');
   await page.goto(busTrip);

@@ -72,7 +72,7 @@ module.exports = async (c) => {
   check((await field('Number of chaperones').locator('.sf-was').textContent()) === 'Was: 2', 'a changed answer shows what it was while editing');
   await page.screenshot({ path: S + '/shots/34-revise.png', fullPage: true });
   await page.click('main button[type=submit]');
-  await page.waitForURL(/Requests\/Detail\/\d+/);
+  await page.waitForURL(/Requests\/Detail\/[0-9a-f]{32}/);
   check((await page.locator('.page-head .pill').textContent()) === 'Awaiting approval', 'resubmitted: awaiting approval again');
   check((await page.locator('.timeline').textContent()).includes('Resubmitted with changes by Taylor Teacher (adjusted: Number of chaperones, Students per chaperone)'), 'the history records the resubmission and what changed, including what was worked out from it');
   const edited = page.locator('.answers dt:has-text("Number of chaperones") .edit-badge');

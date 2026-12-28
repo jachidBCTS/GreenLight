@@ -76,14 +76,16 @@ public sealed class RoleClaimsTransformation : IClaimsTransformation
     private readonly IMemoryCache _cache;
     private readonly IConfiguration _config;
     private readonly GroupDirectory _groups;
+    private readonly StaffGate _gate;
     private readonly ILogger<RoleClaimsTransformation> _log;
 
-    public RoleClaimsTransformation(AppDbContext db, IMemoryCache cache, IConfiguration config, GroupDirectory groups, ILogger<RoleClaimsTransformation> log)
+    public RoleClaimsTransformation(AppDbContext db, IMemoryCache cache, IConfiguration config, GroupDirectory groups, StaffGate gate, ILogger<RoleClaimsTransformation> log)
     {
         _db = db;
         _cache = cache;
         _config = config;
         _groups = groups;
+        _gate = gate;
         _log = log;
     }
 
@@ -93,6 +95,12 @@ public sealed class RoleClaimsTransformation : IClaimsTransformation
     {
         if (principal.Identity?.IsAuthenticated != true || principal.HasClaim(c => c.Type == Marker)) return principal;
         var email = principal.Email();
+        // Queue #157: not staff: no role, no row in the people list, and StaffGate's middleware stops them.
+        if (!await _gate.AllowsAsync(email))
+        {
+            principal.AddIdentity(new ClaimsIdentity(new[] { new Claim(Marker, "1"), new Claim(StaffGate.RefusedClaim, "1") }));
+            return principal;
+        }
         if (email.Length == 0) return principal;
 
         var groups = principal.Groups();

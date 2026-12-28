@@ -140,6 +140,12 @@ public sealed class FormsController : ControllerBase
         return new JsonResult(new { ok = result.Ok, runId = result.Ok ? request.RunId : (int?)null, error = result.Ok ? null : result.Error, state = Shape(form) }, Json.Options);
     }
 
+    /// <summary>Where the browser goes after sending: the request's page, by its code (queue #163).</summary>
+    private async Task<string?> UrlOfAsync(int? runId, CancellationToken ct) =>
+        runId is null || await _db.Runs.AsNoTracking().Where(r => r.Id == runId).Select(WorkflowRun.ListColumns).FirstOrDefaultAsync(ct) is not { } run ? null
+            // Submitted for someone else (queue #159) and finished straight away: no longer theirs to open.
+            : await new AccessService(_db).CanViewRunAsync(User, run, ct) ? run.Url : "/Requests";
+
     private static object Shape(FormResult result) => new
     {
         valid = result.IsValid,
@@ -164,7 +170,9 @@ public sealed class FormsController : ControllerBase
             if (await FillingInAsync(request.WorkflowId, request.Test, request.RunId, ct) is not { } found) return NotFound();
             var revising = found.Revising;
             // Editing a request that was sent back: checked as on resubmit (its read-only answers, its requester's name).
-            var result = await _runs.EvaluateFormAsync(found.Definition.Form, values, email, email, revising?.SubmitterName ?? User.DisplayName(),
+            // Queue #159: rules and default values that name the requester use the person it is submitted for.
+            var requester = revising is not null || request.Test ? null : (await _runs.SubmittingForAsync(found.Definition.Form, values, email, ct)).For;
+            var result = await _runs.EvaluateFormAsync(found.Definition.Form, values, email, requester?.Email ?? email, revising?.SubmitterName ?? requester?.Name ?? User.DisplayName(),
                 revising is null ? await _attachments.PendingForAsync(email, request.WorkflowId, ct) : await _attachments.UsableForRunAsync(email, revising, ct),
                 revising?.IsTest ?? request.Test, ct, locked: revising is null ? null : Json.ToValues(revising.ContextJson), exceptRunId: revising?.Id, applyDefaults: request.Init);
             DistrictAddresses.Check(found.Definition, result, _domains.Domains);
@@ -195,14 +203,17 @@ public sealed class FormsController : ControllerBase
             if (DefinitionValidator.Validate(Json.ParseDefinition(testing.DraftJson)).Any(i => i.IsError))
                 return BadRequest(new { error = "The draft has problems the checker lists in the builder. Fix them, then test again." });
             var (testForm, testRunId) = await _runs.SubmitFormAsync(testing, Json.ToValues(request.Values), email, User.DisplayName(), ct, test: true);
-            return new JsonResult(new { ok = testRunId is not null, runId = testRunId, state = Shape(testForm) }, Json.Options);
+            return new JsonResult(new { ok = testRunId is not null, runId = testRunId, url = await UrlOfAsync(testRunId, ct), state = Shape(testForm) }, Json.Options);
         }
         var workflow = await LiveFormAsync(request.WorkflowId, ct);
         if (workflow is null) return NotFound(new { error = "This form is no longer available." });
         if (Json.ParseDefinition(workflow.PublishedJson!).Form.ClosedMessage(DateTime.Today) is string closed)
             return BadRequest(new { error = closed + " Your answers have not been submitted." });
 
-        var (form, runId) = await _runs.SubmitFormAsync(workflow, Json.ToValues(request.Values), email, User.DisplayName(), ct);
+        var values = Json.ToValues(request.Values);
+        var (forPerson, forProblem) = await _runs.SubmittingForAsync(Json.ParseDefinition(workflow.PublishedJson!).Form, values, email, ct);
+        if (forProblem is not null) return BadRequest(new { error = forProblem });
+        var (form, runId) = await _runs.SubmitFormAsync(workflow, values, email, User.DisplayName(), ct, forPerson: forPerson);
         if (runId is not null && request.DraftId is int draftId)
         {
             // The draft has become a real request, so it no longer belongs in the drafts list.
@@ -213,7 +224,7 @@ public sealed class FormsController : ControllerBase
                 await _db.SaveChangesAsync(ct);
             }
         }
-        return new JsonResult(new { ok = runId is not null, runId, state = Shape(form) }, Json.Options);
+        return new JsonResult(new { ok = runId is not null, runId, url = await UrlOfAsync(runId, ct), state = Shape(form) }, Json.Options);
     }
 
     // ---- task steps -----------------------------------------------------------------------
@@ -452,7 +463,7 @@ public sealed class FormsController : ControllerBase
 
         // Search runs in memory over the copyable answers only, never over the raw stored record.
         var recent = await runs.OrderByDescending(r => r.Id).Take(300)
-            .Select(r => new { r.Id, r.SubmitterName, r.SubmitterEmail, r.CreatedAt, r.ContextJson }).ToListAsync(ct);
+            .Select(r => new { r.Id, r.PublicId, r.SubmitterName, r.SubmitterEmail, r.CreatedAt, r.ContextJson }).ToListAsync(ct);
         var items = new List<object>();
         foreach (var run in recent)
         {
@@ -463,6 +474,7 @@ public sealed class FormsController : ControllerBase
             items.Add(new
             {
                 runId = run.Id,
+                code = run.PublicId,
                 submitter = run.SubmitterName,
                 mine = run.SubmitterEmail == email,
                 date = Ui.Local(run.CreatedAt).ToString("MMM d, yyyy", Values.DisplayCulture),
@@ -473,8 +485,8 @@ public sealed class FormsController : ControllerBase
         return Ok(new { items, everyone = form.AllowCopy == CopyModes.Everyone });
     }
 
-    [HttpGet("forms/{workflowId:int}/previous/{runId:int}")]
-    public async Task<IActionResult> PreviousValues(int workflowId, int runId, CancellationToken ct)
+    [HttpGet("forms/{workflowId:int}/previous/{runId}")]
+    public async Task<IActionResult> PreviousValues(int workflowId, [RunCode] int runId, CancellationToken ct)
     {
         var source = await CopySourceAsync(workflowId, ct);
         if (source is null) return NotFound();

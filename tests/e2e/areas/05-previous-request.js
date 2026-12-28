@@ -71,7 +71,7 @@ module.exports = async (c) => {
   check((await field("Approver's email").locator('.sf-error').textContent()).includes('required'), 'the new submitter must choose their own approver');
   await field("Approver's email").locator('input').fill('admin@example.org');
   await page.click('main button[type=submit]');
-  await page.waitForURL(/Requests\/Detail\/\d+/);
+  await page.waitForURL(/Requests\/Detail\/[0-9a-f]{32}/);
   check((await page.locator('.page-head .pill').textContent()) === 'Awaiting approval', 'copied request submitted as a new request');
   check((await page.locator('.page-head').textContent()).includes('Submitted by Pat Principal'), 'new request belongs to the new submitter');
   check(await page.locator('a:has-text("Start a new request from this one")').count() === 1, 'request page offers "start from this one"');

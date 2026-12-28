@@ -51,7 +51,7 @@ public class PrintModel : DetailModel
         foreach (var (id, name) in FileList()) Files.Add((name, PdfBundle.CanAdd(name) && !skipped.Contains(id)));
     }
 
-    public override async Task<IActionResult> OnGetAsync(int id, CancellationToken ct)
+    public override async Task<IActionResult> OnGetAsync([RunCode] int id, CancellationToken ct)
     {
         if (!await LoadAsync(id)) return NotFound();
         await FillAsync(Request.Query["with"], Request.Query["skip"]);
@@ -59,12 +59,12 @@ public class PrintModel : DetailModel
     }
 
     /// <summary>"Memo, request and attachments": one PDF made by the server (queue #96).</summary>
-    public async Task<IActionResult> OnGetPdfAsync(int id, CancellationToken ct)
+    public async Task<IActionResult> OnGetPdfAsync([RunCode] int id, CancellationToken ct)
     {
         if (!await LoadAsync(id)) return NotFound();
         if (!OffersChoices(Run) || PdfExportPasses.RunOf(User) is not null) return NotFound();
         await FillAsync("memo", null);
         return await PdfDownloadAsync(SeesStudents, "complete", () => HttpContext.RequestServices.GetRequiredService<PdfExportService>()
-            .BundlePdfAsync(Run.Id, Run.IsTest, FileList(), HttpContext.RequestServices.GetRequiredService<AttachmentService>(), ct));
+            .BundlePdfAsync(Run.Id, Run.PublicId, Run.IsTest, FileList(), HttpContext.RequestServices.GetRequiredService<AttachmentService>(), ct));
     }
 }

@@ -65,7 +65,7 @@ module.exports = async (c) => {
   await field('Reason').locator('input').fill('Medical appointment');
   await page.screenshot({ path: S + '/shots/50-student-field.png', fullPage: true });
   await page.click('main button[type=submit]');
-  await page.waitForURL(/Requests\/Detail\/\d+/);
+  await page.waitForURL(/Requests\/Detail\/[0-9a-f]{32}/);
   const dismissalUrl = page.url();
   check((await page.locator('.answers').textContent()).includes('Okafor, Maya · ID 20451 · Teterboro · Grade 10 · Aerospace'), 'someone with access sees the student on the request');
   await login(page, 'admin@example.org');

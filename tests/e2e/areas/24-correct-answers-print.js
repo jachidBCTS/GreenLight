@@ -65,7 +65,7 @@ module.exports = async (c) => {
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGP4z8AARAAI/gH/xp559wAAAABJRU5ErkJggg==', 'base64') });
   await page.waitForFunction(() => document.querySelectorAll('.sf-files li').length === 2);
   await page.click('main button[type=submit]');
-  await page.waitForURL(/Requests\/Detail\/\d+/);
+  await page.waitForURL(/Requests\/Detail\/[0-9a-f]{32}/);
   const runUrl = page.url();
   check(await page.locator('summary:has-text("Correct answers")').count() === 0, 'the requester is not offered “Correct answers”');
 

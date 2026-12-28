@@ -31,8 +31,8 @@ public sealed class SignaturesController : Controller
         return image is null ? NotFound() : Picture(image);
     }
 
-    [HttpGet("/signatures/run/{runId:int}/{key}")]
-    public async Task<IActionResult> OnRequest(int runId, string key, CancellationToken ct)
+    [HttpGet("/signatures/run/{runId}/{key}")]
+    public async Task<IActionResult> OnRequest([RunCode] int runId, string key, CancellationToken ct)
     {
         if (key.Length > 100) return NotFound();
         var run = await _db.Runs.AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, ct);

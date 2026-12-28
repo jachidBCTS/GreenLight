@@ -124,6 +124,6 @@ module.exports = async (c) => {
   await page.waitForFunction(() => document.querySelector('.sf-calc')?.textContent === '37.5');
   check(true, 'new form calculates 37.5');
   await page.click('main button[type=submit]');
-  await page.waitForURL(/Requests\/Detail\/\d+/);
+  await page.waitForURL(/Requests\/Detail\/[0-9a-f]{32}/);
   check((await page.locator('.timeline').textContent()).includes('Room booking: $37.50'), 'ticket subject rendered from formula');
 };

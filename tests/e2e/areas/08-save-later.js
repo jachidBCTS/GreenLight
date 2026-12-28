@@ -46,7 +46,7 @@ module.exports = async (c) => {
   await page.waitForSelector('#draft-bar.filled');
   await page.waitForFunction(() => document.querySelector('.sf-form textarea')?.value === 'Coffee spilled on the keyboard');
   await page.click('main button[type=submit]');
-  await page.waitForURL(/Requests\/Detail\/\d+/);
+  await page.waitForURL(/Requests\/Detail\/[0-9a-f]{32}/);
   check((await page.locator('.answers').textContent()).includes('Coffee spilled on the keyboard'), 'a draft can be submitted as a request');
   await page.goto(base + '/');
   check(await page.locator('.draft').count() === 0, 'the draft is removed once it has been submitted');

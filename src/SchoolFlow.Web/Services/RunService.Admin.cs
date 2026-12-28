@@ -80,7 +80,7 @@ public sealed partial class RunService
         state.NewEvents.Add(new RunEvent(null, "cancelled", $"Cancelled after approval by {by}: “{reason}”.{ticketNote}"));
         await NotifyAsync(run, told, $"Cancelled: {run.Label}",
             $"{by} cancelled this request after it was approved. Reason: {reason}{ticketNote} Anything arranged for it (purchase order, registration, booking) may need undoing.",
-            $"/Requests/Detail/{run.Id}", ct,
+            run.Url, ct,
             card: Card(run, "Cancelled", EmailTones.Grey, $"{run.Label} was cancelled",
                 $"**{by}** cancelled this request after it was approved. Anything already arranged for it (a purchase order, a registration, a booking) may need undoing.{ticketNote}",
                 "View request", "You got this because you approved, worked on or were sent this request.",
@@ -156,7 +156,7 @@ public sealed partial class RunService
             if (notify)
                 await NotifyAsync(run, new[] { to }, $"Escalated to you: {run.Label}",
                     $"“{task.Title}” had been escalated to {from}, who left or changed role, so it now comes to you. You can approve, reject or send it back.",
-                    $"/Requests/Detail/{run.Id}", ct, urgent: true,
+                    run.Url, ct, urgent: true,
                     card: Card(run, "Escalated", EmailTones.Red, $"{run.Label} has been escalated to you",
                         $"“{task.Title}” had been escalated to **{from}**, who left or changed role, so it now comes to you. You can approve, reject or send it back.",
                         "Review and decide", "You got this because you took over from someone who left or changed role.",

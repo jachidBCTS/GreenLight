@@ -1,15 +1,16 @@
 // Browser test area: 18. Dec 5 batch: groups (#94), search (#91), cancel after approval (#90), school year (#92), admin stand-in (#89), replace a person (#88), new school year (#93)
 // Run through tests/e2e/run.js (see its header); this file is one part of the whole run.
-const { S, base, note, check, login } = require('../helpers');
+const { requestNumber, S, base, note, check, login } = require('../helpers');
 
 module.exports = async (c) => {
   const { page, submitTrip } = c;
   note('18. Dec 5 batch: groups (#94), search (#91), cancel after approval (#90), school year (#92), admin stand-in (#89), replace a person (#88), new school year (#93)');
   const groupA = await submitTrip('Science museum', 'Whole department trip');
-  const idA = groupA.match(/(\d+)$/)[1];
+  await page.goto(groupA);
+  const idA = await requestNumber(page);
   const groupB = await submitTrip('Science museum', 'Whole department trip');
-  const idB = groupB.match(/(\d+)$/)[1];
   await page.goto(groupB);
+  const idB = await requestNumber(page);
   await page.click('summary:has-text("Link with other requests")');
   await page.fill('#group-other', 'abc');
   await page.click('form[action*="handler=LinkGroup"] button:has-text("Link")');
@@ -19,7 +20,7 @@ module.exports = async (c) => {
   await page.click('form[action*="handler=LinkGroup"] button:has-text("Link")');
   await page.waitForSelector('.flash.ok');
   check((await page.locator('details summary:has-text("Group #")').textContent()).includes('Group #' + idA + ': 2 requests')
-    && await page.locator(`.plain-list a[href="/Requests/Detail/${idA}"]`).count() === 1, 'the requester links two requests into a group, and each lists the other');
+    && await page.locator(`.plain-list a[href="${new URL(groupA).pathname}"]`).count() === 1, 'the requester links two requests into a group, and each lists the other');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: S + '/shots/90-group-phone.png', fullPage: true });
   await page.setViewportSize({ width: 1360, height: 900 });
@@ -105,6 +106,13 @@ module.exports = async (c) => {
   await page.fill('#gl-confirm', 'nope');
   await page.click('main button.danger');
   check(await page.locator('.flash.bad').count() === 1, 'go live needs the confirmation word');
+  // Queue #161: only ticked requests go. Tick everyone's with "All of these".
+  check(await page.locator('input[name=what][value=some]').isChecked() && await page.locator('input[name=runs]:checked').count() === 0, 'go live starts with nothing ticked to delete');
+  for (const person of await page.locator('.golive-person').all()) {
+    if (!await person.evaluate((d) => d.open)) await person.locator('summary').click();
+    await person.locator('[data-golive-all]').check();
+  }
+  check(/^\d+ requests ticked to delete$/.test(await page.locator('[data-golive-count]').textContent()), 'go live says how many requests are ticked');
   await page.fill('#gl-confirm', 'GO LIVE');
   await page.screenshot({ path: S + '/shots/85-go-live.png', fullPage: true });
   await page.click('main button.danger');

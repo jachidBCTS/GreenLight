@@ -154,7 +154,8 @@ public sealed partial class RunServiceTests
         Assert.True(otherTask.IsEscalatedTo("t@school.org"));
         Assert.True((await check.Runs.SingleAsync(r => r.Id == other)).Version > versionBefore);
         Assert.Contains(await check.RunEvents.Where(e => e.RunId == other).ToListAsync(), e => e.Message.Contains("now goes to t@school.org"));
-        Assert.Contains(await check.Notifications.Where(n => n.UserEmail == "t@school.org").ToListAsync(), n => n.Title.StartsWith("Escalated to you") && n.Link.EndsWith("/" + other));
+        var otherUrl = (await check.Runs.SingleAsync(r => r.Id == other)).Url;
+        Assert.Contains(await check.Notifications.Where(n => n.UserEmail == "t@school.org").ToListAsync(), n => n.Title.StartsWith("Escalated to you") && n.Link == otherUrl);
     }
 
     [Fact]

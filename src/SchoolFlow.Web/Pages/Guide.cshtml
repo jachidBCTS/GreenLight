@@ -3,6 +3,7 @@
    Guide"). Everyday staff only: no builder or admin pages. Screenshots: wwwroot/img/help, made with
    docs/help/help-shots.js. When a feature changes, change its section here too. *@
 @inject SchoolFlow.Web.Data.AppDbContext Db
+@inject TrainingVideos Videos
 @{
     ViewData["Title"] = "Help";
     var helpContact = (await SchoolFlow.Web.Services.SiteSettings.LoadAsync(Db)).HelpContact;
@@ -16,6 +17,16 @@
 
 <div class="help">
 <p class="help-lead">Submit a form once and Greenlight sends it to the right people in the right order, and shows you where it is at every step. Tap a topic to open it.</p>
+
+@* Queue #162: videos uploaded on Admin → Training Videos. *@
+@foreach (var (kind, title) in new[] { (TrainingVideos.Staff, "Watch: how to use Greenlight"), (TrainingVideos.Admin, "Watch: for admins") })
+{
+    if (kind == TrainingVideos.Admin && !User.IsAdmin() || Videos.Url(kind) is not string video) { continue; }
+    <details class="help-section" open="@(kind == TrainingVideos.Staff ? "open" : null)" id="video-@kind">
+    <summary>@title</summary>
+    <div class="help-body"><video class="training-video" controls preload="metadata" playsinline src="@video"></video></div>
+    </details>
+}
 
 <details class="help-section" open id="getting-around">
 <summary>Getting around</summary>

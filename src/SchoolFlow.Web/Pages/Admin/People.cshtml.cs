@@ -19,9 +19,11 @@ public class PeopleModel : PageModel
     private readonly IMemoryCache _cache;
     private readonly GroupDirectory _groupDirectory;
     private readonly AuditService _audit;
+    private readonly StaffGate _gate;
 
-    public PeopleModel(AppDbContext db, IConfiguration config, IMemoryCache cache, GroupDirectory groupDirectory, AuditService audit)
+    public PeopleModel(AppDbContext db, IConfiguration config, IMemoryCache cache, GroupDirectory groupDirectory, AuditService audit, StaffGate gate)
     {
+        _gate = gate;
         _db = db;
         _config = config;
         _cache = cache;
@@ -38,6 +40,11 @@ public class PeopleModel : PageModel
     public int Everyone { get; private set; }
     public List<DirectoryGroup> Groups { get; private set; } = new();
     public HashSet<string> ConfigAdmins { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Queue #157: people let in although the staff list does not have them, and who was refused since the site started.</summary>
+    public List<StaffException> AlsoAllowed { get; private set; } = new();
+    public List<(string Email, DateTime AtUtc)> Refused { get; private set; } = new();
+    public bool StaffOnly => _gate.IsOn;
+    public bool StaffOnlySwitchedOff => _gate.SwitchedOff;
     public Pager Paging => new(PageNumber, PageSize, Total, false, PageUrl);
 
     public string PageUrl(int page) => "/Admin/People?p=" + page + (string.IsNullOrEmpty(Q) ? "" : "&q=" + Uri.EscapeDataString(Q));
@@ -46,6 +53,8 @@ public class PeopleModel : PageModel
     {
         ConfigAdmins = new HashSet<string>(_config.ConfiguredAdmins(), StringComparer.OrdinalIgnoreCase);
         Groups = await _db.DirectoryGroups.AsNoTracking().OrderBy(g => g.Name).ToListAsync();
+        AlsoAllowed = await _db.StaffExceptions.AsNoTracking().OrderBy(x => x.Email).ToListAsync();
+        Refused = _gate.Refused;
 
         var query = _db.Users.AsNoTracking();
         Everyone = await query.CountAsync();
@@ -84,6 +93,33 @@ public class PeopleModel : PageModel
         await _db.SaveChangesAsync();
         _cache.Remove(RoleClaimsTransformation.CacheKey(user.Email));
         return Flash($"{user.Name} is now {role}.", true, q, p);
+    }
+
+    /// <summary>Queue #157: lets someone in who is not on the staff list (a new hire, a long-term substitute).</summary>
+    public async Task<IActionResult> OnPostAllowAsync(string? email, string? note, [FromServices] DomainPolicy domains)
+    {
+        email = (email ?? "").Trim().ToLowerInvariant();
+        note = (note ?? "").Trim();
+        if (note.Length > 300) note = note[..300];
+        if (email.Length > 254 || !System.Text.RegularExpressions.Regex.IsMatch(email, @"^[^@\s;,]+@[^@\s;,]+\.[^@\s;,]+$")) return Flash("Enter the person's email address.", false);
+        if (!domains.IsAllowed(email)) return Flash($"Only district addresses can be let in ({domains.Describe()}).", false);
+        if (await _db.StaffExceptions.AnyAsync(x => x.Email == email)) return Flash($"{email} is already on the list.", false);
+        _db.StaffExceptions.Add(new StaffException { Email = email, Note = note, CreatedBy = User.Email(), CreatedAt = DateTime.UtcNow });
+        _audit.Record(User, "staff.allowed", email, "Let in although not on the staff list." + (note.Length > 0 ? " Note: " + note : ""));
+        await _db.SaveChangesAsync();
+        _gate.Forget(email);
+        return Flash($"{email} can now sign in.", true);
+    }
+
+    public async Task<IActionResult> OnPostDisallowAsync(int id)
+    {
+        var row = await _db.StaffExceptions.FirstOrDefaultAsync(x => x.Id == id);
+        if (row is null) return NotFound();
+        _db.StaffExceptions.Remove(row);
+        _audit.Record(User, "staff.allow-removed", row.Email, "From now on they get in only if the staff list has them.");
+        await _db.SaveChangesAsync();
+        _gate.Forget(row.Email);
+        return Flash($"{row.Email} now gets in only if the staff list has them.", true);
     }
 
     public async Task<IActionResult> OnPostGroupAsync(int? id, string? name, string? objectId, string? role)

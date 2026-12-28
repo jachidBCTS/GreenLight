@@ -44,6 +44,32 @@
 }
 </div>
 
+@* Queue #158: nobody asked is around to act. *@
+<h2 class="section-title" id="away">Requests waiting on someone who is away</h2>
+@if (Model.Away.Count == 0)
+{
+    <div class="panel check-list"><div class="check-row"><span class="light ok" role="img" aria-label="Working"></span>
+        <div class="grow"><strong>None</strong> <div class="small muted" data-tip>A request is listed when it has waited @RunService.AwayStepWaitedDays school days or more and the people it needs have not signed in for @RunService.AwaySchoolDays school days. Admins are told once about each one.</div></div></div></div>
+}
+else
+{
+    <div class="panel table-wrap"><table class="table compact stack">
+        <thead><tr><th>Request</th><th>Step</th><th>Waiting on</th><th>School days</th></tr></thead>
+        <tbody>
+        @foreach (var s in Model.Away.Take(100))
+        {
+            <tr><td><a href="@s.Run.Url">@s.Run.Label</a></td><td data-label="Step">@s.Task.Title</td>
+                <td data-label="Waiting on">@foreach (var (email, seen) in s.People)
+                {
+                    <div>@email <span class="muted small">@(seen is DateTime at ? "last here " + Ui.When(at) : "never signed in")</span>
+                        <a class="small" href="/Away?for=@Uri.EscapeDataString(email)#for-other">Set a stand-in</a> · <a class="small" href="/Admin/ReplacePerson?from=@Uri.EscapeDataString(email)">They left</a></div>
+                }</td>
+                <td data-label="School days"><span class="pill warn">@s.WaitedDays</span></td></tr>
+        }
+        </tbody>
+    </table></div>
+}
+
 @* Queue #93: things that go out of date with the school year (July–June). *@
 <h2 class="section-title">New school year</h2>
 <div class="panel check-list">

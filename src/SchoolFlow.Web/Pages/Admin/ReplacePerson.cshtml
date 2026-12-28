@@ -5,7 +5,7 @@
     var f = Model.Found;
 }
 <div class="page-head">
-    <div><h1>Replace a person</h1><p class="sub" data-tip>Someone left or changed role? See everywhere they are named, then hand it all to someone else in one go: their waiting approvals and tasks, teams, departments and shared approval chains. Requests they sent and finished history stay as they are.</p></div>
+    <div><h1>Replace a person</h1><p class="sub" data-tip>Someone left or changed role? See everywhere they are named, then hand it all to someone else in one go: their waiting approvals and tasks, teams, departments and shared approval chains. You can also cancel or give away their own open requests, and remove their student and building access. Finished requests stay as they are.</p></div>
 </div>
 
 <section class="panel">
@@ -15,6 +15,8 @@
     </form>
 </section>
 
+@if (Model.Message is not null) { <div class="flash ok">@Model.Message</div> }
+@if (Model.Problems.Count > 0) { <div class="flash warn">Not done: <ul>@foreach (var p in Model.Problems) { <li>@p</li> }</ul></div> }
 @if (Model.Error is not null) { <div class="flash bad">@Model.Error</div> }
 
 @if (Model.Done is { } done)
@@ -61,6 +63,39 @@
                 <input type="hidden" name="from" value="@Model.From" />
                 <div><label class="lbl" for="to">Who takes over</label><input id="to" name="to" type="email" required value="@Model.To" placeholder="name@yourschool.org" autocomplete="off" data-people /></div>
                 <div class="dept-save"><button class="btn primary">Hand over</button></div>
+            </form>
+        </section>
+    }
+    @if (f.OwnRequests.Count > 0)
+    {
+        <section class="panel" id="own">
+            <h2>Their own open requests <span class="pill muted">@f.OwnRequests.Count</span></h2>
+            <p class="muted small" data-tip>Requests @Model.From sent that are not finished. Give them to someone, who becomes the requester and gets the updates and any changes asked for, or cancel them. People asked to approve a request cannot become its requester.</p>
+            <form method="post" asp-page-handler="Own">
+                <input type="hidden" name="from" value="@Model.From" />
+                @foreach (var r in f.OwnRequests)
+                {
+                    <label class="check-line"><input type="checkbox" name="runs" value="@r.Id" checked /><span><a href="@r.Link" target="_blank" rel="noopener">@r.Name</a></span></label>
+                }
+                <div class="dept-form">
+                    <div><label class="lbl" for="own-to">Give the ticked ones to</label><input id="own-to" name="to" type="email" value="@Model.To" placeholder="name@yourschool.org" autocomplete="off" data-people /></div>
+                    <div class="dept-save"><button class="btn primary" name="act" value="give">Give to this person</button>
+                        <button class="btn ghost-danger" name="act" value="cancel" data-confirm="Cancel the ticked requests? This cannot be undone.">Cancel the ticked ones</button></div>
+                </div>
+            </form>
+        </section>
+    }
+    @if (f.HasAccess)
+    {
+        <section class="panel" id="access">
+            <h2>Access of their own</h2>
+            <ul class="plain-list">
+                @if (f.StudentAccess) { <li>Can see student information (@f.StudentScope)</li> }
+                @if (f.BuildingsWatched.Count > 0) { <li>Reads every request from @string.Join(", ", f.BuildingsWatched)</li> }
+                @if (f.AlsoAllowed) { <li>Is let in although not on the staff list</li> }
+            </ul>
+            <form method="post" asp-page-handler="Access" data-confirm="Remove this access from @Model.From? It is not given to anyone else.">
+                <input type="hidden" name="from" value="@Model.From" /><button class="btn ghost-danger">Remove this access</button>
             </form>
         </section>
     }

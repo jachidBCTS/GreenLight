@@ -32,6 +32,7 @@ One JSON object. Unknown properties are ignored; leave out anything you do not n
 | `style` | `""` standard, or `"paper"` (labels beside underlined answers, like a printed form). |
 | `allowCopy` | `""` off, `"own"` (start from one's own earlier request) or `"everyone"`. |
 | `notifyWhenDone` | Emails / `[Team name]`s, comma-separated, emailed a link when a request is finished. |
+| `submitForOthers` | Emails / `[Team name]`s, comma-separated, who may submit this form for another staff member (a secretary for the principal). The person named becomes the requester (`submitter`). Leave out unless asked for. |
 | `opensOn`, `closesOn` | `"yyyy-MM-dd"`: the form only takes requests between these days. |
 | `savePdfFolder`, `savePdfName` | Admin-only: save a PDF to a network share (`\\server\share\…`); name pattern with `{form} {id} {title} {requester} {department} {date}`. Usually leave out. |
 
@@ -101,7 +102,7 @@ district names ("Bergen County Technical Schools" / "Bergen County Special Servi
 a staff/location/department answer. Departments and schools marked "Both" are always offered. Use only one of the two.
 
 **Reserved names** (never a key): `submitter ticket approval approvals run event chain attachments rates task
-_previous _restart _signatures _signedat _title true false null blank and or not`.
+_previous _restart _signatures _signedat _title _for true false null blank and or not`.
 
 ## Formulas
 

@@ -27,6 +27,8 @@ public class IndexModel : PageModel
     /// <summary>The home page's number tiles: the person's own requests still under way, and finished this month.</summary>
     public int InProgress { get; private set; }
     public int CompletedThisMonth { get; private set; }
+    /// <summary>Queue #162: Home links to the staff training video until the person hides the link.</summary>
+    public bool ShowTraining { get; private set; }
     public string Greeting => DateTime.Now.Hour switch { < 12 => "Good morning", < 17 => "Good afternoon", _ => "Good evening" };
 
     public async Task OnGetAsync()
@@ -58,7 +60,17 @@ public class IndexModel : PageModel
             InProgress = await mine.CountAsync(r => r.Status != RunStatus.Completed && r.Status != RunStatus.Rejected && r.Status != RunStatus.Cancelled);
             CompletedThisMonth = await mine.CountAsync(r => r.Status == RunStatus.Completed && r.UpdatedAt >= monthStart);
         }
+        ShowTraining = HttpContext.RequestServices.GetRequiredService<TrainingVideos>().Find(TrainingVideos.Staff) is not null
+            && await _db.Users.AsNoTracking().AnyAsync(u => u.Email == email && !u.HideTraining);
         Pending = await StandIns.WaitingOnAsync(_db, email, HttpContext.RequestAborted);
+    }
+
+    public async Task<Microsoft.AspNetCore.Mvc.IActionResult> OnPostHideTrainingAsync()
+    {
+        var email = User.Email();
+        await _db.Users.Where(u => u.Email == email).ExecuteUpdateAsync(s => s.SetProperty(u => u.HideTraining, true));
+        TempData["Flash"] = "Hidden. You can always find the video on the Help page.";
+        return RedirectToPage();
     }
 
     public async Task<Microsoft.AspNetCore.Mvc.IActionResult> OnPostDeleteDraftAsync(int id)

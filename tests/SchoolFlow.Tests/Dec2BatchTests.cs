@@ -96,9 +96,9 @@ public sealed class Dec2BatchTests
     public async Task PdfPass_CountsOnlyAPrintoutServedCleanly()
     {
         var passes = new PdfExportPasses();
-        async Task<bool> Print(int status, bool rosterProblem = false, string path = "/Requests/Print/7")
+        async Task<bool> Print(int status, bool rosterProblem = false, string path = "/Requests/Print/c7")
         {
-            var pass = passes.Issue(7);
+            var pass = passes.Issue(7, "c7");
             var context = new DefaultHttpContext();
             context.Request.Method = "GET";
             context.Request.Path = path;
@@ -124,7 +124,7 @@ public sealed class Dec2BatchTests
     public async Task PdfPass_OpensOneRequestsPrintout_AndNothingElse()
     {
         var passes = new PdfExportPasses();
-        var pass = passes.Issue(7);
+        var pass = passes.Issue(7, "c7");
         Assert.Equal(7, passes.RunFor(pass));
         Assert.Null(passes.RunFor("nope"));
 
@@ -139,16 +139,17 @@ public sealed class Dec2BatchTests
             return context.User;
         }
 
-        Assert.Equal(7, PdfExportPasses.RunOf(await Visit("/Requests/Print/7", query: pass)));
-        Assert.Equal(7, PdfExportPasses.RunOf(await Visit("/signatures/run/7/sig", cookie: pass)));
+        Assert.Equal(7, PdfExportPasses.RunOf(await Visit("/Requests/Print/c7", query: pass)));
+        Assert.Equal(7, PdfExportPasses.RunOf(await Visit("/signatures/run/c7/sig", cookie: pass)));
         Assert.Equal(7, PdfExportPasses.RunOf(await Visit("/letterheads/3", cookie: pass)));
-        Assert.Null(PdfExportPasses.RunOf(await Visit("/Requests/Print/8", query: pass)));       // another request
-        Assert.Null(PdfExportPasses.RunOf(await Visit("/Requests/Detail/7", query: pass)));      // not the printout
+        Assert.Null(PdfExportPasses.RunOf(await Visit("/Requests/Print/c8", query: pass)));       // another request
+        Assert.Null(PdfExportPasses.RunOf(await Visit("/Requests/Memo/c8/3", query: pass)));       // another request's memo
+        Assert.Null(PdfExportPasses.RunOf(await Visit("/Requests/Detail/c7", query: pass)));      // not the printout
         Assert.Null(PdfExportPasses.RunOf(await Visit("/api/runs", cookie: pass)));
-        Assert.Null(PdfExportPasses.RunOf(await Visit("/Requests/Print/7", query: pass, method: "POST")));
+        Assert.Null(PdfExportPasses.RunOf(await Visit("/Requests/Print/c7", query: pass, method: "POST")));
         Assert.True(passes.PrintedCleanly(pass));      // the printout above answered 200
         passes.Revoke(pass);
-        Assert.Null(PdfExportPasses.RunOf(await Visit("/Requests/Print/7", query: pass)));
+        Assert.Null(PdfExportPasses.RunOf(await Visit("/Requests/Print/c7", query: pass)));
 
         // The pass's identity can view that one request and manage nothing.
         var who = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(PdfExportPasses.RunClaim, "7") }, PdfExportPasses.AuthType));
@@ -158,12 +159,12 @@ public sealed class Dec2BatchTests
         Assert.False(await access.CanViewRunAsync(who, new WorkflowRun { Id = 7, IsTest = true }));
 
         // "Download PDF" on a test request's memo: that pass alone may open the test request.
-        var testPass = passes.Issue(7, allowTest: true);
-        var tester = await Visit("/Requests/Memo/3", query: testPass);
+        var testPass = passes.Issue(7, "c7", allowTest: true);
+        var tester = await Visit("/Requests/Memo/c7/3", query: testPass);
         Assert.True(PdfExportPasses.MayOpenTest(tester));
         Assert.True(await access.CanViewRunAsync(tester, new WorkflowRun { Id = 7, IsTest = true }));
         Assert.False(await access.CanViewRunAsync(tester, new WorkflowRun { Id = 8, IsTest = true }));
-        Assert.False(PdfExportPasses.MayOpenTest(await Visit("/Requests/Print/7", query: passes.Issue(7))));
+        Assert.False(PdfExportPasses.MayOpenTest(await Visit("/Requests/Print/c7", query: passes.Issue(7, "c7"))));
     }
 
     [Fact]

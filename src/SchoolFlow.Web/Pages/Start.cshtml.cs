@@ -22,6 +22,9 @@ public class StartModel : PageModel
     /// <summary>When testing: why the draft cannot be tested yet (the checker found problems).</summary>
     public string? TestProblem { get; private set; }
 
+    /// <summary>Queue #159: this person may submit the form for another staff member.</summary>
+    public bool MaySubmitForOthers { get; private set; }
+
     public async Task<IActionResult> OnGetAsync(int id, string? test)
     {
         Test = test is "1" or "true";
@@ -37,6 +40,9 @@ public class StartModel : PageModel
         else ClosedMessage = form.ClosedMessage(DateTime.Today); // opening dates are not applied to a test
         Workflow = workflow;
         LetterheadUrl = await SchoolFlow.Web.Services.Letterhead.UrlAsync(_db, id);
+        MaySubmitForOthers = !Test && await HttpContext.RequestServices.GetRequiredService<SchoolFlow.Web.Services.RunService>()
+            .MaySubmitForOthersAsync(form, SchoolFlow.Web.Services.UserExtensions.Email(User), HttpContext.RequestAborted);
+        form.SubmitForOthers = null;   // names people: not for the browser
         // Only the form part goes to the browser; the flow (approver rules, ticket templates) stays on the server.
         // "<" is escaped so field text can never close the surrounding <script> element.
         FormJson = Json.Serialize(form).Replace("<", "\\u003c");

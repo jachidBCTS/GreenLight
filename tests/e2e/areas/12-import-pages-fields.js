@@ -73,7 +73,7 @@ module.exports = async (c) => {
   check(signed.length > 0 && !signed.includes('_') && !signed.includes('@'), '"Sign with my name" fills in the name (' + signed + ')');
   await page.screenshot({ path: S + '/shots/42-pages-last.png', fullPage: true });
   await page.click('.sf-form button[type=submit]');
-  await page.waitForURL(/Requests\/Detail\/\d+/);
+  await page.waitForURL(/Requests\/Detail\/[0-9a-f]{32}/);
   const outingUrl = page.url();
   const outingAnswers = await page.locator('.answers').textContent();
   check(outingAnswers.includes('16:30') && outingAnswers.includes('(201) 555-0142') && outingAnswers.includes(signed) && !outingAnswers.includes('Timing'), 'time, phone and signature are stored; page breaks are not answers');

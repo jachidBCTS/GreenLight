@@ -60,7 +60,7 @@ public sealed partial class RunServiceTests
             var note = await db.Notifications.SingleAsync();
             Assert.Equal("lead@school.org", note.UserEmail);
             Assert.StartsWith("Approval needed: Field Trip Request", note.Title);
-            Assert.Equal($"/Requests/Detail/{runId}", note.Link);
+            Assert.Equal(run.Url, note.Link);
             Assert.Equal(EmailStatus.Pending, note.EmailStatus);
             // The email's look (queue #35): tag, the request's details, the step, its instructions, an action button.
             var card = EmailCard.FromJson(note.Email)!;

@@ -86,6 +86,7 @@ public static class WorkflowImport
             }
         }
         KeepForm(f => f.NotifyWhenDone, (f, v) => f.NotifyWhenDone = v, "“When finished, also email”");
+        KeepForm(f => f.SubmitForOthers, (f, v) => f.SubmitForOthers = v, "who may submit for someone else");
         KeepForm(f => f.SavePdfFolder, (f, v) => f.SavePdfFolder = v, "the folder finished PDFs are saved to");
         KeepForm(f => f.SavePdfName, (f, v) => f.SavePdfName = v, "the saved PDF's file name");
 
