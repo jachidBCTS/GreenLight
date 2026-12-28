@@ -30,7 +30,7 @@
     {
         <div id="draft-bar"></div>
         <div id="copy-bar"></div>
-        <div id="form-root" data-workflow-id="@Model.Workflow.Id" data-test="@(Model.Test ? "1" : null)"></div>
+        <div id="form-root" data-workflow-id="@Model.Workflow.Id" data-test="@(Model.Test ? "1" : null)" data-for-others="@(Model.MaySubmitForOthers ? "1" : null)"></div>
         <script type="application/json" id="form-definition">@Html.Raw(Model.FormJson)</script>
     }
 </div>

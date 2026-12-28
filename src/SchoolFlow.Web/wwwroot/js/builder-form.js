@@ -164,6 +164,13 @@
         h('h4', { class: 'b-section' }, 'Building viewers'),
         toggle('Hide from building viewers', form.hideFromBuildingViewers, (v) => { if (v) form.hideFromBuildingViewers = true; else delete form.hideFromBuildingViewers; }),
         h('p', { class: 'b-help' }, 'Secretaries and principals set up under Admin → Building Viewers can read and print every request sent by staff in their buildings. Tick this for forms they should not see, such as HR or personnel forms. Applies once published, to earlier requests too.'),
+        h('h4', { class: 'b-section' }, 'Submitting for someone else'),
+        row('Who may do it', (() => {
+          const box = textInput(form.submitForOthers, (v) => { form.submitForOthers = clean(v); }, { placeholder: 'e.g. secretary@school.org, [Main Office]' });
+          box.setAttribute('data-people', 'multi');
+          box.setAttribute('autocomplete', 'off');
+          return box;
+        })(), 'These people can send this form in another staff member\'s name, for example a secretary for the principal. The person named becomes the requester: they are emailed, get every update, and make any changes asked for. Whoever sent it can follow the request while it is open. Emails or [Team name]s, separated by commas. Leave blank and everyone submits only for themselves.'),
         h('h4', { class: 'b-section' }, 'When a request is finished'),
         row('Also email', (() => {
           const box = textInput(form.notifyWhenDone, (v) => { form.notifyWhenDone = clean(v); }, { placeholder: 'e.g. businessoffice@school.org, [Business Office]' });

@@ -21,7 +21,7 @@ module.exports = async (c) => {
   check((await field('Details').locator('.sf-error').textContent()).includes('required'), 'details required for lost/stolen');
   await field('Details').locator('textarea').fill('Left on the bus');
   await page.click('main button[type=submit]');
-  await page.waitForURL(/Requests\/Detail\/\d+/);
+  await page.waitForURL(/Requests\/Detail\/[0-9a-f]{32}/);
   check((await page.locator('.page-head .pill').textContent()) === 'Submitted', 'repair run reads Submitted (its ticket is open)');
   const liveTicket = await page.locator('.ticket-live').textContent();
   check(liveTicket.includes('Help desk ticket #') && liveTicket.includes('Open') && liveTicket.includes('a technician will be in touch'), 'the request page shows the ticket status and the help desk reply');

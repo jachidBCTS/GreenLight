@@ -149,7 +149,7 @@ public sealed partial class RunService
         state.PendingApproval = null;
         state.NewEvents.Add(new RunEvent(null, "cancelled", $"Withdrawn by {name}."));
         await NotifyAsync(run, approvers, $"Withdrawn: {run.Label}",
-            $"{name} withdrew this request, so it no longer needs your decision.", $"/Requests/Detail/{run.Id}", ct,
+            $"{name} withdrew this request, so it no longer needs your decision.", run.Url, ct,
             card: Card(run, "Withdrawn", EmailTones.Grey, $"{run.Label} was withdrawn",
                 $"**{name}** withdrew this request, so it no longer needs your decision. There is nothing more to do.", "View request",
                 "You got this because this request was waiting on you."));
@@ -191,7 +191,7 @@ public sealed partial class RunService
             Target = $"{run.WorkflowName} #{run.Id}", Detail = $"To {string.Join(", ", people)}." + (note is null ? "" : $" Note: {note}") });
         await NotifyAsync(run, people, $"Shared with you: {run.Label}",
             $"{sender} sent you a link to {run.Label}." + (note is null ? "" : $"\n\n{note}") + "\n\nOpen it to see the details, print it or save it as a PDF.",
-            $"/Requests/Detail/{run.Id}", ct,
+            run.Url, ct,
             card: Card(run, "Shared with you", EmailTones.Brand, $"{sender} sent you {run.Label}",
                 $"**{sender}** sent you a link to this request. Open it to see the details, or use **Print** to print it or save it as a PDF.", "View request",
                 $"You got this because {sender} chose to send it to you.",
@@ -241,7 +241,7 @@ public sealed partial class RunService
         }
         var excerpt = body.Length > 600 ? body[..600] + "…" : body;
         await NotifyAsync(run, people, $"New {(isPrivate ? "private " : "")}message: {run.Label}",
-            $"{name} wrote:\n\n{excerpt}", $"/Requests/Detail/{run.Id}", ct,
+            $"{name} wrote:\n\n{excerpt}", run.Url, ct,
             card: Card(run, isPrivate ? "Private message" : "New message", EmailTones.Brand, $"New {(isPrivate ? "private " : "")}message on {run.Label}",
                 isPrivate ? $"**{name}** wrote a private message on this request (the requester cannot see it)." : $"**{name}** wrote a message on this request.", "Reply in Greenlight",
                 "You got this because you are part of this request (you sent it, are asked to act on it, or wrote in it).",

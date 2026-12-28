@@ -22,13 +22,13 @@ public class ReviseModel : PageModel
     public string PreviousJson { get; private set; } = "{}";
     public string? LetterheadUrl { get; private set; }
 
-    public async Task<IActionResult> OnGetAsync(int id)
+    public async Task<IActionResult> OnGetAsync([RunCode] int id)
     {
         var email = User.Email();
         var run = await _db.Runs.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id);
         if (run is null || email.Length == 0 || run.SubmitterEmail != email) return NotFound();
         await HttpContext.RequestServices.GetRequiredService<DefinitionStore>().FillAsync(_db, run);
-        if (run.Status != RunStatus.ChangesRequested) return Redirect($"/Requests/Detail/{id}");
+        if (run.Status != RunStatus.ChangesRequested) return Redirect(run.Url);
 
         Run = run;
         LetterheadUrl = await Letterhead.UrlAsync(_db, run.WorkflowId);
@@ -41,6 +41,7 @@ public class ReviseModel : PageModel
         var form = SchoolFlow.Core.Workflows.ApproverSignatures.LockForRequester(definition).Form;
         // The requester is not offered "save for later" or "copy from previous" here: this is an edit of one request.
         form.AllowCopy = null;
+        form.SubmitForOthers = null;
         FormJson = Json.Serialize(form).Replace("<", "\\u003c");
         // Only the form's own answers go to the browser, not the request's internal record.
         var context = Json.ToValues(run.ContextJson);

@@ -25,6 +25,8 @@ public sealed class PdfExportPasses
     private sealed class Entry
     {
         public required int RunId { get; init; }
+        /// <summary>The request's code (queue #163): what its addresses use.</summary>
+        public required string Code { get; init; }
         public required DateTime Expires { get; init; }
         /// <summary>May open a test request: only for "Download PDF" by the tester; folder copies skip test requests.</summary>
         public bool AllowTest { get; init; }
@@ -32,11 +34,11 @@ public sealed class PdfExportPasses
         public volatile bool PrintedCleanly;
     }
 
-    public string Issue(int runId, bool allowTest = false)
+    public string Issue(int runId, string code, bool allowTest = false)
     {
         foreach (var old in _passes.Where(p => p.Value.Expires < DateTime.UtcNow).Select(p => p.Key).ToList()) _passes.TryRemove(old, out _);
         var pass = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
-        _passes[pass] = new Entry { RunId = runId, Expires = DateTime.UtcNow + Life, AllowTest = allowTest };
+        _passes[pass] = new Entry { RunId = runId, Code = code, Expires = DateTime.UtcNow + Life, AllowTest = allowTest };
         return pass;
     }
 
@@ -57,15 +59,15 @@ public sealed class PdfExportPasses
     /// The pages a pass opens: this request's printout, its memos (the memo page checks the memo is this request's),
     /// signatures, and letterheads (pictures only).
     /// </summary>
-    public static bool Allows(PathString path, int runId) =>
-        IsPrintout(path, runId)
-        || path.StartsWithSegments($"/signatures/run/{runId}", StringComparison.OrdinalIgnoreCase)
+    public static bool Allows(PathString path, string code) =>
+        IsPrintout(path, code)
+        || path.StartsWithSegments($"/signatures/run/{code}", StringComparison.OrdinalIgnoreCase)
         || path.StartsWithSegments("/letterheads", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The pages a PDF is made of: the request's printout, or one of its memos (queue #58).</summary>
-    public static bool IsPrintout(PathString path, int runId) =>
-        path.Equals($"/Requests/Print/{runId}", StringComparison.OrdinalIgnoreCase)
-        || (path.StartsWithSegments("/Requests/Memo", StringComparison.OrdinalIgnoreCase, out var rest)
+    public static bool IsPrintout(PathString path, string code) =>
+        path.Equals($"/Requests/Print/{code}", StringComparison.OrdinalIgnoreCase)
+        || (path.StartsWithSegments($"/Requests/Memo/{code}", StringComparison.OrdinalIgnoreCase, out var rest)
             && int.TryParse(rest.Value?.Trim('/'), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _));
 
     /// <summary>
@@ -78,9 +80,9 @@ public sealed class PdfExportPasses
         {
             var fromQuery = context.Request.Query[Query].ToString();
             var pass = fromQuery.Length > 0 ? fromQuery : context.Request.Cookies[Cookie];
-            if (RunFor(pass) is int runId && Allows(context.Request.Path, runId))
+            if (RunFor(pass) is int runId && _passes.TryGetValue(pass!, out var issued) && Allows(context.Request.Path, issued.Code))
             {
-                var printout = IsPrintout(context.Request.Path, runId);
+                var printout = IsPrintout(context.Request.Path, issued.Code);
                 context.User = new ClaimsPrincipal(new ClaimsIdentity(new[]
                 {
                     new Claim(ClaimTypes.Name, "Greenlight PDF export"),
@@ -295,14 +297,14 @@ public sealed class PdfExportService
     }
 
     /// <summary>A memo's PDF made now, for "Download PDF" (queue #58). Throws with a plain message on failure.</summary>
-    public async Task<byte[]> MemoPdfAsync(int runId, int memoId, bool isTest, CancellationToken ct)
+    public async Task<byte[]> MemoPdfAsync(int runId, string code, int memoId, bool isTest, CancellationToken ct)
     {
         var site = SiteUrl ?? throw new InvalidOperationException("The site's address is not set (PdfExport:SiteUrl or Email:BaseUrl), so the server cannot make the PDF.");
         // A test request's memo can be downloaded by its tester (the page already checked that); never saved to a folder.
-        var pass = _passes.Issue(runId, allowTest: isTest);
+        var pass = _passes.Issue(runId, code, allowTest: isTest);
         try
         {
-            var pdf = await _maker.MakeAsync($"{site}/Requests/Memo/{memoId}?{PdfExportPasses.Query}={pass}", ct);
+            var pdf = await _maker.MakeAsync($"{site}/Requests/Memo/{code}/{memoId}?{PdfExportPasses.Query}={pass}", ct);
             if (!_passes.PrintedCleanly(pass))
                 throw new InvalidOperationException("The server's browser could not open the memo (or the student roster could not be reached), so no PDF was made.");
             return pdf;
@@ -319,7 +321,7 @@ public sealed class PdfExportService
     /// the order the request lists them). Files that cannot be added are named on the printout instead. Throws with a
     /// plain message on failure.
     /// </summary>
-    public async Task<byte[]> BundlePdfAsync(int runId, bool isTest, IReadOnlyList<(string Id, string Name)> files, AttachmentService attachments, CancellationToken ct)
+    public async Task<byte[]> BundlePdfAsync(int runId, string code, bool isTest, IReadOnlyList<(string Id, string Name)> files, AttachmentService attachments, CancellationToken ct)
     {
         var site = SiteUrl ?? throw new InvalidOperationException("The site's address is not set (PdfExport:SiteUrl or Email:BaseUrl), so the server cannot make the PDF.");
         var added = new List<(string Name, byte[] Bytes)>();
@@ -342,11 +344,11 @@ public sealed class PdfExportService
             total += bytes.Length;
             added.Add((name, bytes));
         }
-        var pass = _passes.Issue(runId, allowTest: isTest);
+        var pass = _passes.Issue(runId, code, allowTest: isTest);
         try
         {
             var skip = skipped.Count == 0 ? "" : "&skip=" + Uri.EscapeDataString(string.Join(",", skipped));
-            var printout = await _maker.MakeAsync($"{site}/Requests/Print/{runId}?with=all{skip}&{PdfExportPasses.Query}={pass}", ct);
+            var printout = await _maker.MakeAsync($"{site}/Requests/Print/{code}?with=all{skip}&{PdfExportPasses.Query}={pass}", ct);
             if (!_passes.PrintedCleanly(pass))
                 throw new InvalidOperationException("The server's browser could not open the request (or the student roster could not be reached), so no PDF was made.");
             return PdfBundle.Combine(printout, added);
@@ -369,7 +371,7 @@ public sealed class PdfExportService
 
     private async Task<bool> SaveOneAsync(PdfExport job, CancellationToken ct)
     {
-        var run = await _db.Runs.AsNoTracking().Where(r => r.Id == job.RunId).Select(r => new { r.Id, r.WorkflowName, r.Title, r.Status }).FirstOrDefaultAsync(ct);
+        var run = await _db.Runs.AsNoTracking().Where(r => r.Id == job.RunId).Select(r => new { r.Id, r.PublicId, r.WorkflowName, r.Title, r.Status }).FirstOrDefaultAsync(ct);
         if (run is null || run.Status == RunStatus.Cancelled)
         {
             _db.PdfExports.Remove(job); // the request was deleted, or cancelled (review fix, PR #22): nothing goes to the share
@@ -382,11 +384,11 @@ public sealed class PdfExportService
                 throw new InvalidOperationException($"'{job.Folder}' is not a network folder.");
             await CheckStudentsReachableAsync(job.RunId, ct);
             var site = SiteUrl ?? throw new InvalidOperationException("The site's address is not set (PdfExport:SiteUrl or Email:BaseUrl), so the server's browser cannot open the printout.");
-            var pass = _passes.Issue(job.RunId);
+            var pass = _passes.Issue(job.RunId, run.PublicId);
             byte[] pdf;
             try
             {
-                var page = job.MemoId is int memoId ? $"/Requests/Memo/{memoId}" : $"/Requests/Print/{job.RunId}";
+                var page = job.MemoId is int memoId ? $"/Requests/Memo/{run.PublicId}/{memoId}" : $"/Requests/Print/{run.PublicId}";
                 pdf = await _maker.MakeAsync($"{site}{page}?{PdfExportPasses.Query}={pass}", ct);
                 // Edge makes a PDF of an error or sign-in page too; only keep it if the printout itself was served.
                 if (!_passes.PrintedCleanly(pass))
@@ -417,7 +419,7 @@ public sealed class PdfExportService
                 var label = run.Title.Length > 0 ? $"{run.Title} ({run.WorkflowName} #{run.Id})" : $"{run.WorkflowName} #{run.Id}";
                 await _notifications.NotifyAsync(await _notifications.AdminEmailsAsync(ct), $"PDF not saved: {label}",
                     $"Greenlight could not save the PDF of {label} to {job.Folder}.\n\n{job.LastError}\n\nThe request itself is fine. Fix the problem, then use “Save the PDF again” on the request page.",
-                    $"/Requests/Detail/{job.RunId}", ct, urgent: true);
+                    WorkflowRun.UrlOf(run.PublicId), ct, urgent: true);
             }
             else job.NextTryAt = DateTime.UtcNow.AddMinutes(RetryMinutes[job.Attempts - 1]);
             return false;

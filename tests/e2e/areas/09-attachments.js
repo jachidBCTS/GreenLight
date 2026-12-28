@@ -36,7 +36,7 @@ module.exports = async (c) => {
   }, id);
   check((await fetchFile(pendingId)).status === 200, 'the uploader can download their own file before submitting');
   await page.click('main button[type=submit]');
-  await page.waitForURL(/Requests\/Detail\/\d+/);
+  await page.waitForURL(/Requests\/Detail\/[0-9a-f]{32}/);
   const fileRunUrl = page.url();
   check((await page.locator('.file-list').textContent()).includes('cracked screen.pdf'), 'the request page lists the file');
   check((await page.locator('.timeline').textContent()).includes('Attached 1 file to ticket'), 'the file was sent to the Freshservice ticket');

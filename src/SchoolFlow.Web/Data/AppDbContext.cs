@@ -56,6 +56,15 @@ public class RunDefinition
 public class WorkflowRun
 {
     public int Id { get; set; }
+    /// <summary>
+    /// Queue #163 (owner, Dec 28, 2026): the random code web addresses use instead of the number, so nobody can walk
+    /// through requests by counting. People still see and search by "#123". An extra layer: every page checks access too.
+    /// </summary>
+    public string PublicId { get; set; } = Guid.NewGuid().ToString("N");
+    /// <summary>The request's page, by its code.</summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public string Url => UrlOf(PublicId);
+    public static string UrlOf(string publicId) => "/Requests/Detail/" + publicId;
     public int WorkflowId { get; set; }
     public string WorkflowName { get; set; } = "";
     public int WorkflowVersion { get; set; }
@@ -84,8 +93,9 @@ public class WorkflowRun
     /// </summary>
     public static readonly System.Linq.Expressions.Expression<Func<WorkflowRun, WorkflowRun>> ListColumns = r => new WorkflowRun
     {
-        Id = r.Id, WorkflowId = r.WorkflowId, WorkflowName = r.WorkflowName, WorkflowVersion = r.WorkflowVersion, DefinitionId = r.DefinitionId,
+        Id = r.Id, PublicId = r.PublicId, WorkflowId = r.WorkflowId, WorkflowName = r.WorkflowName, WorkflowVersion = r.WorkflowVersion, DefinitionId = r.DefinitionId,
         Status = r.Status, CurrentNodeId = r.CurrentNodeId, SubmitterEmail = r.SubmitterEmail, SubmitterName = r.SubmitterName,
+        SubmittedByEmail = r.SubmittedByEmail, SubmittedByName = r.SubmittedByName,
         WaitingTicketId = r.WaitingTicketId, TicketId = r.TicketId, TriggerTicketId = r.TriggerTicketId, Error = r.Error,
         DepartmentId = r.DepartmentId, DepartmentName = r.DepartmentName, CreatedAt = r.CreatedAt, UpdatedAt = r.UpdatedAt,
         Version = r.Version, LastPolledAt = r.LastPolledAt, IsTest = r.IsTest, Title = r.Title, GroupId = r.GroupId,
@@ -134,11 +144,22 @@ public class WorkflowRun
 
     /// <summary>The key the form page sends the request title under, next to the answers (never a field key).</summary>
     public const string TitleKey = "_title";
+    /// <summary>Queue #159: who the form is being submitted for (an email), sent the same way.</summary>
+    public const string ForKey = "_for";
+    /// <summary>They sent it: as the requester, or for the requester (queue #159). Nobody uses the admin override on such a request.</summary>
+    public bool IsFrom(string email) => email.Length > 0 && (string.Equals(SubmitterEmail, email, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(SubmittedByEmail, email, StringComparison.OrdinalIgnoreCase));
     public string Status { get; set; } = "";
     public string? CurrentNodeId { get; set; }
     public string ContextJson { get; set; } = "{}";
     public string SubmitterEmail { get; set; } = "";
     public string SubmitterName { get; set; } = "";
+    /// <summary>
+    /// Queue #159: who really filled it in, when someone submitted it for the requester (a secretary for the principal);
+    /// "" otherwise. They may read it while it is open; it is the requester's in every other way.
+    /// </summary>
+    public string SubmittedByEmail { get; set; } = "";
+    public string SubmittedByName { get; set; } = "";
     /// <summary>Set while the run is paused on a "wait for ticket" step.</summary>
     public long? WaitingTicketId { get; set; }
     /// <summary>The most recent Freshservice ticket this run created or handled.</summary>
@@ -235,6 +256,8 @@ public class ApprovalTask
     /// <summary>When the "due soon" heads-up and the "overdue" notice were sent (each is sent once).</summary>
     public DateTime? DueSoonSentAt { get; set; }
     public DateTime? OverdueSentAt { get; set; }
+    /// <summary>Queue #158: when admins were told this step waits only on people who have not signed in for a while (once).</summary>
+    public DateTime? AwayAlertAt { get; set; }
 
     public IEnumerable<string> DueNotifyList => DueNotify.Split(';', StringSplitOptions.RemoveEmptyEntries);
 
@@ -370,6 +393,23 @@ public class AppUser
     public string StudentScope { get; set; } = StudentScopes.Location;
     /// <summary>The person's current signature picture (<see cref="SignatureImage"/>), if they uploaded one.</summary>
     public int? SignatureImageId { get; set; }
+    /// <summary>Queue #157: when the staff list last said this person is staff; lets them in while the list cannot be read.</summary>
+    public DateTime? StaffConfirmedAt { get; set; }
+    /// <summary>Queue #162: they closed the training video link on Home.</summary>
+    public bool HideTraining { get; set; }
+}
+
+/// <summary>
+/// Queue #157: someone let in although they are not on the staff list (a new hire or long-term substitute the list
+/// does not have yet, a shared mailbox). Kept on Admin → People and Roles.
+/// </summary>
+public class StaffException
+{
+    public int Id { get; set; }
+    public string Email { get; set; } = "";
+    public string Note { get; set; } = "";
+    public string CreatedBy { get; set; } = "";
+    public DateTime CreatedAt { get; set; }
 }
 
 /// <summary>
@@ -643,7 +683,7 @@ public class Notification
     public string UserEmail { get; set; } = "";
     public string Title { get; set; } = "";
     public string Body { get; set; } = "";
-    /// <summary>Site-relative link, e.g. /Requests/Detail/12. Empty when there is nothing to open.</summary>
+    /// <summary>Site-relative link, e.g. /Requests/Detail/{code}. Empty when there is nothing to open.</summary>
     public string Link { get; set; } = "";
     public DateTime CreatedAt { get; set; }
     public DateTime? ReadAt { get; set; }
@@ -707,6 +747,7 @@ public class AppDbContext : DbContext
     public DbSet<WorkflowVersion> WorkflowVersions => Set<WorkflowVersion>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
+    public DbSet<StaffException> StaffExceptions => Set<StaffException>();
     public DbSet<Workflow> Workflows => Set<Workflow>();
     public DbSet<WorkflowRun> Runs => Set<WorkflowRun>();
     public DbSet<RunDefinition> RunDefinitions => Set<RunDefinition>();
@@ -751,6 +792,10 @@ public class AppDbContext : DbContext
         {
             e.HasIndex(x => new { x.IsTest, x.CreatedAt });
             e.HasIndex(x => x.GroupId);                         // queue #94: the other requests in a group
+            e.Property(x => x.PublicId).HasMaxLength(32);
+            e.HasIndex(x => x.PublicId).IsUnique();             // queue #163: opened by its code
+            e.Property(x => x.SubmittedByEmail).HasMaxLength(320).HasDefaultValue("");
+            e.Property(x => x.SubmittedByName).HasMaxLength(300).HasDefaultValue("");
             e.Property(x => x.Version).IsConcurrencyToken();
             e.Property(x => x.Status).HasMaxLength(30);
             e.Property(x => x.WorkflowName).HasMaxLength(200);
@@ -763,6 +808,7 @@ public class AppDbContext : DbContext
             e.Property(x => x.Title).HasMaxLength(120).HasDefaultValue("");
             e.HasIndex(x => x.DepartmentId);
             e.HasIndex(x => x.SubmitterEmail);
+            e.HasIndex(x => x.SubmittedByEmail);
             e.HasIndex(x => x.CreatedAt);                       // reports by date
             e.HasOne<RunDefinition>().WithMany().HasForeignKey(x => x.DefinitionId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => x.WaitingTicketId);
@@ -784,7 +830,7 @@ public class AppDbContext : DbContext
             e.Property(x => x.Position).HasMaxLength(40);
             e.HasIndex(x => x.RunId);
             e.HasIndex(x => x.Status);
-            e.HasIndex(x => x.DecidedBy);                       // "your recent decisions"
+            e.HasIndex(x => new { x.DecidedBy, x.DecidedAt });  // "your recent decisions", newest first
         });
         b.Entity<RunDefinition>(e =>
         {
@@ -799,6 +845,13 @@ public class AppDbContext : DbContext
             e.Property(x => x.Role).HasMaxLength(20);
             e.Property(x => x.EntraRole).HasMaxLength(20);
             e.Property(x => x.StudentScope).HasMaxLength(20).HasDefaultValue(StudentScopes.Location);
+        });
+        b.Entity<StaffException>(e =>
+        {
+            e.Property(x => x.Email).HasMaxLength(320);
+            e.Property(x => x.Note).HasMaxLength(300);
+            e.Property(x => x.CreatedBy).HasMaxLength(320);
+            e.HasIndex(x => x.Email).IsUnique();
         });
         b.Entity<Department>(e =>
         {
@@ -967,4 +1020,21 @@ public sealed class SqliteAppDbContext : AppDbContext
 public sealed class SqlServerAppDbContext : AppDbContext
 {
     public SqlServerAppDbContext(DbContextOptions<SqlServerAppDbContext> options) : base(options) { }
+
+    /// <summary>
+    /// Two indexes carry extra columns. Without them SQL Server read the whole table instead: every task for the menu
+    /// badge (on every page), every request with its answers for the lists, Reports and search (measured Dec 26, 2026).
+    /// </summary>
+    protected override void OnModelCreating(ModelBuilder b)
+    {
+        base.OnModelCreating(b);
+        b.Entity<ApprovalTask>().HasIndex(x => x.Status).IncludeProperties(x => new { x.RunId, x.CreatedAt, x.Title, x.Assignees, x.Extra, x.ApprovedBy, x.DecidedAt, x.DecidedBy });
+        b.Entity<WorkflowRun>().HasIndex(x => new { x.IsTest, x.CreatedAt }).IncludeProperties(x => new
+        {
+            x.WorkflowId, x.WorkflowName, x.DefinitionId, x.Status, x.DepartmentId, x.DepartmentName, x.UpdatedAt,
+            x.Title, x.SubmitterName, x.SubmitterEmail, x.PublicId,
+        });
+        // "Linked requests": only the few requests that link to another one.
+        b.Entity<WorkflowRun>().HasIndex(x => x.LinksTo).HasFilter("[LinksTo] <> N''").IncludeProperties(x => new { x.Status, x.IsTest });
+    }
 }

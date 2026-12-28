@@ -44,7 +44,7 @@
   /**
    * @param root      element to render into
    * @param options   { definition, evaluate(values, init) → Promise<state>, submit(values) → Promise<{ok, state, runId}>,
-   *                    onSuccess(runId), preview, requestTitle (show the optional "Request title" box), initialValues (answers to prefill, e.g. from a previous request),
+   *                    onSuccess(runId, url), preview, requestTitle (show the optional "Request title" box), initialValues (answers to prefill, e.g. from a previous request),
    *                    previousDisplay ({ key: text } — how answers read before, for "Was: …" when one is changed),
    *                    saveDraft(values) → Promise<{savedAt}> (adds a "Save for later" button; after the first
    *                    save, later changes are saved automatically) }
@@ -117,6 +117,7 @@
     function showPage(n, scroll) {
       page = Math.max(0, Math.min(pageCount - 1, n));
       for (const field of fields) controls[field.key].wrap.classList.toggle('sf-off-page', pageOf[field.key] !== page);
+      if (forWrap) forWrap.classList.toggle('sf-off-page', page !== 0);
       if (titleWrap) titleWrap.classList.toggle('sf-off-page', page !== 0);
       if (pageCount < 2) return;
       backButton.hidden = page === 0;
@@ -186,6 +187,32 @@
     // Queue #44: the request's own short title (optional), so emails and lists can tell requests of the same form
     // apart. Sent next to the answers as _title; the server keeps it on the request, not with the answers.
     let titleWrap = null;
+    // Queue #159: "Submit for someone else", for the people the form names. Sent as _for; the server checks it.
+    let forWrap = null;
+    if (options.submitFor) {
+      const forId = 'sf-' + (++uid);
+      const forBox = h('input', { id: forId, type: 'email', maxlength: 254, autocomplete: 'off', spellcheck: 'false', 'data-people': '', placeholder: 'Leave blank if this is for you' });
+      forBox.value = String((options.initialValues || {})._for || '');
+      values._for = forBox.value;
+      const pick = () => {
+        const person = forBox.value.trim();
+        if (person === values._for) return;
+        values._for = person;
+        autosave();
+        // Answers filled in for the sender (their name, their school) are worked out again for this person.
+        const start = options.initialValues || {};
+        const keep = { _title: values._title, _for: person };
+        for (const field of fields) if (touched.has(field.key) || start[field.key]) keep[field.key] = values[field.key];
+        evaluate(true, keep);
+      };
+      forBox.addEventListener('change', pick);
+      forBox.addEventListener('blur', () => setTimeout(pick, 200));   // a pick from the suggestion list
+      forWrap = h('div', { class: 'sf-field sf-title sf-for' },
+        h('label', { class: 'sf-label', for: forId }, 'Submit for someone else ', h('span', { class: 'sf-optional' }, '(optional)')),
+        forBox,
+        h('p', { class: 'sf-help' }, 'The staff member this request is for. They become the requester and are emailed; you can follow it while it is open.'));
+      grid.appendChild(forWrap);
+    }
     if (options.requestTitle) {
       const titleId = 'sf-' + (++uid);
       const titleBox = h('input', { id: titleId, type: 'text', maxlength: 120, autocomplete: 'off', placeholder: 'e.g. NYC conference – March' });
@@ -215,12 +242,12 @@
       if (immediate) { scheduleEvaluate.cancel(); evaluate(false); } else scheduleEvaluate();
     }
 
-    async function evaluate(init) {
+    async function evaluate(init, answers) {
       const mine = ++sequence;
       busy.hidden = false;
       try {
         // The first call carries any prefill; the server normalises it and applies defaults to the rest.
-        const state = await options.evaluate(init ? Object.assign({}, options.initialValues || {}) : values, init);
+        const state = await options.evaluate(answers || (init ? Object.assign({}, options.initialValues || {}) : values), init);
         if (destroyed || mine < applied) return; // a newer answer has already been applied
         applied = mine;
         apply(state, init);
@@ -301,7 +328,7 @@
         applied = mine;
         apply(result.state, false);
         if (result.ok) {
-          if (options.onSuccess) options.onSuccess(result.runId);
+          if (options.onSuccess) options.onSuccess(result.runId, result.url);
           else setBanner(null);
           return;
         }

@@ -51,7 +51,7 @@ module.exports = async (c) => {
   check((await field("Approver's email").locator('.sf-error').textContent()).includes('own request'), 'custom rule: cannot approve own request');
   await field("Approver's email").locator('input').fill('principal@example.org');
   await page.click('main button[type=submit]');
-  await page.waitForURL(/Requests\/Detail\/\d+/);
+  await page.waitForURL(/Requests\/Detail\/[0-9a-f]{32}/);
   const runUrl = page.url();
   check((await page.locator('.page-head .pill').textContent()) === 'Awaiting approval', 'run is awaiting approval');
   check(await page.locator('.approve-box').count() === 0, 'submitter cannot approve');

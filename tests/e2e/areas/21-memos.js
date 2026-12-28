@@ -90,7 +90,7 @@ module.exports = async (c) => {
   const tops = async (sel) => (await page.locator(sel).first().boundingBox()).y;
   check(await tops('.memo-inline') < await tops('#progress') && await tops('#progress') < await tops('#discussion'),
     'Progress comes after the memo and before Discussion (queue #102)');
-  await page.goto(base + '/Requests/Memo/' + (await page.locator('.memo-inline a:has-text("Open")').getAttribute('href')).split('/').pop());
+  await page.goto(base + await page.locator('.memo-inline a:has-text("Open")').getAttribute('href'));
   check(inlineLetterheads === 1 && await page.locator('.memo-page img.letterhead').count() === 1, 'the request page shows the same memo letterhead as the memo page (queue #101)');
   const memoPage = await page.locator('.memo-page').textContent();
   check(memoPage.includes('Home Instruction Request for M.O. – BCA') && memoPage.includes('a BCA student, M.O., which began November 23, 2026') && memoPage.includes('$97.00 an hour'),

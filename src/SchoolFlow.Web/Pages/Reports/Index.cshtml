@@ -66,7 +66,30 @@ else
         </section>
     }
 
-    <section class="panel">
+    @if (Model.StepTimes.Count > 0)
+    {
+        <h2 class="section-title" id="steps">Time per step</h2>
+        <p class="muted small" data-tip>School days from when a step reached someone until it was decided or done, slowest step first. Open a form to see its steps, and a step's people to see who decided it. Steps still waiting are not counted. A step sent back and asked again counts each time.</p>
+        @foreach (var (workflow, steps) in Model.StepTimes)
+        {
+            <details class="panel team-card step-card">
+                <summary><span class="team-head"><span class="team-name">@workflow</span><span class="muted small">slowest: @steps[0].Step, @Days(steps[0].Average) school days</span></span></summary>
+                <div class="team-body"><div class="table-wrap"><table class="table compact stack">
+                    <thead><tr><th>Step</th><th>Times done</th><th>Avg. school days</th><th>Longest</th><th>By person</th></tr></thead>
+                    <tbody>
+                    @foreach (var s in steps)
+                    {
+                        <tr><td><strong>@s.Step</strong></td><td data-label="Times done">@s.Count</td><td data-label="Avg. school days">@Days(s.Average)</td><td data-label="Longest">@s.Longest</td>
+                            <td data-label="By person">@if (s.People.Count > 0) { <details class="step-people"><summary>@s.People.Count @(s.People.Count == 1 ? "person" : "people")</summary>
+                                <ul class="plain-list">@foreach (var (who, count, average) in s.People) { <li>@who: @Days(average) <span class="muted small">(@count)</span></li> }</ul></details> }</td></tr>
+                    }
+                    </tbody>
+                </table></div></div>
+            </details>
+        }
+    }
+
+    <section class="panel after-cards">
         <h2>Approvals waiting longest</h2>
         @if (Model.Waiting.Count == 0) { <p class="muted">Nothing is waiting for approval.</p> }
         else
@@ -76,7 +99,7 @@ else
                 <tbody>
                 @foreach (var w in Model.Waiting)
                 {
-                    <tr><td><a href="/Requests/Detail/@w.RunId">@w.Workflow #@w.RunId</a></td><td data-label="Step">@w.Step</td>
+                    <tr><td><a href="@w.Url">@w.Workflow #@w.RunId</a></td><td data-label="Step">@w.Step</td>
                         <td data-label="Waiting on">@w.WaitingOn</td><td data-label="School days"><span class="pill @(w.Days >= 5 ? "bad" : w.Days >= 2 ? "warn" : "muted")">@w.Days</span></td></tr>
                 }
                 </tbody>

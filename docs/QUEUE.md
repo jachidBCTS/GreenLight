@@ -6,8 +6,12 @@ When the owner says **"start making the changes"**, do every open item in one ba
 Ask clarifying questions for unclear items in ONE message before starting.
 
 ## Open
+(nothing open)
 
 ## Done
+- **#156–#163** (owner, Dec 22–28, 2026; done Dec 28): someone leaves, staff-only sign-in, away alert, submit for someone
+  else, step times, go live picks requests, training videos, random codes in URLs. See NOTES "Dec 28, 2026 batch".
+- **Faster pages** (owner, Dec 26, 2026; done Dec 26): see NOTES "Dec 26, 2026: faster pages".
 - **Scan fixes Dec 21** (owner, Dec 21, 2026; done Dec 21): security & bug scan of #110–#155, nine findings; see NOTES "Dec 21, 2026 batch".
 - **#135–#155 Full code audit fixes** (owner, Dec 20, 2026; done Dec 20, made with the Ponytail skill): see NOTES "Dec 20, 2026 batch".
 - **#134 Printout: no borders, bold field names** (owner, Dec 18, 2026; done Dec 18): answers without a box, labels bold;

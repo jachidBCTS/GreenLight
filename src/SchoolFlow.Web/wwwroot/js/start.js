@@ -22,6 +22,7 @@
       workflowId,
       test,
       requestTitle: !definition.titlePattern,   // queue #122: an automatic title replaces the box
+      submitFor: root.dataset.forOthers === '1',   // queue #159
       initialValues,
       draftAlreadySaved: draftId !== null,
       evaluate: (values, init) => api('POST', '/api/forms/evaluate', { workflowId, values, init, test }),
@@ -36,7 +37,7 @@
         showDraftBar('Saved as a draft. Changes you make from now on are saved automatically.');
         return saved;
       },
-      onSuccess: (runId) => { window.SF.toastAfterLoad(test ? 'Test request #' + runId + ' started. Every step will come to you.' : 'Request #' + runId + ' submitted. You will be notified as it moves along.'); window.location.href = '/Requests/Detail/' + encodeURIComponent(runId); },
+      onSuccess: (runId, url) => { window.SF.toastAfterLoad(test ? 'Test request #' + runId + ' started. Every step will come to you.' : 'Request #' + runId + ' submitted. You will be notified as it moves along.'); window.location.href = url; },
     });
   }
 
@@ -77,8 +78,8 @@
       h('button', { type: 'button', class: 'btn small', onclick: () => { mount(); showOffer(); } }, 'Start blank'));
   }
 
-  async function useRun(runId) {
-    const source = await api('GET', '/api/forms/' + workflowId + '/previous/' + encodeURIComponent(runId));
+  async function useRun(code) {
+    const source = await api('GET', '/api/forms/' + workflowId + '/previous/' + encodeURIComponent(code));
     mount(source.values || {});
     showFilled(source);
   }
@@ -105,7 +106,7 @@
         for (const item of data.items) {
           list.appendChild(h('button', { type: 'button', class: 'copy-item', onclick: async () => {
             try {
-              await useRun(item.runId);
+              await useRun(item.code);
               dialog.close();
             } catch (e) {
               window.SF.toast(e.message, 'bad');
@@ -131,8 +132,8 @@
 
   const query = new URLSearchParams(window.location.search);
   const requestedDraft = test ? 0 : Number(query.get('draft'));
-  // A link such as /Start/3?copy=41 (from a request's page) prefills straight away.
-  const requested = copyMode ? Number(query.get('copy')) : 0;
+  // A link such as /Start/3?copy=(code) (from a request's page) prefills straight away.
+  const requested = copyMode ? (query.get('copy') || '') : '';
   if (Number.isInteger(requestedDraft) && requestedDraft > 0) {
     // Continue a saved draft.
     api('GET', '/api/forms/drafts/' + encodeURIComponent(requestedDraft)).then((draft) => {
@@ -147,7 +148,7 @@
       showOffer();
       window.SF.toast('That draft could not be opened. ' + e.message, 'bad');
     });
-  } else if (Number.isInteger(requested) && requested > 0) {
+  } else if (requested) {
     useRun(requested).catch((e) => {
       mount();
       showOffer();

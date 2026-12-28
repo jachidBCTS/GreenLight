@@ -526,7 +526,8 @@
   alerts.start();
 
   document.addEventListener('submit', (e) => {
-    const message = e.target.getAttribute && e.target.getAttribute('data-confirm');
+    // The button pressed may ask its own question (a form with two buttons).
+    const message = (e.submitter && e.submitter.getAttribute('data-confirm')) || (e.target.getAttribute && e.target.getAttribute('data-confirm'));
     if (message && !window.confirm(message)) e.preventDefault();
   });
 

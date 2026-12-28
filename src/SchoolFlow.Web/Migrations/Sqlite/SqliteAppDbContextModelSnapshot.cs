@@ -65,6 +65,9 @@ namespace SchoolFlow.Web.Migrations.Sqlite
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("HideTraining")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("LastSeenAt")
                         .HasColumnType("TEXT");
 
@@ -80,6 +83,9 @@ namespace SchoolFlow.Web.Migrations.Sqlite
 
                     b.Property<int?>("SignatureImageId")
                         .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("StaffConfirmedAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<bool>("StudentAccess")
                         .HasColumnType("INTEGER");
@@ -143,6 +149,9 @@ namespace SchoolFlow.Web.Migrations.Sqlite
 
                     b.Property<string>("Assignees")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("AwayAlertAt")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Comment")
@@ -243,11 +252,11 @@ namespace SchoolFlow.Web.Migrations.Sqlite
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DecidedBy");
-
                     b.HasIndex("RunId");
 
                     b.HasIndex("Status");
+
+                    b.HasIndex("DecidedBy", "DecidedAt");
 
                     b.ToTable("ApprovalTasks");
                 });
@@ -1007,6 +1016,38 @@ namespace SchoolFlow.Web.Migrations.Sqlite
                     b.ToTable("SignatureImages");
                 });
 
+            modelBuilder.Entity("SchoolFlow.Web.Data.StaffException", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Email")
+                        .IsUnique();
+
+                    b.ToTable("StaffExceptions");
+                });
+
             modelBuilder.Entity("SchoolFlow.Web.Data.Team", b =>
                 {
                     b.Property<int>("Id")
@@ -1211,6 +1252,11 @@ namespace SchoolFlow.Web.Migrations.Sqlite
                         .HasMaxLength(400)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("PublicId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("SharedWith")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -1219,6 +1265,20 @@ namespace SchoolFlow.Web.Migrations.Sqlite
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("TEXT");
+
+                    b.Property<string>("SubmittedByEmail")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(320)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("");
+
+                    b.Property<string>("SubmittedByName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("");
 
                     b.Property<string>("SubmitterEmail")
                         .IsRequired()
@@ -1273,6 +1333,11 @@ namespace SchoolFlow.Web.Migrations.Sqlite
                     b.HasIndex("DepartmentId");
 
                     b.HasIndex("GroupId");
+
+                    b.HasIndex("PublicId")
+                        .IsUnique();
+
+                    b.HasIndex("SubmittedByEmail");
 
                     b.HasIndex("SubmitterEmail");
 

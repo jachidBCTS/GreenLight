@@ -34,9 +34,10 @@ public class MemoModel : DetailModel
     /// <summary>"Download PDF" is offered: the server's PDF shows students, so only to people who may see them.</summary>
     public bool CanDownload { get; private set; }
 
-    private async Task<bool> LoadMemoAsync(int id)
+    private async Task<bool> LoadMemoAsync(int runId)
     {
-        var memo = await _db.RunMemos.AsNoTracking().FirstOrDefaultAsync(m => m.Id == id);
+        var id = int.TryParse(RouteData.Values["memoId"] as string, out var n) ? n : 0;
+        var memo = await _db.RunMemos.AsNoTracking().FirstOrDefaultAsync(m => m.Id == id && m.RunId == runId);
         // #118: a memo replaced by a newer one is not shown (the request page lists only the current ones).
         if (memo is null || memo.Status == RunMemoStatus.Replaced || !await LoadAsync(memo.RunId)) return false;
         Memo = memo;
@@ -47,14 +48,14 @@ public class MemoModel : DetailModel
         return true;
     }
 
-    public override async Task<IActionResult> OnGetAsync(int id, CancellationToken ct) =>
+    public override async Task<IActionResult> OnGetAsync([RunCode] int id, CancellationToken ct) =>
         await LoadMemoAsync(id) ? Page() : NotFound();
 
     /// <summary>The memo as a PDF made by the server's Edge, exactly as the folder copy (queue #58).</summary>
-    public async Task<IActionResult> OnGetPdfAsync(int id, CancellationToken ct)
+    public async Task<IActionResult> OnGetPdfAsync([RunCode] int id, CancellationToken ct)
     {
         if (!await LoadMemoAsync(id)) return NotFound();
         return await PdfDownloadAsync(CanDownload, Memo.Title,
-            () => HttpContext.RequestServices.GetRequiredService<PdfExportService>().MemoPdfAsync(Run.Id, Memo.Id, Run.IsTest, ct));
+            () => HttpContext.RequestServices.GetRequiredService<PdfExportService>().MemoPdfAsync(Run.Id, Run.PublicId, Memo.Id, Run.IsTest, ct));
     }
 }

@@ -58,8 +58,8 @@ module.exports = async (c) => {
   check(!!look && look.text.includes('need their own request') && look.color === 'rgb(192, 40, 58)', 'picking "No" shows the warning in red (' + JSON.stringify(look) + ')');
   await page.screenshot({ path: S + '/shots/130-warning-block.png', fullPage: true });
   await page.click('button[type=submit]:has-text("Submit")');
-  await page.waitForURL(/Requests\/Detail\/\d+/, { timeout: 10000 }).catch(() => {});
-  const runId = /Requests\/Detail\/(\d+)/.exec(page.url());
+  await page.waitForURL(/Requests\/Detail\/[0-9a-f]{32}/, { timeout: 10000 }).catch(() => {});
+  const runId = /Requests\/Detail\/([0-9a-f]{32})/.exec(page.url());
   check(!!runId, 'the form is sent with the warning showing (it does not block)');
   if (runId) {
     await page.goto(base + '/Requests/Print/' + runId[1]);

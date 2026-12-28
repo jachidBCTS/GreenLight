@@ -87,7 +87,7 @@ public class IndexModel : PageModel
                 _db.RunEvents.Add(new RunEventRow { RunId = run.Id, At = DateTime.UtcNow, NodeId = task.NodeId, Kind = "info", Message = $"{email} is away, so {to} can decide in their place." });
                 await _notifications.NotifyAsync(new[] { to }, $"Approval needed: {run.Label}",
                     $"You are standing in for {awayName}. {(string.IsNullOrEmpty(run.SubmitterName) ? "A request" : run.SubmitterName + "’s request")} is waiting for a decision: {task.Title}.",
-                    $"/Requests/Detail/{run.Id}", ct, card: RunService.Card(run, "Approval needed", EmailTones.Blue, $"{run.Label} needs your decision",
+                    run.Url, ct, card: RunService.Card(run, "Approval needed", EmailTones.Blue, $"{run.Label} needs your decision",
                         $"You are standing in for **{awayName}**, who is away. This request is waiting for a decision.", "Review and decide",
                         byAdmin ? $"You got this because an admin named you as {awayName}’s stand-in." : $"You got this because {awayName} named you as their stand-in.",
                         new[] { new EmailRow("Step", RunService.StepText(task.Title, task.Position)), new EmailRow("Standing in for", awayName) },

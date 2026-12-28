@@ -1,4 +1,4 @@
-@page "/Requests/Print/{id:int}"
+@page "/Requests/Print/{id}"
 @model SchoolFlow.Web.Pages.Requests.PrintModel
 @{
     Layout = null;
@@ -16,7 +16,7 @@
 <div class="print-page">
     <div class="actions no-print">
         <button type="button" class="btn primary" data-print>Print or save as PDF</button>
-        <a class="btn" href="/Requests/Detail/@Model.Run.Id">Back to the request</a>
+        <a class="btn" href="@Model.Run.Url">Back to the request</a>
     </div>
     @if (Model.PdfError is string pdfError) { <p class="flash bad no-print">@pdfError</p> }
     @foreach (var (memo, memoLetterhead) in Model.PrintedMemos)
@@ -32,7 +32,7 @@
         <div><strong>@label</strong></div>
     </div>
     <dl class="print-meta">
-        <dt>Submitted by</dt><dd>@Model.Run.SubmitterName @(Model.Run.SubmitterEmail.Length > 0 ? $"({Model.Run.SubmitterEmail})" : "")</dd>
+        <dt>Submitted by</dt><dd>@Model.Run.SubmitterName @(Model.Run.SubmitterEmail.Length > 0 ? $"({Model.Run.SubmitterEmail})" : "")@(Model.Run.SubmittedByEmail.Length > 0 ? $", sent by {Model.Run.SubmittedByName}" : "")</dd>
         <dt>Submitted</dt><dd>@Ui.Local(Model.Run.CreatedAt).ToString("MMM d, yyyy h:mm tt")</dd>
         @if (Model.Run.DepartmentName.Length > 0) { <dt>Department</dt><dd>@Model.Run.DepartmentName</dd> }
         @if (Model.Run.TicketId is long ticket) { <dt>Freshservice ticket</dt><dd>#@ticket</dd> }

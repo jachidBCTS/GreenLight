@@ -36,6 +36,9 @@ public class SystemCheckModel : PageModel
     /// <summary>Queue #93: reminders for the new school year (and #88's staff-list check after "Run the checks").</summary>
     public List<Light> Year { get; private set; } = new();
 
+    /// <summary>Queue #158: requests waiting only on people who have not signed in for a while.</summary>
+    public List<RunService.StuckStep> Away { get; private set; } = new();
+
     /// <summary>Queue #112: unexpected errors of the last 30 days, newest first (at most 200 shown).</summary>
     public List<ServerError> RecentErrors { get; private set; } = new();
     public int RecentErrorTotal { get; private set; }
@@ -46,6 +49,7 @@ public class SystemCheckModel : PageModel
         LoadJobs();
         Year = await YearAsync(checkStaff: false, ct);
         await LoadErrorsAsync(ct);
+        Away = await _services.GetRequiredService<RunService>().StuckOnAwayAsync(DateTime.UtcNow, ct);
     }
 
     private async Task LoadErrorsAsync(CancellationToken ct)
@@ -73,10 +77,11 @@ public class SystemCheckModel : PageModel
             Run("Saving PDFs to network folders", PdfSavingAsync, ct),
         };
         Connections = (await Task.WhenAll(checks)).ToList();
-        Connections.AddRange(Settings().Where(l => l.Name is "Sign-in (Microsoft Entra)" or "Database alert email" or "Ticket events (webhook)"));
+        Connections.AddRange(Settings().Where(l => l.Name is "Sign-in (Microsoft Entra)" or "Database alert email" or "Ticket events (webhook)" or "Staff-only sign-in"));
         LoadJobs();
         Year = await YearAsync(checkStaff: true, ct);
         await LoadErrorsAsync(ct);
+        Away = await _services.GetRequiredService<RunService>().StuckOnAwayAsync(DateTime.UtcNow, ct);
     }
 
     /// <summary>
@@ -212,6 +217,11 @@ public class SystemCheckModel : PageModel
             _services.GetRequiredService<IStaffDirectory>().IsConfigured ? new Light("Staff list", "ok", "Set up. Run the checks to try it.")
                 : new Light("Staff list", "off", "Not set up (Staff:ConnectionString): Staff fields and staff suggestions are empty."),
         };
+        var gate = _services.GetRequiredService<StaffGate>();
+        lights.Add(gate.IsOn ? new Light("Staff-only sign-in", "ok", "On: only people on the staff list (or let in by an admin) can use the site."
+                + (gate.Refused.Count > 0 ? $" {gate.Refused.Count} refused since the site last started: see Admin → People and Roles." : ""))
+            : new Light("Staff-only sign-in", "warn", gate.SwitchedOff ? "Switched off (Auth:StaffOnly)." : "Not checked, because the staff list is not set up: anyone Entra lets in can use the site.",
+                "Connect the staff list, and keep “Assignment required” on for the app in Entra."));
         var devAuth = (_config["Auth:Mode"] ?? "EntraId").Equals("Dev", StringComparison.OrdinalIgnoreCase);
         lights.Add(devAuth
             ? new Light("Sign-in (Microsoft Entra)", "warn", "Test sign-in (Auth:Mode = Dev): only allowed on a development copy.")

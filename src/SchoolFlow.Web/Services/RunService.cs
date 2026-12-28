@@ -196,22 +196,25 @@ public sealed partial class RunService
     /// <summary>Validates the submitted form against the published definition and, if valid, starts a run.</summary>
     /// <param name="test">A test request (queue #28): runs the workflow's draft; see <see cref="WorkflowRun.IsTest"/>.</param>
     public async Task<(FormResult Form, int? RunId)> SubmitFormAsync(Workflow workflow, Dictionary<string, object?> input,
-        string email, string name, CancellationToken ct, bool test = false)
+        string email, string name, CancellationToken ct, bool test = false, Requester? forPerson = null)
     {
+        // Queue #159: the requester is the person it is submitted for; files, signatures and student access are the sender's.
+        var requester = forPerson ?? new Requester(email, name);
         // The approvers' signature lines are read-only for the requester (queue #49).
         var def = ApproverSignatures.LockForRequester(Json.ParseDefinition((test ? workflow.DraftJson : workflow.PublishedJson) ?? "{}"));
-        var form = await EvaluateFormAsync(def.Form, input, email, email, name, await _attachments.PendingForAsync(email, workflow.Id, ct), test, ct);
+        var form = await EvaluateFormAsync(def.Form, input, email, requester.Email, requester.Name, await _attachments.PendingForAsync(email, workflow.Id, ct), test, ct);
         DistrictAddresses.Check(def, form, _domains);
         if (!form.IsValid) return (form, null);
 
         var context = Values.NewDict();
         foreach (var kv in form.Values) context[kv.Key] = kv.Value;
-        context["submitter"] = SubmitterRecord(email, name);
+        context["submitter"] = SubmitterRecord(requester.Email, requester.Name);
         // "Sign" with an uploaded signature picture: the server attaches the signer's own picture.
         await Signatures.MarkUsedAsync(_db, Signatures.Stamp(context, def.Form.Fields, form.Values, null, name,
             await Signatures.CurrentAsync(_db, email, ct)), ct);
 
-        var run = NewRun(workflow, email, name, test);
+        var run = NewRun(workflow, requester.Email, requester.Name, test);
+        if (forPerson is not null) (run.SubmittedByEmail, run.SubmittedByName) = (email, name);
         // Queue #122: a form with an automatic title ignores any typed title.
         run.Title = WorkflowRun.CleanTitle(RequestTitle.From(def.Form, context) ?? input.GetValueOrDefault(WorkflowRun.TitleKey));
         run.LinksTo = RequestLinkService.LinksIn(def.Form, form.Values);   // queue #107
@@ -225,7 +228,7 @@ public sealed partial class RunService
             run.DepartmentName = Values.ToText(department.GetValueOrDefault("name"));
         }
         // Queue #105: the requester's building(s), for building viewers; the worker fills it in if the staff list is down.
-        if (!test && _staff is not null) run.Buildings = await _staff.BuildingsOfAsync(email, ct);
+        if (!test && _staff is not null) run.Buildings = await _staff.BuildingsOfAsync(requester.Email, ct);
         // Every uploaded file on the form, as one list flow steps can use (e.g. to attach them to a ticket).
         var files = CollectFiles(def.Form, form.Values);
         context["attachments"] = files;
@@ -236,12 +239,52 @@ public sealed partial class RunService
         var warning = PerDiemService.WarningFor(def.Form, form.Values);
         var id = await StartAsync(run, def, context, ct, warning: warning, beforeFirstStep: async runId =>
         {
+            if (forPerson is not null)
+                await NotifyAsync(run, new[] { requester.Email }, $"Submitted for you: {run.Label}",
+                    $"{name} submitted this request in your name. You are the requester: you will get its updates and make any changes that are asked for.", run.Url, ct,
+                    card: Card(run, "Submitted for you", EmailTones.Brand, $"{name} submitted a request for you",
+                        $"**{name}** submitted this request in your name. You are the requester: you will get its updates and make any changes that are asked for. If you did not expect it, open it and withdraw it.",
+                        "View request", $"You got this because {name} named you as the requester."));
             if (fileIds.Count == 0) return;
             var claimed = await _db.Attachments.Where(a => fileIds.Contains(a.PublicId) && a.OwnerEmail == email && a.RunId == null).ToListAsync(ct);
-            foreach (var attachment in claimed) attachment.RunId = runId;
+            foreach (var attachment in claimed) (attachment.RunId, attachment.OwnerEmail) = (runId, requester.Email);
             await _db.SaveChangesAsync(ct);
         });
         return (form, id);
+    }
+
+    /// <summary>Who a request is from.</summary>
+    public sealed record Requester(string Email, string Name);
+
+    /// <summary>Queue #159: whether this person may submit the form for someone else (they are on the form's list).</summary>
+    public async Task<bool> MaySubmitForOthersAsync(FormDefinition form, string email, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(form.SubmitForOthers) || email.Length == 0) return false;
+        _engine ??= await BuildEngineAsync(_freshservice, ct);
+        try { return _engine.ResolvePeople(form.SubmitForOthers, "Who may submit for someone else").Contains(email, StringComparer.OrdinalIgnoreCase); }
+        catch (ExpressionException) { return false; }   // a team that no longer exists: nobody
+    }
+
+    /// <summary>
+    /// Queue #159: the staff member these answers are submitted for (<see cref="WorkflowRun.ForKey"/>), checked on the server.
+    /// Both null: the person submits for themselves.
+    /// </summary>
+    public async Task<(Requester? For, string? Error)> SubmittingForAsync(FormDefinition form, IDictionary<string, object?> input, string email, CancellationToken ct)
+    {
+        var person = (input.TryGetValue(WorkflowRun.ForKey, out var raw) ? raw as string ?? "" : "").Trim().ToLowerInvariant();
+        if (person.Length == 0 || person == email) return (null, null);
+        if (!await MaySubmitForOthersAsync(form, email, ct)) return (null, "You cannot submit this form for someone else.");
+        if (!EmailShape.IsMatch(person) || person.Length > 254 || !Emails.DomainAllowed(person, _domains))
+            return (null, "Submitting for: enter the district email address of the person this is for.");
+        var known = await _db.Users.AsNoTracking().Where(u => u.Email == person).Select(u => u.Name).FirstOrDefaultAsync(ct);
+        if (_staff is { IsConfigured: true })
+        {
+            if (await _staff.FindAsync(person, ct) is { } member)
+                return (new Requester(person, member.Name.Length > 0 ? PersonName.Tidy(member.Name) : string.IsNullOrWhiteSpace(known) ? person : known), null);
+            if (!await _db.StaffExceptions.AsNoTracking().AnyAsync(x => x.Email == person, ct))
+                return (null, $"Submitting for: {person} could not be found on the staff list. Check the address.");
+        }
+        return (new Requester(person, string.IsNullOrWhiteSpace(known) ? person : known), null);
     }
 
     private static WorkflowRun NewRun(Workflow workflow, string email, string name, bool test = false) => new()
@@ -278,7 +321,8 @@ public sealed partial class RunService
 
         var state = new RunState { Context = context, PrivateKeys = StudentData.KeysOf(def) };
         state.NewEvents.Add(new RunEvent(null, "info",
-            string.IsNullOrEmpty(run.SubmitterEmail) ? "Started by a Freshservice ticket event." : $"Submitted by {run.SubmitterName}."));
+            string.IsNullOrEmpty(run.SubmitterEmail) ? "Started by a Freshservice ticket event."
+                : run.SubmittedByEmail.Length > 0 ? $"Submitted by {run.SubmittedByName} for {run.SubmitterName}." : $"Submitted by {run.SubmitterName}."));
         if (run.IsTest)
             state.NewEvents.Add(new RunEvent(null, "info",
                 "Test request, using the workflow's draft. Every approval, task and notification comes to you instead; help desk steps are pretend. It is deleted automatically after 7 days."));
@@ -430,7 +474,7 @@ public sealed partial class RunService
     private async Task SaveAsync(WorkflowRun run, RunState state, CancellationToken ct)
     {
         var statusBefore = run.Status;
-        var link = $"/Requests/Detail/{run.Id}";
+        var link = run.Url;
         var label = run.Label;
         run.Status = state.Status;
         run.CurrentNodeId = state.CurrentNodeId;

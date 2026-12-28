@@ -34,6 +34,7 @@ deploy/                Install/Update scripts, SQL, templates      docs/DEPLOY-I
   person may not touch return 404. Never trust the browser for identity, lists or read-only values.
 - Formulas run **on the server only** (`FormEvaluator`); no JS copy of the engine.
 - All run state changes go through `RunService`; keep `run.Version++` on every save.
+- Links to a request: `run.Url` (random code, #163), never the number; handlers take `[RunCode] int id`.
 - Reserved formula names: see `DefinitionValidator.Reserved` (mirrored in `builder.js`).
 - Student data: only the ID is stored; access per person; see NOTES before touching it.
 - **The repo is public** (owner, Dec 4, 2026): never commit real people's names or email addresses (staff,

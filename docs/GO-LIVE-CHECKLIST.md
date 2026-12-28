@@ -152,5 +152,5 @@ section 4 and *Background work*).
 When everything above is green and staff are ready:
 
 1. **Back up the database** and the uploads folder.
-2. **Admin → Settings → Go live…** Choose what to clear (all test requests and files are ticked),
-   type `GO LIVE`, and confirm. This is done once and cannot be undone.
+2. **Admin → Settings → Go live…** Tick the requests to delete (grouped by person; nothing is ticked at first),
+   or choose to keep or delete all. Type `GO LIVE`, and confirm. This is done once and cannot be undone.

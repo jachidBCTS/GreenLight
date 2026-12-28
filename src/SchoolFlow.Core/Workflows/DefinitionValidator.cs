@@ -27,7 +27,7 @@ public static class DefinitionValidator
     /// <summary>Names formulas can always read, so fields and variables may not reuse them.</summary>
     public static readonly HashSet<string> Reserved = new(StringComparer.OrdinalIgnoreCase)
     {
-        "submitter", "ticket", "approval", "approvals", "run", "event", "chain", "attachments", "rates", "task", "_previous", "_restart", "_signatures", "_signedat", "_title",
+        "submitter", "ticket", "approval", "approvals", "run", "event", "chain", "attachments", "rates", "task", "_previous", "_restart", "_signatures", "_signedat", "_title", "_for",
         "true", "false", "null", "blank", "and", "or", "not",
     };
 
@@ -81,13 +81,14 @@ public static class DefinitionValidator
 
     private static void ValidateForm(FormDefinition form, HashSet<string> known, List<Issue> issues)
     {
-        if (!string.IsNullOrWhiteSpace(form.NotifyWhenDone))
+        foreach (var (list, words) in new[] { (form.NotifyWhenDone, "When a request is finished, also email"), (form.SubmitForOthers, "Who may submit for someone else") })
         {
-            var rest = Regex.Replace(form.NotifyWhenDone, @"\[[^\]]*\]", " ");
+            if (string.IsNullOrWhiteSpace(list)) continue;
+            var rest = Regex.Replace(list, @"\[[^\]]*\]", " ");
             var odd = rest.Split(new[] { ',', ';', ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries)
                 .FirstOrDefault(p => p.Length > Emails.MaxLength || !Emails.IsEmail(p));
             if (odd is not null)
-                issues.Add(new Issue("error", "form", null, $"“When a request is finished, also email”: '{odd}' is not an email address or a [Team name]."));
+                issues.Add(new Issue("error", "form", null, $"“{words}”: '{odd}' is not an email address or a [Team name]."));
         }
         if (!string.IsNullOrWhiteSpace(form.SavePdfFolder) && !PdfFileName.IsNetworkFolder(form.SavePdfFolder))
             issues.Add(new Issue("error", "form", null, $"“Save a PDF to a folder”: '{form.SavePdfFolder!.Trim()}' is not a network folder. Use a share path such as \\\\imageserver\\ingest\\Greenlight."));

@@ -109,6 +109,7 @@ builder.Services.AddSingleton<DomainPolicy>();
 builder.Services.AddScoped<AuditService>();
 builder.Services.AddScoped<SchoolCalendar>();
 builder.Services.AddSingleton<StaffLookup>();
+builder.Services.AddSingleton<StaffGate>();
 builder.Services.AddSingleton<DatabaseOutageAlert>();
 builder.Services.AddSingleton<DatabaseHealth>();
 // Queue #111–#113: reference code on the error page, Recent errors on System check, error alert email.
@@ -237,6 +238,7 @@ var attachmentSettings = new AttachmentSettings(config, builder.Environment.Cont
 Directory.CreateDirectory(attachmentSettings.Folder); // fail at start-up, not on someone's first upload, if the folder cannot be made
 builder.Services.AddSingleton(attachmentSettings);
 builder.Services.AddScoped<AttachmentService>();
+builder.Services.AddSingleton<TrainingVideos>();
 builder.Services.AddSingleton<IHostedService>(sp => ActivatorUtilities.CreateInstance<DailyJobWorker>(sp, JobHeartbeats.Uploads,
     async (IServiceProvider s, CancellationToken ct) => await s.GetRequiredService<AttachmentService>().RemoveAbandonedAsync(AttachmentService.KeepUnsubmittedFor, DateTime.UtcNow, ct) is var removed and > 0
         ? $"Last run removed {removed} file(s)." : ""));
@@ -261,6 +263,9 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AllowAnonymousToPage("/Error");
 });
 builder.Services.AddControllers();
+// Pages, scripts and styles travel compressed (about a fifth of the size). Safe over HTTPS here: the form tokens in a
+// page are encrypted afresh every time, so its compressed size gives nothing away about them.
+builder.Services.AddResponseCompression(o => o.EnableForHttps = true);
 builder.Services.AddAntiforgery(o => o.HeaderName = "RequestVerificationToken");
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
     o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
@@ -304,7 +309,16 @@ app.Use(async (context, next) =>
     });
     await next();
 });
-app.UseStaticFiles();
+app.UseResponseCompression();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = file =>
+    {
+        // A "?v=" address changes whenever its file does, so the browser may keep it for good. The font never changes.
+        if (file.Context.Request.Query.ContainsKey("v") || file.Context.Request.Path.StartsWithSegments("/fonts"))
+            file.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+    },
+});
 // Queue #22: before sign-in (which reads roles from the database). While the database is down every page
 // is the plain outage page; a database error thrown by a page is checked, and if the database really is
 // unreachable the outage page replaces the error.
@@ -328,6 +342,8 @@ app.Use(async (context, next) =>
 });
 app.UseRouting();
 app.UseAuthentication();
+// Queue #157: signed in but not staff: the "staff only" page and nothing else.
+app.Use(StaffGate.InvokeAsync);
 // Queue #51: the server's own browser opens one request's printout with a short-lived pass (never anything else).
 app.Use((context, next) => context.RequestServices.GetRequiredService<PdfExportPasses>().InvokeAsync(context, next));
 // Signed-out API calls get a plain 401 whatever the sign-in scheme, never a redirect to a login page.

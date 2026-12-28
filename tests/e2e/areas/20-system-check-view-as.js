@@ -50,7 +50,7 @@ module.exports = async (c) => {
   check(detail.includes('Test request') && detail.includes('would ask principal@example.org'), 'the test request says who would really have been asked');
   await page.screenshot({ path: S + '/shots/82-test-request.png', fullPage: true });
   await page.goto(base + '/Requests?scope=managed');
-  check(await page.locator(`main a[href="/Requests/Detail/${test1[1].runId}"]`).count() === 0, 'test requests are not in the all-requests list');
+  check(!(await page.locator('main').textContent()).includes('#' + test1[1].runId + ' '), 'test requests are not in the all-requests list');
 
   // #30 Approve several at once (the two test approvals came to the tester)
   await page.goto(base + '/Approvals');

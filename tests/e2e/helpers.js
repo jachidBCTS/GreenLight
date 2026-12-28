@@ -20,4 +20,7 @@ async function login(page, email) {
   await page.waitForURL(base + '/');
 }
 
-module.exports = { S, base, problems, note, check, login };
+/** The number of the request the page shows; addresses hold a random code instead (queue #163). */
+async function requestNumber(page) { return (await page.locator('h1').first().textContent()).match(/#(\d+)/)[1]; }
+
+module.exports = { requestNumber, S, base, problems, note, check, login };

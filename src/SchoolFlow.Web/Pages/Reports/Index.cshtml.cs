@@ -22,7 +22,7 @@ public class IndexModel : PageModel
     }
 
     public sealed record Row(int Id, string Name, int Count, int Open, int Completed, int NotApproved, double? AverageDays);
-    public sealed record WaitingRow(int RunId, string Workflow, string Step, string WaitingOn, int Days);
+    public sealed record WaitingRow(int RunId, string Url, string Workflow, string Step, string WaitingOn, int Days);
 
     [BindProperty(SupportsGet = true)] public string? Scope { get; set; }
     /// <summary>"30", "90", "365" (days back), or queue #92's "sy"/"lsy" (this/last school year, July–June).</summary>
@@ -41,6 +41,9 @@ public class IndexModel : PageModel
     public List<Row> ByWorkflow { get; private set; } = new();
     public List<Row> ByDepartment { get; private set; } = new();
     public List<WaitingRow> Waiting { get; private set; } = new();
+    /// <summary>Queue #160: how long each step of each form takes, in school days, and by who decided it.</summary>
+    public sealed record StepRow(string Step, int Count, double Average, int Longest, List<(string Who, int Count, double Average)> People);
+    public List<(string Workflow, List<StepRow> Steps)> StepTimes { get; private set; } = new();
     public int MaxWorkflow => Math.Max(1, ByWorkflow.Select(r => r.Count).DefaultIfEmpty(1).Max());
     public int MaxDepartment => Math.Max(1, ByDepartment.Select(r => r.Count).DefaultIfEmpty(1).Max());
 
@@ -69,36 +72,51 @@ public class IndexModel : PageModel
         }
         var query = _db.Runs.AsNoTracking().Where(r => r.CreatedAt >= since && r.CreatedAt < until && !r.IsTest);
         query = scopes.Filter(query, Scope);
-        var runs = await query.Select(r => new { r.Id, r.WorkflowId, r.WorkflowName, r.Status, r.DepartmentId, r.DepartmentName, r.CreatedAt, r.UpdatedAt }).ToListAsync();
+        // Counted by the database; only the dates of completed requests are read one by one (school days need the calendar).
+        var counts = await query.GroupBy(r => new { r.WorkflowId, r.WorkflowName, r.DepartmentId, r.DepartmentName, r.Status })
+            .Select(g => new { g.Key.WorkflowId, g.Key.WorkflowName, g.Key.DepartmentId, g.Key.DepartmentName, g.Key.Status, Count = g.Count() }).ToListAsync();
+        var finished = await query.Where(r => r.Status == RunStatus.Completed).Select(r => new { r.WorkflowId, r.CreatedAt, r.UpdatedAt }).ToListAsync();
 
         var closed = await _calendar.ClosedDaysAsync();
         static bool IsOpen(string s) => s is RunStatus.Running or RunStatus.WaitingApproval or RunStatus.WaitingTask or RunStatus.WaitingTicket or RunStatus.ChangesRequested;
-        double? Average(IEnumerable<(DateTime Created, DateTime Updated)> finished)
-        {
-            var days = finished.Select(f => SchoolCalendar.SchoolDaysBetween(Ui.Local(f.Created), Ui.Local(f.Updated), closed)).ToList();
-            return days.Count == 0 ? null : days.Average();
-        }
+        var took = finished.ToLookup(r => r.WorkflowId, r => SchoolCalendar.SchoolDaysBetween(Ui.Local(r.CreatedAt), Ui.Local(r.UpdatedAt), closed));
 
-        Total = runs.Count;
-        Open = runs.Count(r => IsOpen(r.Status));
-        Completed = runs.Count(r => r.Status == RunStatus.Completed);
-        NotApproved = runs.Count(r => r.Status == RunStatus.Rejected);
-        Failed = runs.Count(r => r.Status == RunStatus.Failed);
-        AverageDays = Average(runs.Where(r => r.Status == RunStatus.Completed).Select(r => (r.CreatedAt, r.UpdatedAt)));
+        Total = counts.Sum(r => r.Count);
+        Open = counts.Where(r => IsOpen(r.Status)).Sum(r => r.Count);
+        Completed = counts.Where(r => r.Status == RunStatus.Completed).Sum(r => r.Count);
+        NotApproved = counts.Where(r => r.Status == RunStatus.Rejected).Sum(r => r.Count);
+        Failed = counts.Where(r => r.Status == RunStatus.Failed).Sum(r => r.Count);
+        AverageDays = took.SelectMany(d => d).Average(d => (double?)d);
 
-        ByWorkflow = runs.GroupBy(r => r.WorkflowId).Select(g => new Row(g.Key, g.First().WorkflowName, g.Count(), g.Count(r => IsOpen(r.Status)),
-            g.Count(r => r.Status == RunStatus.Completed), g.Count(r => r.Status == RunStatus.Rejected),
-            Average(g.Where(r => r.Status == RunStatus.Completed).Select(r => (r.CreatedAt, r.UpdatedAt))))).OrderByDescending(r => r.Count).ToList();
-        ByDepartment = runs.Where(r => r.DepartmentId != null).GroupBy(r => r.DepartmentId!.Value).Select(g => new Row((int)g.Key, g.First().DepartmentName, g.Count(),
-            g.Count(r => IsOpen(r.Status)), g.Count(r => r.Status == RunStatus.Completed), g.Count(r => r.Status == RunStatus.Rejected), null)).OrderByDescending(r => r.Count).ToList();
+        ByWorkflow = counts.GroupBy(r => r.WorkflowId).Select(g => new Row(g.Key, g.First().WorkflowName, g.Sum(r => r.Count), g.Where(r => IsOpen(r.Status)).Sum(r => r.Count),
+            g.Where(r => r.Status == RunStatus.Completed).Sum(r => r.Count), g.Where(r => r.Status == RunStatus.Rejected).Sum(r => r.Count),
+            took[g.Key].Average(d => (double?)d))).OrderByDescending(r => r.Count).ToList();
+        ByDepartment = counts.Where(r => r.DepartmentId != null).GroupBy(r => r.DepartmentId!.Value).Select(g => new Row((int)g.Key, g.First().DepartmentName, g.Sum(r => r.Count),
+            g.Where(r => IsOpen(r.Status)).Sum(r => r.Count), g.Where(r => r.Status == RunStatus.Completed).Sum(r => r.Count), g.Where(r => r.Status == RunStatus.Rejected).Sum(r => r.Count), null)).OrderByDescending(r => r.Count).ToList();
 
-        var waitingIds = runs.Where(r => RunStatus.IsWaitingOnPeople(r.Status)).Select(r => r.Id).ToList();
-        var names = runs.ToDictionary(r => r.Id, r => r.WorkflowName);
-        var tasks = await _db.ApprovalTasks.AsNoTracking().Where(t => t.Status == ApprovalStatus.Pending && waitingIds.Contains(t.RunId)).ToListAsync();
+        var done = await (from t in _db.ApprovalTasks.AsNoTracking()
+                          join r in query on t.RunId equals r.Id
+                          where t.DecidedAt != null && (t.Status == ApprovalStatus.Approved || t.Status == ApprovalStatus.Rejected
+                              || t.Status == ApprovalStatus.Returned || t.Status == ApprovalStatus.Done)
+                          select new { r.WorkflowId, r.WorkflowName, t.Title, t.CreatedAt, DecidedAt = t.DecidedAt!.Value, t.DecidedBy }).ToListAsync();
+        var nameOf = await Journey.NamesAsync(_db, done.Select(d => d.DecidedBy ?? ""));
+        StepTimes = done.Select(d => new { d.WorkflowId, d.WorkflowName, d.Title, Who = d.DecidedBy ?? "", Days = SchoolCalendar.SchoolDaysBetween(Ui.Local(d.CreatedAt), Ui.Local(d.DecidedAt), closed) })
+            .GroupBy(d => d.WorkflowId).OrderByDescending(g => g.Count())
+            .Select(g => (g.First().WorkflowName, g.GroupBy(d => d.Title).Select(s => new StepRow(s.Key, s.Count(), s.Average(d => d.Days), s.Max(d => d.Days),
+                s.Where(d => d.Who.Length > 0).GroupBy(d => d.Who, StringComparer.OrdinalIgnoreCase)
+                    .Select(p => (nameOf(p.Key), p.Count(), p.Average(d => d.Days))).OrderByDescending(p => p.Item3).ToList()))
+                .OrderByDescending(s => s.Average).ThenByDescending(s => s.Count).ToList())).ToList();
+
+        // The oldest are the ones that have waited the most school days.
+        var tasks = await (from t in _db.ApprovalTasks.AsNoTracking()
+                           join r in query on t.RunId equals r.Id
+                           where t.Status == ApprovalStatus.Pending && (r.Status == RunStatus.WaitingApproval || r.Status == RunStatus.WaitingTask)
+                           orderby t.CreatedAt, t.Id
+                           // Only columns the Status index carries, so no row has to be looked up in the table.
+                           select new { Task = new ApprovalTask { RunId = t.RunId, Title = t.Title, Assignees = t.Assignees, ApprovedBy = t.ApprovedBy, CreatedAt = t.CreatedAt }, r.WorkflowName, r.PublicId }).Take(15).ToListAsync();
         var now = DateTime.Now;
-        Waiting = tasks.Select(t => new WaitingRow(t.RunId, names[t.RunId], t.Title,
-                string.Join(", ", t.AssigneeList.Where(a => !t.HasApproved(a))), SchoolCalendar.SchoolDaysBetween(Ui.Local(t.CreatedAt), now, closed)))
-            .OrderByDescending(w => w.Days).Take(15).ToList();
+        Waiting = tasks.Select(x => new WaitingRow(x.Task.RunId, WorkflowRun.UrlOf(x.PublicId), x.WorkflowName, x.Task.Title,
+            string.Join(", ", x.Task.AssigneeList.Where(a => !x.Task.HasApproved(a))), SchoolCalendar.SchoolDaysBetween(Ui.Local(x.Task.CreatedAt), now, closed))).ToList();
         return Page();
     }
 }

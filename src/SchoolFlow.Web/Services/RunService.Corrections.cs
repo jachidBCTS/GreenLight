@@ -33,7 +33,7 @@ public sealed partial class RunService
         if (run is null || run.CurrentNodeId != task.NodeId || run.Status is not (RunStatus.WaitingApproval or RunStatus.WaitingTask)) return null;
         if (run.IsTest && run.SubmitterEmail != email) return null;
         // As with deciding: no admin override on a request you sent yourself.
-        if (!run.IsTest && !mine && string.Equals(email, run.SubmitterEmail, StringComparison.OrdinalIgnoreCase)) return null;
+        if (!run.IsTest && !mine && run.IsFrom(email)) return null;
         var def = Json.ParseDefinition(run.DefinitionJson);
         var node = def.Flow.Nodes.FirstOrDefault(n => n.Id == task.NodeId);
         if (node is null) return null;
@@ -166,7 +166,7 @@ public sealed partial class RunService
             await NotifyAsync(run, new[] { run.SubmitterEmail }, $"Answers corrected: {run.Label}",
                 $"{sender} corrected {string.Join(", ", labels)} on your request at “{task.Title}”." + (note is null ? "" : $"\n\nNote: {note}")
                 + "\n\nNothing for you to do; open the request if something looks wrong.",
-                $"/Requests/Detail/{run.Id}", ct, card: Card(run, "Answers corrected", EmailTones.Blue, $"{sender} corrected your request",
+                run.Url, ct, card: Card(run, "Answers corrected", EmailTones.Blue, $"{sender} corrected your request",
                     $"**{sender}** corrected {(rows.Count == 1 ? "an answer" : "some answers")} on your request at “{task.Title}”. There is nothing for you to do; open it if something looks wrong.",
                     "View request", WhySubmitter, rows, new[] { new EmailNote($"Note from {sender}", note ?? "") }));
         }

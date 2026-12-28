@@ -1,4 +1,4 @@
-@page "/Requests/Memo/{id:int}"
+@page "/Requests/Memo/{id}/{memoId:int}"
 @model SchoolFlow.Web.Pages.Requests.MemoModel
 @{
     Layout = null;
@@ -15,8 +15,8 @@
 <div class="print-page memo-page">
     <div class="actions no-print">
         <button type="button" class="btn primary" data-print>Print</button>
-        @if (Model.CanDownload) { <a class="btn" href="/Requests/Memo/@Model.Memo.Id?handler=Pdf">Download PDF</a> }
-        <a class="btn" href="/Requests/Detail/@Model.Run.Id">Back to the request</a>
+        @if (Model.CanDownload) { <a class="btn" href="/Requests/Memo/@Model.Run.PublicId/@Model.Memo.Id?handler=Pdf">Download PDF</a> }
+        <a class="btn" href="@Model.Run.Url">Back to the request</a>
     </div>
     @if (Model.PdfError is string pdfError) { <p class="flash bad no-print">@pdfError</p> }
     @if (Model.Memo.Status == RunMemoStatus.Draft) { <p class="flash no-print">Draft: someone is still checking the wording. It becomes final when they are done.</p> }

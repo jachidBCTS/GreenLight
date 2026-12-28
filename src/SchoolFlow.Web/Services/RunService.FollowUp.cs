@@ -53,7 +53,7 @@ public sealed partial class RunService
         foreach (var task in tasks)
         {
             if (!runs.TryGetValue(task.RunId, out var run) || !RunStatus.IsWaitingOnPeople(run.Status)) continue;
-            var link = $"/Requests/Detail/{run.Id}";
+            var link = run.Url;
             var label = run.Label;
             var waitingDays = await _calendar.SchoolDaysBetweenAsync(Ui.Local(task.CreatedAt), Ui.Local(nowUtc), ct);
 

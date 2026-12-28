@@ -138,7 +138,7 @@ public sealed class WorkflowEngine
 
     /// <summary>Every team a workflow names: in its steps and in the form's "When finished, also email".</summary>
     public static IEnumerable<string> TeamsNamedBy(WorkflowDefinition def) =>
-        def.Flow.Nodes.SelectMany(TeamsNamedBy).Concat(TeamsNamedIn(def.Form.NotifyWhenDone));
+        def.Flow.Nodes.SelectMany(TeamsNamedBy).Concat(TeamsNamedIn(def.Form.NotifyWhenDone)).Concat(TeamsNamedIn(def.Form.SubmitForOthers));
 
     /// <summary>District email domains people who act on a step (approvers, assignees, escalation) must use; empty for any.</summary>
     public IReadOnlyCollection<string>? AllowedDomains { get; init; }

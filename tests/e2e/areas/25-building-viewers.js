@@ -32,7 +32,23 @@ module.exports = async (c) => {
   await page.goto(base + '/Account/DevLogin');
   await page.fill('#custom', 'secretary@example.org');
   await page.click('button:has-text("Sign in")');
-  await page.waitForURL((u) => !u.pathname.includes('DevLogin'));
+  // Queue #157: not on the staff list, so refused until an admin lets them in.
+  await page.waitForURL(/NotStaff/);
+  check((await page.locator('h1').textContent()).includes('for district staff'), 'someone not on the staff list gets the “staff only” page');
+  check((await page.goto(base + '/Requests')).url().includes('NotStaff') && (await page.request.get(base + '/api/people?q=te')).status() === 403, 'and nothing else opens, API included');
+  await page.screenshot({ path: S + '/shots/110-not-staff.png' });
+  await login(page, 'admin@example.org');
+  await page.goto(base + '/Admin/People');
+  check((await page.locator('#staff-only').textContent()).includes('secretary@example.org'), 'admins see who was refused');
+  await page.screenshot({ path: S + '/shots/111-staff-only.png', fullPage: true });
+  await page.click('#staff-only li:has-text("secretary@example.org") button:has-text("Let in")');
+  await page.waitForSelector('.flash.ok');
+  await page.goto(base + '/Account/SignOut');
+  await page.click('main form button:has-text("Sign out")');
+  await page.waitForURL(/DevLogin/);
+  await page.fill('#custom', 'secretary@example.org');
+  await page.click('button:has-text("Sign in")');
+  await page.waitForURL(base + '/');
   await page.goto(base + '/Requests?scope=buildings&period=all');
   check(await page.locator('.seg a:has-text("My buildings").on').count() === 1, 'the secretary has a “My buildings” list');
   const rows = await page.locator('tbody tr').count();
@@ -44,7 +60,7 @@ module.exports = async (c) => {
   check(exported.status() === 404, 'the export address refuses My buildings (' + exported.status() + ')');
 
   await page.click('tbody tr:first-child a[href*="/Requests/Detail/"]');
-  await page.waitForURL(/Requests\/Detail\/\d+/);
+  await page.waitForURL(/Requests\/Detail\/[0-9a-f]{32}/);
   const id = page.url().split('/').pop().split('?')[0].split('#')[0];
   check(await page.locator('button:has-text("Approve")').count() === 0 && await page.locator('form[action*="Comment"]').count() === 0,
     'on the request: no approving and no writing in the discussion');

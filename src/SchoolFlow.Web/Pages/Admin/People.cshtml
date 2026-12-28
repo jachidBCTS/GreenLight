@@ -60,7 +60,49 @@
     }
 </section>
 
-<section class="panel" id="groups">
+<details class="panel team-card" id="staff-only" open="@(Model.Refused.Count > 0 ? "open" : null)">
+    <summary><span class="team-head"><span class="team-name">Staff-only sign-in</span>
+        <span class="pill tiny @(Model.StaffOnly ? "ok" : "warn")">@(Model.StaffOnly ? "On" : "Off")</span>
+        <span class="muted small">@Model.AlsoAllowed.Count also allowed@(Model.Refused.Count > 0 ? $" · {Model.Refused.Count} refused lately" : "")</span></span></summary>
+    <div class="team-body">
+    <p class="muted" data-tip>Only people on the district's staff list can use Greenlight, whatever Entra allows. Add someone here when the list does not have them yet (a new hire, a long-term substitute).
+        If the staff list cannot be read, people it confirmed before still get in. Admins named in the server's settings always do.</p>
+    @if (!Model.StaffOnly)
+    {
+        <div class="flash warn">@(Model.StaffOnlySwitchedOff ? "Switched off in the server's settings (Auth:StaffOnly)." : "The staff list is not connected, so anyone Entra lets in can sign in.")</div>
+    }
+    @if (Model.Refused.Count > 0)
+    {
+        <h3>Refused since the site last started</h3>
+        <ul class="plain-list">
+            @foreach (var (email, at) in Model.Refused)
+            {
+                <li class="row-between"><span>@email <span class="muted small">@Ui.When(at)</span></span>
+                    <form method="post" asp-page-handler="Allow"><input type="hidden" name="email" value="@email" /><button class="btn small">Let in</button></form></li>
+            }
+        </ul>
+    }
+    @if (Model.AlsoAllowed.Count > 0)
+    {
+        <h3>Also allowed</h3>
+        <ul class="plain-list">
+            @foreach (var x in Model.AlsoAllowed)
+            {
+                <li class="row-between"><span>@x.Email <span class="muted small">@(x.Note.Length > 0 ? x.Note + " · " : "")added @Ui.When(x.CreatedAt)</span></span>
+                    <form method="post" asp-page-handler="Disallow" data-confirm="Take @x.Email off this list? They then get in only if the staff list has them.">
+                        <input type="hidden" name="id" value="@x.Id" /><button class="btn small ghost-danger">Remove</button></form></li>
+            }
+        </ul>
+    }
+    <form method="post" asp-page-handler="Allow" class="dept-form">
+        <div><label class="lbl" for="sx-email">Let someone in</label><input id="sx-email" name="email" type="email" required placeholder="name@yourschool.org" autocomplete="off" /></div>
+        <div><label class="lbl" for="sx-note">Why (optional)</label><input id="sx-note" name="note" maxlength="300" placeholder="e.g. long-term sub until June" /></div>
+        <div class="dept-save"><button class="btn primary">Add</button></div>
+    </form>
+    </div>
+</details>
+
+<section class="panel after-cards" id="groups">
     <h2>Microsoft Entra groups</h2>
     <p class="muted" data-tip>Register the Entra security groups Greenlight should know about. A group can <strong>grant a role</strong> to its members,
         and any registered group can be used to <strong>limit who may submit a form</strong> (set per workflow in the builder).

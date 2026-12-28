@@ -38,6 +38,13 @@ public sealed class PersonReplace
         public List<Item> Chains { get; } = new();
         public List<Item> Workflows { get; } = new();
         public List<Item> StandIns { get; } = new();
+        /// <summary>Queue #156: requests they sent that are still open, and access that is theirs personally. Not part of <see cref="Total"/> (handled on their own).</summary>
+        public List<Item> OwnRequests { get; } = new();
+        public bool StudentAccess { get; set; }
+        public string StudentScope { get; set; } = "";
+        public List<string> BuildingsWatched { get; } = new();
+        public bool AlsoAllowed { get; set; }
+        public bool HasAccess => StudentAccess || BuildingsWatched.Count > 0 || AlsoAllowed;
         public int Total => Waiting.Count + StandInOrEscalated.Count + Teams.Count + Departments.Count + Chains.Count + Workflows.Count + StandIns.Count;
     }
 
@@ -75,11 +82,11 @@ public sealed class PersonReplace
         var tasks = await _db.ApprovalTasks.AsNoTracking()
             .Where(t => t.Status == ApprovalStatus.Pending && (t.Assignees.Contains(needle) || t.Extra.Contains(needle))).ToListAsync(ct);
         var runIds = tasks.Select(t => t.RunId).Distinct().ToList();
-        var runs = await _db.Runs.AsNoTracking().Where(r => runIds.Contains(r.Id)).Select(r => new { r.Id, r.WorkflowName, r.Title, r.IsTest }).ToDictionaryAsync(r => r.Id, ct);
+        var runs = await _db.Runs.AsNoTracking().Where(r => runIds.Contains(r.Id)).Select(r => new { r.Id, r.PublicId, r.WorkflowName, r.Title, r.IsTest }).ToDictionaryAsync(r => r.Id, ct);
         foreach (var t in tasks.Where(t => runs.ContainsKey(t.RunId) && !runs[t.RunId].IsTest).OrderBy(t => t.RunId))
         {
             var run = runs[t.RunId];
-            var item = new Item(t.Id, $"{run.WorkflowName} #{run.Id}{(run.Title.Length > 0 ? " · " + run.Title : "")} — {t.Title}", $"/Requests/Detail/{run.Id}");
+            var item = new Item(t.Id, $"{run.WorkflowName} #{run.Id}{(run.Title.Length > 0 ? " · " + run.Title : "")} — {t.Title}", WorkflowRun.UrlOf(run.PublicId));
             (t.IsAssignedTo(email) ? usage.Waiting : usage.StandInOrEscalated).Add(item);
         }
         foreach (var t in await _db.Teams.AsNoTracking().OrderBy(t => t.Name).ToListAsync(ct))
@@ -94,7 +101,47 @@ public sealed class PersonReplace
         var today = DateTime.Now.Date;
         foreach (var d in await _db.Delegations.AsNoTracking().Where(d => (d.FromEmail == email || d.ToEmail == email) && d.EndsOn >= today).ToListAsync(ct))
             usage.StandIns.Add(new(d.Id, d.FromEmail == email ? $"{d.ToEmail} stands in for them until {d.EndsOn:MMM d}" : $"They stand in for {d.FromEmail} until {d.EndsOn:MMM d}"));
+        foreach (var r in await _db.Runs.AsNoTracking().Where(r => r.SubmitterEmail == email && !r.IsTest && r.Status != RunStatus.Completed
+                     && r.Status != RunStatus.Rejected && r.Status != RunStatus.Cancelled).OrderBy(r => r.Id).Select(WorkflowRun.ListColumns).ToListAsync(ct))
+            usage.OwnRequests.Add(new(r.Id, $"{r.Label} · {Ui.Status(r).Item1}", r.Url));
+        if (await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == email, ct) is { StudentAccess: true } user)
+            (usage.StudentAccess, usage.StudentScope) = (true, StudentScopes.Describe(user.StudentScope));
+        usage.BuildingsWatched.AddRange(await _db.BuildingViewers.AsNoTracking().Where(v => v.Email == email).OrderBy(v => v.Building).Select(v => v.Building).ToListAsync(ct));
+        usage.AlsoAllowed = await _db.StaffExceptions.AsNoTracking().AnyAsync(x => x.Email == email, ct);
         return usage;
+    }
+
+    /// <summary>
+    /// Queue #156: removes the access that is the person's own: students, buildings, and "also allowed" in sign-in.
+    /// Audited. Returns what was removed, in words.
+    /// </summary>
+    public async Task<List<string>> RemoveAccessAsync(string email, string adminEmail, string adminName, CancellationToken ct)
+    {
+        email = email.Trim().ToLowerInvariant();
+        var removed = new List<string>();
+        if (await _db.Users.FirstOrDefaultAsync(u => u.Email == email, ct) is { StudentAccess: true } user)
+        {
+            user.StudentAccess = false;
+            user.StudentScope = StudentScopes.Location;
+            removed.Add("student access");
+        }
+        var buildings = await _db.BuildingViewers.Where(v => v.Email == email).ToListAsync(ct);
+        if (buildings.Count > 0)
+        {
+            _db.BuildingViewers.RemoveRange(buildings);
+            removed.Add($"building viewer ({string.Join(", ", buildings.Select(b => b.Building))})");
+        }
+        var allowed = await _db.StaffExceptions.Where(x => x.Email == email).ToListAsync(ct);
+        if (allowed.Count > 0)
+        {
+            _db.StaffExceptions.RemoveRange(allowed);
+            removed.Add("let in although not on the staff list");
+        }
+        if (removed.Count == 0) return removed;
+        _db.AuditEntries.Add(new AuditEntry { At = DateTime.UtcNow, ActorEmail = adminEmail, ActorName = adminName, Action = "person.access-removed",
+            Target = email, Detail = $"Removed: {string.Join("; ", removed)}." });
+        await _db.SaveChangesAsync(ct);
+        return removed;
     }
 
     /// <summary>

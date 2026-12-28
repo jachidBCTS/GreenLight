@@ -77,7 +77,7 @@ public static class Signatures
             && Values.TryToNumber(value, out var id) && id > 0
             ? (int)id : null;
 
-    public static string UrlFor(int runId, string fieldKey) => $"/signatures/run/{runId}/{Uri.EscapeDataString(fieldKey)}";
+    public static string UrlFor(string runCode, string fieldKey) => $"/signatures/run/{runCode}/{Uri.EscapeDataString(fieldKey)}";
 
     /// <summary>The person's current picture id.</summary>
     public static Task<int?> CurrentAsync(AppDbContext db, string email, CancellationToken ct) =>

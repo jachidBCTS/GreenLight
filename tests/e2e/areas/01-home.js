@@ -9,6 +9,10 @@ module.exports = async (c) => {
   await page.screenshot({ path: S + '/shots/01-home.png' });
   check(await page.locator('.wf-card').count() === 4, 'four live forms on home (ticket-triggered draft hidden)');
   check(await page.locator('a[href="/Builder"]').count() === 0, 'staff do not see builder nav');
+  const css = (await page.request.get(base + await page.locator('link[rel=stylesheet]').getAttribute('href'))).headers();
+  check(!!css['content-encoding'] && /immutable/.test(css['cache-control'] || ''), 'styles travel compressed and are kept by the browser');
+  const html = (await page.request.get(base + '/')).headers();
+  check(!!html['content-encoding'] && /no-store|no-cache/.test(html['cache-control'] || ''), 'pages travel compressed and are never kept (' + html['cache-control'] + ')');
   await page.goto(base + '/Builder');
   check(page.url().includes('/Account/Denied'), 'staff who neither build nor own a workflow are refused the Workflows page (' + page.url() + ')');
   const api = await page.evaluate(async () => (await fetch('/api/builder/1')).status);

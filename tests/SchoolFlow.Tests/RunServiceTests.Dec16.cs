@@ -64,7 +64,7 @@ public sealed partial class RunServiceTests
             await db.SaveChangesAsync();
         }
         SchoolFlow.Web.Pages.Admin.PeopleModel Page(AppDbContext db) => Signed(new SchoolFlow.Web.Pages.Admin.PeopleModel(db, Config,
-            new MemoryCache(new MemoryCacheOptions()), new GroupDirectory(db, new MemoryCache(new MemoryCacheOptions())), new AuditService(db)), "admin@school.org");
+            new MemoryCache(new MemoryCacheOptions()), new GroupDirectory(db, new MemoryCache(new MemoryCacheOptions())), new AuditService(db), Gate(new FakeStaff())), "admin@school.org");
 
         await using var read = Db();
         var everyone = await read.Users.CountAsync(); // 31 added here plus any the test database starts with

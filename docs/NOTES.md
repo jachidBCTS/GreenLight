@@ -503,7 +503,8 @@ Waiting on the owner:
 
 - **SQL Server data.** The owner has existing data on their SQL Server and said they would provide
   it. Unknown: what it contains (staff? departments and heads? budget codes?) and whether
-  SchoolFlow should read it live or import it. If it includes departments and their heads, use it
+  SchoolFlow should read it live or import it. (Dec 22, 2026: still coming, extent to be seen; the purchase-order side may be
+  paused for good, as a vendor application may take it over.) If it includes departments and their heads, use it
   to fill `Departments` (name + final approvers) instead of manual entry. Ask before designing.
 - **Admin templates needing a specific interface.** The owner will add "a few templates" that
   "warrant a specific user interface for best adaptation by staff". The travel form is done (paper
@@ -519,11 +520,11 @@ Known gaps (not requested yet, worth raising):
   and search-as-you-type lookups a burst of 60 then 1/second (queue #27).
 - The app is written for the root of a host name (absolute `/...` links in pages and scripts). It
   does not support running as a sub-folder application; the owner chose its own site.
-- Staff-only sign-in is enforced in Entra ("Assignment required"), not in the app. Any signed-in
+- Staff-only sign-in: Entra "Assignment required" **and** `StaffGate` in the app (#157). Any signed-in staff
   person can use lookups, including the Freshservice people search.
 - Group membership is read from the sign-in token, so it is as fresh as the person's last sign-in,
   and people in more than ~200 groups get none (no Graph fallback is implemented).
-- The owner has Entra groups but did not have their IDs to hand; none are registered yet.
+- Roles stay as named people, not Entra groups (owner, Dec 22, 2026).
 - Reminders, escalation and the missed-ticket check run inside the web process: the IIS app pool
   must be AlwaysRunning (see the deploy guide) or they are late.
 - Departments cannot be deleted (only switched off); chain templates in use by a workflow cannot
@@ -546,6 +547,15 @@ Log each review here (date, area, one line per item: queued as #N / declined / l
   10 fiscal year = July–June; 11 new hires/long-term subs reach the staff list sometimes, up to a week before they
   start (late arrivals get no school/department or student access until then); 12 attachments visible only to some
   steps → parked (Open items).
+- **Dec 21, 2026, whole app** (light pass; owner answered Dec 22): 1 someone leaves (own requests, student/building
+  access) → #156; 2 🔒 staff-only check inside the app → #157; 3 alert for requests stuck on someone away → #158; 4 pilot
+  week with real systems → not picked; 5 backup restore test → not picked; 6 submit for someone else → #159; 7 step timing
+  report → #160; 8 Teams notifications → not picked; 9 SQL Server data → still coming, extent unknown (purchase-order side may
+  be paused for good, a vendor application may take it over); 10 GitHub default branch → owner switches it (settings
+  writes are blocked from Claude's sessions); 11 roles stay as named people, no Entra groups (owner).
+- **Dec 21, 2026, Qwen on a DGX Spark** (plan only, owner to answer): local model, suggestions only, never decides; ideas:
+  builder helper, "which form" finder, Guide answers, error explanations, approver summary (crosses "no AI in workflows"),
+  ticket wording. No decision yet.
 
 ## Working agreements with the owner
 
@@ -1676,3 +1686,46 @@ Tests: `tests/SchoolFlow.Tests/RunServiceTests.Dec21.cs` (+ one in `ChainTemplat
 8. **Version history** "same as draft" compares in C# (SQL Server's `=` ignores capitals).
 9. **Admin → Departments** staff-list errors go to the event log (plain message on screen); the audit log names
    `department.deleted` and `workflow.imported-into`. Not done (optional in the scan): a size limit on CONCAT/JOIN/&.
+
+## Dec 26, 2026: faster pages (owner: review load times)
+
+Measured on a real SQL Server (Docker, 20,000 requests / 39,000 steps / 60,000 notifications), not only SQLite: SQLite hid
+the worst part. **Check speed on SQL Server**, the production engine.
+- **Menu badge** (`StandIns.WaitingOnAsync`, on every page) read the whole ApprovalTasks table: 18 ms → 3 ms. Lists, Reports
+  and search read whole Runs rows, answers included. Migration `FasterPages`: indexes with included columns, SQL Server only
+  (`SqlServerAppDbContext.OnModelCreating`). A list/report/badge query that needs another column: add it there too, or
+  SQL Server goes back to reading the table.
+- **Reports** counts in the database; the 15 longest waiting are fetched, not all. **Search** compares upper case byte by
+  byte on SQL Server (`ApplySearch`). "Linked requests" uses a small index of requests that link (`LinksTo <> ''`).
+- **Downloads**: responses are compressed (`UseResponseCompression`); `?v=` files and the font are kept by the browser for
+  good, so a script or style must always be linked with `asp-append-version`, and a changed font needs a new file name.
+- **CI publishes precompiled code** (`PublishReadyToRun`): first view of a page after a restart is faster; the package is
+  about 25 MB larger unzipped.
+- Not verified: the real server (its network, its SQL Server, IIS).
+
+## Dec 28, 2026 batch (queue #156–#163)
+Tests: `RunServiceTests.Dec28.cs`, browser area `31-dec28.js` (+ 23 go live, 25 staff-only). Migration `RequestCodesAndStaffGate`
+(gives existing requests their code; run on a real SQL Server with 5,000 requests).
+- **#163 Random codes**: `WorkflowRun.PublicId` (32 hex) is in every address; people still see and search "#123". Link with
+  `run.Url` / `WorkflowRun.UrlOf(code)`, never the number. Handlers take `[RunCode] int id` (`RunCodes.ResolveAsync`): code → number,
+  0 = missing. A number still works **until Go live** (owner), then 404. Memos: `/Requests/Memo/{code}/{memoId}`. A list that
+  projects `WorkflowRun` must copy `PublicId` (`ListColumns` does), or the link is wrong. Saved notifications with a
+  number are translated when opened. Not changed: numbers inside API bodies and task numbers in `/api/tasks/{id}` (checked for access).
+- **#157 Staff only** (owner: staff list + an "also allowed" list): `StaffGate`, decided in `RoleClaimsTransformation`, enforced by a
+  middleware right after sign-in (page `/Account/NotStaff`, API 403). `Auth:Admins` always pass. List down → people with
+  `AppUser.StaffConfirmedAt` pass. Remembered 10 min (refusals 1 min). Nothing is stored about someone refused (could be a
+  student): last 50 addresses in memory only, shown on Admin → People and Roles. On by default once a staff list is connected;
+  `Auth:StaffOnly=false` turns it off. **Not verified**: that the real list's `WorkEmail` equals the sign-in address for everyone.
+- **#159 Submit for someone else** (owner: named people/teams per form): `form.submitForOthers`; the person travels as `_for` next
+  to the answers (reserved name) and is checked in `RunService.SubmittingForAsync` (staff list or "also allowed"). They are the
+  requester in every way; `SubmittedByEmail` reads it while open. Files become the requester's; signature and student
+  access are the sender's. `run.IsFrom(email)`: neither may use the admin override or choose who decides. Test requests: no `_for`.
+- **#156 Someone leaves**: `RunService.ChangeRequesterAsync` (refused if the new person is asked to approve it),
+  `CancelForLeaverAsync` (no email to the leaver), `PersonReplace.RemoveAccessAsync` (student, building, "also allowed").
+- **#158 Away**: `StuckOnAwayAsync`: a step waiting 2+ school days whose people have not signed in for 10 (never signed in: counted
+  from when the step arrived). The 2 days are ours, so rare approvers are not flagged at once. Hourly; admins told once per step
+  (`ApprovalTask.AwayAlertAt`); list on System check.
+- **#160 Step times** on Reports: school days from asked to decided, per step (by title) and person; same access as Reports.
+- **#161 Go live**: tick requests by person (`Choices.RunIds`/`DraftOwners`); starts with nothing ticked, signature pictures too.
+- **#162 Training videos** (owner: uploaded on the site, not in the public repo): `TrainingVideos`, files in `{uploads}/training`,
+  28 MB at most (IIS's own limit). Shown on Help; Home link until hidden (`AppUser.HideTraining`). The owner uploads the two MP4s.

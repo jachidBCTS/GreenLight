@@ -1,6 +1,6 @@
 // Browser test area: 21. Dec 8 batch: "Earlier request" fields (#107)
 // Run through tests/e2e/run.js (see its header); this file is one part of the whole run.
-const { S, base, note, check, login } = require('../helpers');
+const { requestNumber, S, base, note, check, login } = require('../helpers');
 
 module.exports = async (c) => {
   const { page } = c;
@@ -76,11 +76,12 @@ module.exports = async (c) => {
   check(forged === 'refused', 'the fill-in refuses a request that is not one you can pick');
 
   await page.click('button[type=submit]:has-text("Submit")');
-  await page.waitForURL(/Requests\/Detail\/\d+/);
-  const newId = page.url().split('/').pop().split('?')[0].split('#')[0];
-  const link = page.locator('dl.answers a[href="/Requests/Detail/' + picked + '"]');
+  await page.waitForURL(/Requests\/Detail\/[0-9a-f]{32}/);
+  const newId = await requestNumber(page);
+  const link = page.locator('dl.answers a[href^="/Requests/Detail/"]:has-text("#' + picked + '")');
   check(await link.count() === 1, 'the new request links to the earlier one');
   await page.screenshot({ path: S + '/shots/101-earlier-request-linked.png', fullPage: true });
-  await page.goto(base + '/Requests/Detail/' + picked);
+  await link.click();
+  await page.waitForLoadState();
   check((await page.locator('details:has-text("Linked requests")').textContent()).includes('#' + newId), 'the earlier request lists it under “Linked requests”');
 };

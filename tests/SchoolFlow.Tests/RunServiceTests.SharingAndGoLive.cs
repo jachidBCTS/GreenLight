@@ -152,7 +152,7 @@ public sealed partial class RunServiceTests
         var office = await check.Notifications.Where(n => n.UserEmail == "office@school.org").ToListAsync();
         Assert.Single(office);
         Assert.StartsWith("Complete: ", office[0].Title);
-        Assert.Equal($"/Requests/Detail/{runId}", office[0].Link);
+        Assert.Equal(run.Url, office[0].Link);
         Assert.Single(await check.Notifications.Where(n => n.UserEmail == "t@school.org" && n.Title.StartsWith("Completed")).ToListAsync());
         var access = new AccessService(check);
         var officePerson = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(new[] { new System.Security.Claims.Claim("preferred_username", "office@school.org") }, "test"));

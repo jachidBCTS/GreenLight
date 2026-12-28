@@ -38,8 +38,8 @@ public sealed class FilesController : Controller
     }
 
     /// <summary>Every file on a request in one .zip, for anyone who can open the request.</summary>
-    [HttpGet("/files/run/{runId:int}/zip")]
-    public async Task<IActionResult> Zip(int runId, CancellationToken ct)
+    [HttpGet("/files/run/{runId}/zip")]
+    public async Task<IActionResult> Zip([RunCode] int runId, CancellationToken ct)
     {
         var run = await _db.Runs.AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, ct);
         if (run is null || !await _access.CanViewRunAsync(User, run, ct)) return NotFound();

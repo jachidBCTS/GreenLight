@@ -65,6 +65,15 @@ public sealed class FollowUpWorker : BackgroundService
                 {
                     try
                     {
+                        var stuck = await runs.AlertStuckOnAwayAsync(DateTime.UtcNow, stoppingToken);   // queue #158
+                        if (stuck > 0) _log.LogInformation("Told admins about {Count} step(s) waiting on people who are away", stuck);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        _log.LogWarning(ex, "Could not check for steps waiting on people who are away");
+                    }
+                    try
+                    {
                         var (reminded, escalated) = await runs.FollowUpApprovalsAsync(DateTime.UtcNow, stoppingToken);
                         if (reminded + escalated > 0) _log.LogInformation("Approval follow-up: {Reminded} reminder(s), {Escalated} escalation(s)", reminded, escalated);
                         _beats.Ran(JobHeartbeats.FollowUp, reminded + escalated > 0 ? $"Last run: {reminded} reminder(s), {escalated} escalation(s)." : "");

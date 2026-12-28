@@ -221,7 +221,7 @@ public class DetailModel : PageModel
         var pending = tasks.Where(t => t.Status == ApprovalStatus.Pending).ToList();
         // Someone who has already approved an "all must approve" step has nothing left to do.
         // Audit fix (Dec 7, 2026): no admin override and no passing on approvals on a request you sent yourself.
-        var ownRequest = !run.IsTest && email.Length > 0 && string.Equals(run.SubmitterEmail, email, StringComparison.OrdinalIgnoreCase);
+        var ownRequest = !run.IsTest && run.IsFrom(email);
         // Audit follow-up (Dec 7, 2026): a stand-in that is over counts for nothing here, even before the clean-up has run.
         var ended = await StandIns.EndedOnlyAsync(_db, pending, email, HttpContext.RequestAborted);
         bool Decides(ApprovalTask t) => t.CanBeDecidedBy(email) && !ended.Contains(t.Id);
@@ -232,7 +232,7 @@ public class DetailModel : PageModel
         foreach (var t in pending.Where(t => ownRequest ? t.Kind == TaskKinds.Task && Decides(t) && !t.IsDoneFor(email)
                      : CanManage || (Decides(t) && !t.IsDoneFor(email)))) CanForward.Add(t.Id);
         OthersWaiting = pending.Where(t => CanForward.Contains(t.Id) && !mine.Contains(t)).ToList();
-        if (await _db.Attachments.AsNoTracking().CountAsync(a => a.RunId == id) >= 2) ZipUrl = $"/files/run/{id}/zip";
+        if (await _db.Attachments.AsNoTracking().CountAsync(a => a.RunId == id) >= 2) ZipUrl = $"/files/run/{run.PublicId}/zip";
         PendingAssignees = pending.SelectMany(t => t.AssigneeList.Where(a => !t.HasApproved(a)).Concat(t.StandInPairs.Select(p => p.StandIn)).Concat(t.EscalatedList)).Distinct().ToList();
         // Queue #71: the requester never sees private messages. Audit fix (Dec 7, 2026): nor does anyone who can only
         // read the request (shared with them, or told a step is overdue); they cannot write in it either.
@@ -270,7 +270,7 @@ public class DetailModel : PageModel
         if (workflow is { IsLive: true, TriggerType: TriggerTypes.Form } && AccessService.CanSubmit(User, workflow)
             && AccessService.CopyableRuns(Json.ParseDefinition(workflow.PublishedJson!).Form.AllowCopy, email) is { } copyable
             && await _db.Runs.Where(r => r.Id == run.Id).AnyAsync(copyable))
-            CopyUrl = $"/Start/{workflow.Id}?copy={run.Id}";
+            CopyUrl = $"/Start/{workflow.Id}?copy={run.PublicId}";
 
         var def = Json.ParseDefinition(run.DefinitionJson);
         var context = Json.ToValues(run.ContextJson);
@@ -470,13 +470,13 @@ public class DetailModel : PageModel
             else if (f.Type == FieldTypes.Signature)
             {
                 Add(new Answer(f.Label, Values.ToText(value).Trim(), PreviousValue: Was(f.Key), SignedAt: fieldSignedAt,
-                    SignatureUrl: Signatures.PictureFor(context, f.Key) is not null ? Signatures.UrlFor(run.Id, f.Key) : null));
+                    SignatureUrl: Signatures.PictureFor(context, f.Key) is not null ? Signatures.UrlFor(run.PublicId, f.Key) : null));
             }
             else if (f.Type == FieldTypes.Request && SchoolFlow.Core.Forms.RequestLinks.IdOf(value) is int linkedId)
             {
                 var link = linkShown.GetValueOrDefault(linkedId);
                 Add(new Answer(f.Label, link?.Text ?? $"Request #{linkedId}", PreviousValue: Was(f.Key))
-                    { LinkUrl = link is { CanOpen: true } ? $"/Requests/Detail/{linkedId}" : null });
+                    { LinkUrl = link is { CanOpen: true } ? link.Url : null });
             }
             else
             {
@@ -536,9 +536,12 @@ public class DetailModel : PageModel
     /// <summary>The live help desk ticket (status and public replies), when the request opened one.</summary>
     public TicketView? Ticket { get; private set; }
 
-    public virtual async Task<IActionResult> OnGetAsync(int id, CancellationToken ct)
+    public virtual async Task<IActionResult> OnGetAsync([RunCode] int id, CancellationToken ct)
     {
         if (!await LoadAsync(id)) return NotFound();
+        // Queue #163: an old link that used the number moves to the address with the code (only for someone who may open it).
+        if (!string.Equals(RouteData.Values["id"] as string, Run.PublicId, StringComparison.OrdinalIgnoreCase))
+            return Redirect(Run.Url + Request.QueryString);
         // A test request's ticket is pretend (queue #28), so the real help desk is never asked about it.
         if (Run.TicketId is long ticketId && !Run.IsTest)
             Ticket = await TicketView.LoadAsync(_freshservice, HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(),
@@ -546,7 +549,7 @@ public class DetailModel : PageModel
         return Page();
     }
 
-    public async Task<IActionResult> OnPostCommentAsync(int id, string? body, string? visibility, CancellationToken ct)
+    public async Task<IActionResult> OnPostCommentAsync([RunCode] int id, string? body, string? visibility, CancellationToken ct)
     {
         var run = await _db.Runs.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
         if (run is null || !await _access.CanViewRunAsync(User, run, ct)) return NotFound();
@@ -555,35 +558,35 @@ public class DetailModel : PageModel
         if (!((email.Length > 0 && string.Equals(run.SubmitterEmail, email, StringComparison.OrdinalIgnoreCase)) || await _access.IsReviewerAsync(User, run, ct))) return NotFound();
         // Queue #71: private unless "public" is chosen; the requester's own messages are always public (RunService).
         Flash(await _runs.CommentAsync(run, User.Email(), User.DisplayName(), body, ct, isPrivate: visibility != "public"), "Message added.");
-        return Redirect($"/Requests/Detail/{id}#discussion");
+        return Redirect(run.Url + "#discussion");
     }
 
-    public async Task<IActionResult> OnPostShareLinkAsync(int id, string? to, string? note, CancellationToken ct)
+    public async Task<IActionResult> OnPostShareLinkAsync([RunCode] int id, string? to, string? note, CancellationToken ct)
     {
         var run = await _db.Runs.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
         if (run is null || !await _access.CanViewRunAsync(User, run, ct)) return NotFound();
         if (run.SubmitterEmail != User.Email() && !await _access.CanManageRunAsync(User, run, ct)) return NotFound();
         var domains = HttpContext.RequestServices.GetRequiredService<DomainPolicy>().Domains;
         Flash(await _runs.ShareLinkAsync(id, User.Email(), User.DisplayName(), to, note, domains, ct), "Link sent. They can now open this request.");
-        return RedirectToPage(new { id });
+        return Back();
     }
 
-    public async Task<IActionResult> OnPostWithdrawAsync(int id, CancellationToken ct)
+    public async Task<IActionResult> OnPostWithdrawAsync([RunCode] int id, CancellationToken ct)
     {
         Flash(await _runs.WithdrawAsync(id, User.Email(), User.DisplayName(), ct), "Request withdrawn.");
-        return RedirectToPage(new { id });
+        return Back();
     }
 
-    public async Task<IActionResult> OnPostReturnTaskAsync(int id, int taskId, string? comment, CancellationToken ct)
+    public async Task<IActionResult> OnPostReturnTaskAsync([RunCode] int id, int taskId, string? comment, CancellationToken ct)
     {
         var belongs = await _db.ApprovalTasks.AsNoTracking().AnyAsync(t => t.Id == taskId && t.RunId == id, ct);
         var run = await _db.Runs.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
         if (!belongs || run is null || !await _access.CanViewRunAsync(User, run, ct)) return NotFound();
         Flash(await _runs.ReturnTaskAsync(taskId, User.Email(), User.DisplayName(), User.IsAdmin(), comment, ct), "Sent back. They have been told what to change.");
-        return RedirectToPage(new { id });
+        return Back();
     }
 
-    public async Task<IActionResult> OnPostForwardAsync(int id, int taskId, string? to, string? note, CancellationToken ct)
+    public async Task<IActionResult> OnPostForwardAsync([RunCode] int id, int taskId, string? to, string? note, CancellationToken ct)
     {
         var belongs = await _db.ApprovalTasks.AsNoTracking().AnyAsync(t => t.Id == taskId && t.RunId == id, ct);
         var run = await _db.Runs.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
@@ -592,10 +595,10 @@ public class DetailModel : PageModel
         var domains = HttpContext.RequestServices.GetRequiredService<DomainPolicy>().Domains;
         Flash(await _runs.ForwardAsync(taskId, User.Email(), User.DisplayName(), User.IsAdmin(), canManage, to, note, domains, ct),
             $"Passed on. {(to ?? "").Trim()} has been told.");
-        return RedirectToPage(new { id });
+        return Back();
     }
 
-    public async Task<IActionResult> OnPostDecideAsync(int id, int taskId, string? decision, string? comment, bool restart, CancellationToken ct)
+    public async Task<IActionResult> OnPostDecideAsync([RunCode] int id, int taskId, string? decision, string? comment, bool restart, CancellationToken ct)
     {
         // The task must belong to this request; RunService checks the assignee.
         var belongs = await _db.ApprovalTasks.AsNoTracking().AnyAsync(t => t.Id == taskId && t.RunId == id, ct);
@@ -610,10 +613,10 @@ public class DetailModel : PageModel
             ApprovalAction.Return => "Sent back. The requester has been told what to change.",
             _ => "Rejected. The requester will see your decision.",
         });
-        return RedirectToPage(new { id });
+        return Back();
     }
 
-    public async Task<IActionResult> OnPostRetryPdfAsync(int id, CancellationToken ct)
+    public async Task<IActionResult> OnPostRetryPdfAsync([RunCode] int id, CancellationToken ct)
     {
         var run = await _db.Runs.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
         if (run is null || !User.IsAdmin() || !await _access.CanViewRunAsync(User, run, ct)) return NotFound();
@@ -621,52 +624,52 @@ public class DetailModel : PageModel
         if (ok) _audit.Record(User, "request.pdf-retried", $"{run.WorkflowName} #{run.Id}", "");
         await _db.SaveChangesAsync(ct);
         Flash(ok ? new SchoolFlow.Web.Services.ActionResult(true) : SchoolFlow.Web.Services.ActionResult.Fail("There is no failed PDF to save again."), "The PDF will be saved again within a minute. The request's history shows how it went.");
-        return RedirectToPage(new { id });
+        return Back();
     }
 
-    public async Task<IActionResult> OnPostRetryAsync(int id, CancellationToken ct)
+    public async Task<IActionResult> OnPostRetryAsync([RunCode] int id, CancellationToken ct)
     {
         var run = await _db.Runs.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
         if (run is null || !await _access.CanManageRunAsync(User, run, ct)) return NotFound();
         _audit.Record(User, "request.retried", $"{run.WorkflowName} #{run.Id}", run.Error ?? "");
         await _db.SaveChangesAsync(ct);
         Flash(await _runs.RetryAsync(id, ct), "Retried.");
-        return RedirectToPage(new { id });
+        return Back();
     }
 
-    public async Task<IActionResult> OnPostCancelApprovedAsync(int id, string? reason, CancellationToken ct)
+    public async Task<IActionResult> OnPostCancelApprovedAsync([RunCode] int id, string? reason, CancellationToken ct)
     {
         var run = await _db.Runs.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
         var email = User.Email();
         if (run is null || !((run.SubmitterEmail == email && email.Length > 0) || await _access.CanManageRunAsync(User, run, ct))) return NotFound();
         Flash(await _runs.CancelAfterApprovalAsync(id, email, User.DisplayName(), reason, ct), "Request cancelled. Everyone who worked on it has been told.");
-        return RedirectToPage(new { id });
+        return Back();
     }
 
-    public async Task<IActionResult> OnPostLinkGroupAsync(int id, string? other, CancellationToken ct)
+    public async Task<IActionResult> OnPostLinkGroupAsync([RunCode] int id, string? other, CancellationToken ct)
     {
         if (await RunICanChangeAsync(id, ct) is null) return NotFound();
         if (!int.TryParse((other ?? "").Trim().TrimStart('#'), out var otherId) || otherId <= 0)
         {
             Flash(Services.ActionResult.Fail("Enter the other request's number, for example 412."), "");
-            return RedirectToPage(new { id });
+            return Back();
         }
         // Review fix (PR #22): the other request must be one this person could link from its own page too
         // (theirs, or one they manage). Otherwise it reads as missing, so numbers and groups reveal nothing.
         if (otherId == id || await RunICanChangeAsync(otherId, ct) is null)
         {
             Flash(Services.ActionResult.Fail(otherId == id ? "Enter the number of a different request." : $"There is no request #{otherId} that you can link."), "");
-            return RedirectToPage(new { id });
+            return Back();
         }
         Flash(await _runs.LinkGroupAsync(id, otherId, User.DisplayName(), ct), $"Linked with #{otherId}.");
-        return RedirectToPage(new { id });
+        return Back();
     }
 
-    public async Task<IActionResult> OnPostUnlinkGroupAsync(int id, CancellationToken ct)
+    public async Task<IActionResult> OnPostUnlinkGroupAsync([RunCode] int id, CancellationToken ct)
     {
         if (await RunICanChangeAsync(id, ct) is null) return NotFound();
         Flash(await _runs.UnlinkGroupAsync(id, User.DisplayName(), ct), "Taken out of the group.");
-        return RedirectToPage(new { id });
+        return Back();
     }
 
     /// <summary>Queue #94: the request, if this person is its requester or manages it (else null → 404).</summary>
@@ -678,7 +681,7 @@ public class DetailModel : PageModel
         return (run.SubmitterEmail == email && email.Length > 0) || await _access.CanManageRunAsync(User, run, ct) ? run : null;
     }
 
-    public async Task<IActionResult> OnPostCancelAsync(int id, CancellationToken ct)
+    public async Task<IActionResult> OnPostCancelAsync([RunCode] int id, CancellationToken ct)
     {
         var run = await _db.Runs.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
         if (run is null || !await _access.CanManageRunAsync(User, run, ct)) return NotFound();
@@ -689,8 +692,11 @@ public class DetailModel : PageModel
             await _db.SaveChangesAsync(ct);
         }
         Flash(result, "Request cancelled.");
-        return RedirectToPage(new { id });
+        return Back();
     }
+
+    /// <summary>Back to this request, by the address it was opened with.</summary>
+    private RedirectToPageResult Back() => RedirectToPage(new { id = RouteData.Values["id"] });
 
     private void Flash(Services.ActionResult result, string success)
     {

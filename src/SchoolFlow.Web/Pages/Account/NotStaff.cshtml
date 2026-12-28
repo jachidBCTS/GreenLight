@@ -1,0 +1,27 @@
+@page
+@* Queue #157: shown instead of every page to someone who signed in but is not staff. No menu, no database reads. *@
+@{
+    Layout = null;
+    if (!StaffGate.IsRefused(User)) { Response.Redirect("/"); return; }
+    Response.StatusCode = 403;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Staff only · Greenlight</title>
+    <link rel="stylesheet" href="~/css/app.css" asp-append-version="true" />
+</head>
+<body>
+<main class="main">
+    <div class="empty">
+        <div class="empty-art"><partial name="_Icons" model='"alert"' /></div>
+        <h1>Greenlight is for district staff</h1>
+        <p>You are signed in as <strong>@User.Email()</strong>, which is not on the staff list.</p>
+        <p class="muted">New here, or a long-term substitute? Your account may not be on the list yet: ask the Greenlight admin at your school to let you in.</p>
+        <form method="post" action="/Account/SignOut">@Html.AntiForgeryToken()<button class="btn primary">Sign out</button></form>
+    </div>
+</main>
+</body>
+</html>
